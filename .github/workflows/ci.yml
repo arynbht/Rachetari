@@ -1,97 +1,101 @@
-# The fast pipeline. Its `ci` aggregator is the only required check on PRs.
+# Cheap by default (docs/refit-plan.md section 3). `ci` is the only required
+# check.
 #
-# Pull requests get a fast signal on Ubuntu and Windows: lint, typecheck and
-# sharded tests run as parallel jobs over the packages the change affects
-# (scripts/ci-scope.mjs), and only the jobs whose paths changed run at all. On
-# PRs (except PRs into main) the Windows legs run but are advisory: a red Windows
-# leg shows on the PR and the inspector reports it, while `ci` stays green on
-# Ubuntu. Main and develop get the full pipeline on both OSes on every push
-# (build-test, where Windows is required); main also nightly.
+# - A push to a draft PR runs nothing.
+# - A ready PR runs one Ubuntu job, `ci`: secret scan, then lint, typecheck,
+#   tests, format and boundaries for the affected packages
+#   (scripts/ci-scope.mjs). A docs-only PR stops after the secret scan.
+# - Pushes to develop, staging and main run `ci` over everything, plus Windows.
+#   A docs-only push runs nothing.
+# - Nightly runs the same on develop, only if develop changed in the last 24 h.
+# - desktop-e2e runs on develop pushes that change app paths, on staging pushes,
+#   nightly, and on ready PRs labelled `e2e`. `ci` fails if it does.
 name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    # converted_to_draft: its run does nothing but cancel the one in progress.
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+      - converted_to_draft
+      - labeled
   push:
-    branches: [main, develop]
+    branches: [main, staging, develop]
+    # Keep in step with isDocs in scripts/ci-scope.mjs.
+    paths-ignore:
+      - "docs/**"
+      - ".changeset/**"
+      - "*.md"
+      - "**/CHANGELOG.md"
   schedule:
     - cron: "41 3 * * *" # nightly, 03:41 UTC
 
 permissions:
   contents: read
 
-# Superseded PR runs are cancelled. Main runs are grouped by commit, so a merge
+# Superseded PR runs are cancelled. Push runs are grouped by commit, so a merge
 # never cancels (or replaces the pending run of) the one before it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # What changed, read from the API (no checkout). Every job below needs it.
-  # Draft PRs run too: every PR here is opened as a draft.
+  # Pushes and nightly only: what the heavier jobs below should do.
   changes:
     name: changes
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
     outputs:
-      code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
-      # CI or root config can change how any job behaves, so it runs them all.
-      full: ${{ github.event_name != 'pull_request' || steps.filter.outputs.full == 'true' }}
-      desktop: ${{ github.event_name != 'pull_request' || steps.filter.outputs.desktop == 'true' || steps.filter.outputs.full == 'true' }}
+      run: ${{ github.event_name == 'push' || steps.nightly.outputs.changed == 'true' }}
+      desktop: ${{ steps.filter.outputs.desktop == 'true' || steps.filter.outputs.full == 'true' }}
     steps:
+      - name: Did develop change in the last 24 h?
+        id: nightly
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          count=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=develop&since=$since&per_page=1" --jq length)
+          if [ "$count" -gt 0 ]; then changed=true; else changed=false; fi
+          echo "changed=$changed" | tee -a "$GITHUB_OUTPUT"
+      - name: Checkout
+        if: github.event_name == 'push'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Filter paths
         id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'push'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
-          predicate-quantifier: every
-          # `code` is everything but docs; keep it in step with isDocs in
-          # scripts/ci-scope.mjs. Markdown inside a package is package content
-          # (prompts, skills), so only root *.md and changelogs count as docs.
+          # The branch itself as base: compare with the commit before the push.
+          base: ${{ github.ref }}
           filters: |
-            code:
-              - "**"
-              - "!docs/**"
-              - "!.changeset/**"
-              - "!*.md"
-              - "!**/CHANGELOG.md"
             desktop:
               - "{apps/desktop,packages/runtime}/**"
-            # One pattern: with predicate-quantifier every, a file must match
-            # every pattern in a filter.
             full:
               - "{.github/**,scripts/**,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,tsconfig*.json,eslint.config.*,vitest.config.*,.prettierrc*,prettier.config.*,.prettierignore,.dependency-cruiser*,.nvmrc}"
 
-  lint:
-    name: lint (${{ matrix.os }})
+  windows:
+    name: windows
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    # Advisory on PRs (except into main): see the header.
-    continue-on-error: ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && github.base_ref != 'main' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+    if: needs.changes.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
-    permissions:
-      contents: read
-      actions: write # cancel the run when this fails
     steps:
-      - &checkout
-        name: Checkout (the merge commit and its parents)
+      - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # HEAD^1 of the merge commit is the base, so the diff is the PR's own.
-          fetch-depth: 2
-          # Nothing after checkout talks to the remote; keep the token out of
-          # .git/config, where install scripts and lint plugins could read it.
+          # Nightly runs from the default branch but checks develop.
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
           persist-credentials: false
       - &pnpm
         name: Set up pnpm
@@ -104,164 +108,64 @@ jobs:
           cache: pnpm
       - &install
         name: Install
+        timeout-minutes: 8
         run: pnpm install --frozen-lockfile
-      - &scope
-        name: Affected packages
-        id: scope
-        run: node scripts/ci-scope.mjs HEAD^1
+      - run: pnpm typecheck
+      - run: pnpm --filter @arynbht/rachetari-desktop typecheck
+      - run: pnpm lint
+      - run: pnpm format
+      - run: pnpm boundaries
+      # Full suite with the coverage floor.
+      - run: pnpm test
 
-      - name: Lint
-        if: steps.scope.outputs.none != 'true'
-        run: pnpm exec eslint ${{ steps.scope.outputs.all == 'true' && '.' || steps.scope.outputs.paths }}
-      - name: Format check
-        run: |
-          if [ "${{ steps.scope.outputs.all }}" = "true" ]; then
-            pnpm format
-          else
-            git diff --name-only -z --diff-filter=d HEAD^1 HEAD \
-              | xargs -0 -r pnpm exec prettier --check --ignore-unknown
-          fi
-      - name: Check module boundaries
-        if: steps.scope.outputs.none != 'true'
-        run: pnpm boundaries
-
-      # Fail fast: a red lint fails the aggregator now instead of after tests.
-      - &cancel
-        name: Cancel the rest of the run
-        # An advisory Windows leg never cancels the Ubuntu legs.
-        if: failure() && !(matrix.os == 'windows-latest' && github.event_name == 'pull_request' && github.base_ref != 'main')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY"
-
-  typecheck:
-    name: typecheck (${{ matrix.os }})
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    # Advisory on PRs (except into main): see the header.
-    continue-on-error: ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && github.base_ref != 'main' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    defaults:
-      run:
-        shell: bash
-    permissions:
-      contents: read
-      actions: write # cancel the run when this fails
-    steps:
-      - *checkout
-      - *pnpm
-      - *node
-      - *install
-      - *scope
-      - &tsc-cache
-        name: Restore TypeScript build info
-        if: steps.scope.outputs.none != 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            packages/*/dist
-            packages/*/lib
-            packages/*/.tsbuildinfo
-          key: tsc-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: tsc-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-      - name: Typecheck
-        if: steps.scope.outputs.none != 'true'
-        run: pnpm exec tsc --build ${{ steps.scope.outputs.tsconfigs }}
-      # The desktop app is built by electron-vite, outside the tsc --build graph.
-      - name: Typecheck desktop
-        if: steps.scope.outputs.desktop == 'true'
-        run: pnpm --filter @arynbht/rachetari-desktop typecheck
-      - *cancel
-
-  test:
-    name: test (${{ matrix.os }}, ${{ matrix.shard }}/3)
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    # Advisory on PRs (except into main): see the header.
-    continue-on-error: ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && github.base_ref != 'main' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        shard: [1, 2, 3]
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - *checkout
-      - *pnpm
-      - *node
-      - *install
-      - *scope
-      - *tsc-cache
-      - name: Restore vitest cache
-        if: steps.scope.outputs.none != 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: node_modules/.vite/vitest
-          key: vitest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}-${{ matrix.shard }}
-          restore-keys: vitest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
-      # Tests import the workspace packages from dist: build only those.
-      - name: Build what the tests import
-        if: steps.scope.outputs.none != 'true'
-        run: pnpm exec tsc --build ${{ steps.scope.outputs.tsconfigs }}
-      # A shard covers part of the suite, so the coverage floor is checked by
-      # main's full run, not here.
-      - name: Test
-        if: steps.scope.outputs.none != 'true'
-        run: >-
-          pnpm exec vitest run ${{ steps.scope.outputs.paths }}
-          --shard=${{ matrix.shard }}/3 --passWithNoTests --coverage.enabled=false
-
-  # On a PR, gitleaks scans the PR's own commits; a push scans what it pushed.
-  secret-scan:
-    name: secret-scan
-    needs: changes
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # gitleaks-action lists the PR's commits through the API, which a private
-    # repo only allows with pull-requests: read.
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          # gitleaks-action picks the range itself (the PR's commits, or the
-          # push's); it needs their history present.
-          fetch-depth: 0
-      - name: gitleaks
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # Not required on PRs: it runs when the desktop app or the runtime it drives
-  # changes, and on every main run.
   desktop-e2e:
     name: desktop-e2e
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    # `changes` is skipped on PRs, so this needs a status function to run there.
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+          contains(github.event.pull_request.labels.*.name, 'e2e')) ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/develop' &&
+          needs.changes.outputs.desktop == 'true') ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/staging') ||
+        (github.event_name == 'schedule' && needs.changes.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+          persist-credentials: false
       - *pnpm
       - *node
       - *install
       - name: Install Electron runtime libraries + xvfb
+        # This step has hung until the job limit; a short limit and retries turn
+        # a hang into a retry (3 x 110 s fits the 6-minute step).
+        timeout-minutes: 6
         run: |
-          pnpm --filter @arynbht/rachetari-desktop exec playwright install-deps
-          sudo apt-get install -y xvfb
+          # Make every apt call (including playwright's own) wait for the dpkg
+          # lock, and give up on a stalled download.
+          printf '%s\n' 'DPkg::Lock::Timeout "30";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/99-ci-timeouts
+          for attempt in 1 2 3; do
+            echo "install attempt $attempt of 3"
+            if timeout 110 bash -c 'pnpm --filter @arynbht/rachetari-desktop exec playwright install-deps && sudo apt-get install -y xvfb'; then
+              echo "install succeeded on attempt $attempt"
+              exit 0
+            fi
+            echo "install attempt $attempt failed or timed out"
+            # timeout can't signal the root processes: stop them, or the next
+            # attempt waits on their lock.
+            sudo pkill -9 -x apt-get || true
+            sudo pkill -9 -x dpkg || true
+            sudo timeout 60 dpkg --configure -a || true
+          done
+          echo "::error::Electron runtime libraries + xvfb install failed after 3 attempts"
+          exit 1
       - name: Create screenshot directory
         run: mkdir -p "$SCREENSHOT_DIR"
         env:
@@ -280,68 +184,116 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Main and nightly: every check on both OSes.
-  build-test:
-    name: build-test (${{ matrix.os }})
-    needs: changes
-    if: github.event_name != 'pull_request'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    defaults:
-      run:
-        shell: bash
+  # The one required check, and the only job a ready PR runs: one job is one
+  # rounding-up. It runs its own checks, then fails unless every job it needs
+  # passed or was skipped (GitHub counts a skipped required check as passing).
+  # On a draft PR, and on a nightly with nothing new, it is skipped.
+  ci:
+    name: ci
+    needs: [changes, windows, desktop-e2e]
+    if: >-
+      always() &&
+      !(github.event_name == 'pull_request' && github.event.pull_request.draft) &&
+      !(github.event_name == 'schedule' && needs.changes.outputs.run == 'false')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # gitleaks-action lists the PR's commits through the API, which a private
+    # repo only allows with pull-requests: read.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - *pnpm
-      - *node
-      - *install
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+          # gitleaks picks its own commit range and needs that history; HEAD^1
+          # of a PR's merge commit is the base the checks diff against.
+          fetch-depth: 0
+          # Keep the token out of .git/config, where install scripts and lint
+          # plugins could read it.
+          persist-credentials: false
+      - name: Secret scan (gitleaks)
+        if: github.event_name != 'schedule'
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The scan leaves its report in the workspace, where the format check
+      # would read it.
+      - run: rm -f results.sarif
+      # Plain node, before the install: a docs-only PR stops here. Off a PR
+      # there's no base, so everything is in scope.
+      - name: Affected packages
+        id: scope
+        run: node scripts/ci-scope.mjs ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+      - name: Set up pnpm
+        if: steps.scope.outputs.none != 'true'
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - name: Set up Node
+        if: steps.scope.outputs.none != 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        if: steps.scope.outputs.none != 'true'
+        timeout-minutes: 8
+        run: pnpm install --frozen-lockfile
+      - name: Restore TypeScript build info
+        if: steps.scope.outputs.none != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            packages/*/dist
+            packages/*/lib
+            packages/*/.tsbuildinfo
+          key: tsc-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: tsc-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - name: Restore vitest cache
+        if: steps.scope.outputs.none != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: node_modules/.vite/vitest
+          key: vitest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: vitest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      # Also builds what the tests import from dist.
       - name: Typecheck
-        run: pnpm typecheck
+        if: steps.scope.outputs.none != 'true'
+        run: pnpm exec tsc --build ${{ steps.scope.outputs.tsconfigs }}
+      # The desktop app is built by electron-vite, outside the tsc --build graph.
       - name: Typecheck desktop
+        if: steps.scope.outputs.desktop == 'true'
         run: pnpm --filter @arynbht/rachetari-desktop typecheck
       - name: Lint
-        run: pnpm lint
+        if: steps.scope.outputs.none != 'true'
+        run: pnpm exec eslint ${{ steps.scope.outputs.all == 'true' && '.' || steps.scope.outputs.paths }}
       - name: Format check
-        run: pnpm format
+        if: steps.scope.outputs.none != 'true'
+        run: |
+          if [ "${{ steps.scope.outputs.all }}" = "true" ]; then
+            pnpm format
+          else
+            git diff --name-only -z --diff-filter=d HEAD^1 HEAD \
+              | xargs -0 -r pnpm exec prettier --check --ignore-unknown
+          fi
       - name: Check module boundaries
+        if: steps.scope.outputs.none != 'true'
         run: pnpm boundaries
-      # Full suite with the coverage floor.
+      # A PR's scoped run can't meet the coverage floor; a full run checks it.
       - name: Test
-        run: pnpm test
-
-  # The one check a PR needs.
-  # On PRs (except PRs into main) a Windows leg of lint, typecheck or test is
-  # advisory: it runs and a red one shows on the PR for the inspector to report,
-  # but continue-on-error keeps its result a pass here, so `ci` stays green on
-  # Ubuntu. develop's pushes still run build-test on both OSes.
-  # It always runs, so a job skipped by its path filter never leaves a PR
-  # waiting, and it treats skipped as fine but anything else that isn't a pass
-  # as a failure (GitHub counts a skipped required check as passing).
-  ci:
-    name: ci
-    if: always() && github.event_name == 'pull_request'
-    needs: [changes, lint, typecheck, test, secret-scan]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Require every upstream job to pass or be skipped
+        if: steps.scope.outputs.none != 'true'
+        run: >-
+          pnpm exec vitest run ${{ steps.scope.outputs.paths }} --passWithNoTests
+          ${{ github.event_name == 'pull_request' && '--coverage.enabled=false' || '' }}
+      - name: Require every needed job to have passed or been skipped
+        if: always()
         env:
-          CHANGES: ${{ needs.changes.result }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "upstream results: $RESULTS"
-          if [ "$CHANGES" != "success" ]; then
-            echo "::error::the changes job finished with '$CHANGES'"
-            exit 1
-          fi
+          echo "needed jobs: $RESULTS"
           for r in $RESULTS; do
             if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
-              echo "::error::a required job finished with '$r'"
+              echo "::error::a needed job finished with '$r'"
               exit 1
             fi
           done
