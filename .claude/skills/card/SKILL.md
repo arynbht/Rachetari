@@ -1,6 +1,7 @@
 ---
 name: card
 description: Draft CARD.md for one piece of work from a request, a spec section or the top of BACKLOG.md. Use when the user types /card.
+disable-model-invocation: true
 ---
 
 Draft a card. Do not edit any code in this session step.
