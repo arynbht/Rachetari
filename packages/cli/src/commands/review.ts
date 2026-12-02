@@ -22,7 +22,7 @@ export interface ReviewFlags {
 const EXIT = { approve: 0, "request-changes": 1, "needs-human": 2 } as const;
 
 /**
- * `rivetari review`: judge tier 2. With `--pr <n>`, reviews that pull request and
+ * `rachetari review`: judge tier 2. With `--pr <n>`, reviews that pull request and
  * posts one review (unless `--dry-run`); otherwise reviews the local change
  * from `--base` (default origin/main) to `--head` and prints it.
  */
@@ -51,14 +51,14 @@ export async function runReview(
     if (flags.pr) {
       if (!/^[1-9]\d*$/.test(flags.pr)) {
         console.error(
-          `rivetari review: --pr takes a PR number, not "${flags.pr}".`,
+          `rachetari review: --pr takes a PR number, not "${flags.pr}".`,
         );
         return 1;
       }
       const token = (await githubToken(repo, flags.token))?.token;
       if (!token) {
         console.error(
-          "rivetari review: --pr needs GitHub: Rivetari's App installed on the repo, GITHUB_TOKEN, or `gh auth login`.",
+          "rachetari review: --pr needs GitHub: --token, GITHUB_TOKEN, GH_TOKEN, or `gh auth login`.",
         );
         return 1;
       }
@@ -78,7 +78,7 @@ export async function runReview(
     }
   } catch (err) {
     console.error(
-      `rivetari review: ${err instanceof AiError ? err.message : (err as Error).message}`,
+      `rachetari review: ${err instanceof AiError ? err.message : (err as Error).message}`,
     );
     return 1;
   }

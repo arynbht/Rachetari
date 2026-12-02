@@ -26,7 +26,7 @@
 7. **Never merge, never push to the integration branch or the default branch.** The
    integration branch is `develop` (or its like) when the repo has one, else the default
    branch. Cut the card's branch from it and open a draft PR against it.
-8. **Tool problems are not this session's work.** If a tool (Rivetari, the shell, CI) gets
+8. **Tool problems are not this session's work.** If a tool (Rachetari, the shell, CI) gets
    in the way, work around it, park it with `[tool]`, and continue.
 
 Commands: `/card <request>` drafts a card, `/park <note>` parks a line, `/done` runs the

@@ -7,7 +7,7 @@ Park this, then go back to the card: $ARGUMENTS
 
 1. Append one line under "## Parked" in the current `CARD.md`:
    `- <today> [product|tool|checklist] <what> · seen on <card id> · <file or command>`
-2. Pick the tag: `tool` for Rivetari, the shell or CI; `checklist` for something that
+2. Pick the tag: `tool` for Rachetari, the shell or CI; `checklist` for something that
    should always be true of this repo; `product` for everything else.
 3. Commit the line on its own, with only `CARD.md` in the commit:
    `git commit -m "chore(park): <what>" -- CARD.md`. Do not push. Never edit
