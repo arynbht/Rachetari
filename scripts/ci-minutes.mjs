@@ -69,7 +69,8 @@ function osOf(labels) {
 /** A job's billed minutes; 0 if it never ran, null if it hasn't finished. */
 function minutesOf(job) {
   if (job.conclusion === "skipped") return 0;
-  if (job.status !== "completed") return null;
+  // Some finished jobs stay "in_progress" in the API: go by the conclusion.
+  if (!job.conclusion) return null;
   // A job cancelled while still queued never got a runner.
   if (!job.runner_id) return 0;
   const ms = Date.parse(job.completed_at) - Date.parse(job.started_at);
