@@ -2,5 +2,19 @@
   "permissions": {
     "allow": ["Bash(git push origin develop)"],
     "deny": ["Bash(gh pr merge *)", "Bash(gh pr ready *)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-commands.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }
