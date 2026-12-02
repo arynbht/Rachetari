@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { gitOptions } from "./git-options";
 
 export interface KitFixture {
   /** The clone a person works in (what the shell registers). */
@@ -252,7 +253,7 @@ const SKILLS = `# Area skills
 `;
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" });
+  return execFileSync("git", args, { ...gitOptions(), cwd, encoding: "utf8" });
 }
 
 function write(root: string, path: string, text: string): void {
@@ -307,14 +308,11 @@ export function kitFixture(): KitFixture {
   commitAll(origin, "chore(card): T-0005");
   git(origin, "checkout", "-q", "main");
 
-  execFileSync("git", [
-    "clone",
-    "-q",
-    "-c",
-    "core.autocrlf=false",
-    origin,
-    repo,
-  ]);
+  execFileSync(
+    "git",
+    ["clone", "-q", "-c", "core.autocrlf=false", origin, repo],
+    gitOptions(),
+  );
   git(repo, "config", "user.email", "fixture@example.test");
   git(repo, "config", "user.name", "Fixture");
   git(repo, "config", "commit.gpgsign", "false");

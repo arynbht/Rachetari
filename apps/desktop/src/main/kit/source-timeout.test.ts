@@ -12,12 +12,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { kitFixture, type KitFixture } from "../../../test/kit-fixture";
 import { fetchRepo, readLiveCards } from "./source";
 import { type KitEvent, watchRepo } from "./watch";
+import { gitOptions } from "../../../test/git-options";
 
-const LIMIT_MS = 2000;
+// Long enough for git to start its fetch and reach the silent remote on a
+// loaded Windows machine; at 2 s the limit could run out first.
+const LIMIT_MS = 3500;
 const ENV = ["RACHETARI_GIT_READ_LIMIT_MS", "RACHETARI_GIT_FETCH_LIMIT_MS"];
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" });
+  return execFileSync("git", args, { ...gitOptions(), cwd, encoding: "utf8" });
 }
 
 /**

@@ -20,6 +20,7 @@ import {
   readNights,
   readSkills,
 } from "./source";
+import { gitOptions } from "../../../test/git-options";
 
 let fx: KitFixture;
 beforeAll(() => {
@@ -30,7 +31,11 @@ afterAll(() => fx.remove());
 /** Every ref and the working tree's status: what a read must never change. */
 function snapshot(repo: string): string {
   const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+    execFileSync("git", args, {
+      ...gitOptions(),
+      cwd: repo,
+      encoding: "utf8",
+    });
   return [
     git("for-each-ref", "--format=%(refname) %(objectname)"),
     git("status", "--porcelain"),

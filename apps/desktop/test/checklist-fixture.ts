@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 
 import { kitFixture, type KitFixture } from "./kit-fixture";
+import { gitOptions } from "./git-options";
 
 export const CHECKLIST = `# Checklist
 
@@ -96,6 +97,6 @@ rather than deleting it, so a re-run doesn't add it back.
 export function checklistFixture(): KitFixture {
   const fx = kitFixture();
   fx.commitOnOrigin("CHECKLIST.md", CHECKLIST);
-  execFileSync("git", ["fetch", "-q"], { cwd: fx.repo });
+  execFileSync("git", ["fetch", "-q"], { ...gitOptions(), cwd: fx.repo });
   return fx;
 }

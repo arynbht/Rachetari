@@ -18,6 +18,7 @@ import type { AnswerSpec } from "../../shared/ipc";
 import { parseCard } from "../kit/parse";
 import { answerCard, answerEdit, answerHandlers } from "./answer";
 import { applyCardCommit, previewCardCommit } from "./card-commit";
+import { gitOptions } from "../../../test/git-options";
 
 const Q1 =
   "Which store? — Recommended: SQLite, via `better-sqlite3`. Options: files; Postgres.";
@@ -149,7 +150,11 @@ describe("answerCard", () => {
 });
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  return execFileSync("git", args, {
+    ...gitOptions(),
+    cwd,
+    encoding: "utf8",
+  }).trim();
 }
 
 const BRANCH = "card/T-0001";
