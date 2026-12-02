@@ -227,6 +227,9 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The scan leaves its report in the workspace, where the format check
+      # would read it.
+      - run: rm -f results.sarif
       # Plain node, before the install: a docs-only PR stops here. Off a PR
       # there's no base, so everything is in scope.
       - name: Affected packages
