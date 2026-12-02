@@ -141,15 +141,6 @@ jobs:
           persist-credentials: false
       - *pnpm
       - *node
-      # Before the install, which downloads Electron into the first of these.
-      - name: Cache Electron and Playwright binaries
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            ~/.cache/electron
-            ~/.cache/ms-playwright
-          key: e2e-bin-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: e2e-bin-${{ runner.os }}-
       - *install
       - name: Install Electron runtime libraries + xvfb
         # This step has hung until the job limit; a short limit and retries turn
