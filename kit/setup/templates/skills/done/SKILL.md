@@ -1,6 +1,7 @@
 ---
 name: done
 description: Run the done check for the current CARD.md and report what passed, failed or is untested. Use when the user types /done or the card's work looks finished.
+disable-model-invocation: true
 ---
 
 Check the current card. Report honestly; do not fix failures in this step. The one

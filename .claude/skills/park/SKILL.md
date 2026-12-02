@@ -1,6 +1,7 @@
 ---
 name: park
 description: Append one line to the Parked list in BACKLOG.md without acting on it. Use when the user types /park, or when you notice something outside the current card.
+disable-model-invocation: true
 ---
 
 Park this, then go back to the card: $ARGUMENTS
