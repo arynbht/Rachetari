@@ -20,9 +20,14 @@ import {
   markReady,
   previewCardCommit,
 } from "./card-commit";
+import { gitOptions } from "../../../test/git-options";
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  return execFileSync("git", args, {
+    ...gitOptions(),
+    cwd,
+    encoding: "utf8",
+  }).trim();
 }
 
 const BRANCH = "card/T-0001";

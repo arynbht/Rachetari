@@ -23,9 +23,10 @@ import {
 import type { NeedsYouItem } from "../../shared/ipc";
 import { needsYouItems, nowState, NowHub } from "./now";
 import { taskDetail, taskItems } from "./tasks";
+import { gitOptions } from "../../../test/git-options";
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" });
+  return execFileSync("git", args, { ...gitOptions(), cwd, encoding: "utf8" });
 }
 
 function commitFile(cwd: string, path: string, text: string): void {

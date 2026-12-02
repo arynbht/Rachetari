@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { kitFixture, type KitFixture } from "../../../test/kit-fixture";
 import { ghAllowed, ghCommand, GhRefused, readGitHub, runGh } from "./gh";
+import { gitOptions } from "../../../test/git-options";
 
 const FAKE = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -52,7 +53,7 @@ let log: string;
 let saved: Record<string, string | undefined>;
 
 function git(cwd: string, ...args: string[]): void {
-  execFileSync("git", args, { cwd });
+  execFileSync("git", args, { ...gitOptions(), cwd });
 }
 
 /** Every call the fake saw, as its argument arrays. */
