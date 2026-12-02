@@ -1,6 +1,8 @@
-# Scope: the direction layer
+# Scope: the software factory
 
-2026-11-24, revised. If something isn't in this file, it isn't being built.
+2026-12-02, rewritten. It replaces the 2026-11-24 version. If something isn't in this file,
+it isn't being built. The build plan, with its numbers and work packages, is
+[docs/refit-plan.md](docs/refit-plan.md).
 
 ## Who it's for
 
@@ -9,224 +11,246 @@ not a product.
 
 ## Goal
 
-A plain Claude Code session that works one card at a time and stays on it, in any repo,
-with the repo holding what's planned, done, left and not yet accounted for. By day I
-start a card with one command. By night I leave it a list and review the result in the
-morning.
+I write a document saying what I want done today. Claude scopes it, plans it into cards,
+builds them, checks them, has each one reviewed by a session that didn't build it, and
+delivers pull requests with a review packet. I don't sit at the computer watching a
+session. I'm needed at two gates:
 
-## The goals kept from Rivetari
+1. **Approving the plan,** in one message.
+2. **Reviewing before release.**
 
-| # | Goal | How it's met here | How I'll know |
-| --- | --- | --- | --- |
-| 4 | Drop into any repo, new or existing | `/setup` (below) | Setup on a repo takes under 15 minutes and overwrites nothing |
-| 9 | One place to see it all | The shell: Home, Now, Tasks, Checklist, History, Map, reading the files | I open the shell instead of the files |
-| 5 | Right expertise per task | `skills/<area>/<name>/`; a card names at most three | Cards with a skill need fewer review fixes than cards without |
-| 7 | Cheaper and faster than a plain session | It is a plain session plus a few files | Same card with and without the kit: tokens, minutes, my minutes |
-| 3 | No holes | The repo checklist, every line with a check that runs | Everything I later wish had been caught becomes a line |
-| 6 | Code that fits the repo | `DESIGN.md` and `CONSTRAINTS.md` read from the repo's own code, card scope, PR review as advice | Review comments about style and fit trend down |
-| 1 | Autonomy | Night mode (below) | Cards merged per night, and how many I had to undo |
+Questions reach me as notifications, and I answer them when I get to them.
 
-Not kept: an AI "passed" that can be merged unread, and anything for teams or clients.
+In a new repo, `/setup` first puts everything in place:
+- three permanent branches;
+- a worktree layout;
+- CI/CD that is cheap in Actions minutes;
+- the checklist and the fit files;
+- a map of the code.
+
+After that, the repo is kept in line from planning to production release, so it never
+needs rewriting from scratch.
+
+**Small changes must be fast.** I stopped using cards on the pilot after 2026-11-26
+because the card system felt slow and inefficient for even basic changes. A small change
+goes through the fast lane (below), not the full card ceremony.
+
+## Goals
+
+| #   | Goal                                    | How it's met                                                                               | How I'll know                                                                                                          |
+| --- | --------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| 1   | Autonomy: day doc in, delivery out      | `/plan` and the runner                                                                     | My attention ≤ 10 min per card; my review ≤ 45 min per run; how many cards I undo                                      |
+| 11  | Small changes are fast                  | The fast lane                                                                              | A basic change done in ≤ 15 min end to end, with ≤ 2 min of my attention                                               |
+| 4   | Drop into any repo, new or existing     | `/setup`                                                                                   | Under 15 minutes; overwrites nothing; the first PR's CI ≤ 5 billed minutes                                             |
+| 10  | CI that doesn't eat the free allowance  | The CI policy below                                                                        | ≤ 5 billed Linux minutes per card PR; ≤ 60% of the plan's monthly allowance                                            |
+| 9   | One place to see it all                 | The shell, fed live by the runner's events                                                 | Every runner step on screen within 2 s; I open the shell instead of the files                                          |
+| 5   | Right expertise and context per task    | Skills per card; the floorplan map of the code                                             | Cards with a skill need fewer review fixes; sessions that query the map use fewer tokens                               |
+| 7   | Cheaper and faster than a plain session | Small fresh agents, local checks, caching                                                  | Same-sized work with and without the kit: tokens, minutes, my minutes (the refit's plain sessions are the "without")   |
+| 3   | No holes                                | The repo checklist, every line with a check that runs                                      | Everything I later wish had been caught becomes a line                                                                 |
+| 6   | Code that fits the repo                 | `DESIGN.md`, `CONSTRAINTS.md`, card scope, drift control                                   | Review comments about style and fit trend down; no rewrites                                                            |
+
+Not kept: an AI "passed" that merges into `staging` or `main` unread, and anything for
+teams or clients.
 
 ## The pieces
 
-| Piece | File | Job |
-| --- | --- | --- |
-| Card | `CARD.md` on its own `card/<id>` branch | What one session does, how it's checked, what's out of scope |
-| Parking lot | `BACKLOG.md` | Where every off-card idea, bug and discovery goes |
-| Checklist and stage | `CHECKLIST.md` | What must stay true, in fifteen sections; which stage the repo is at |
-| Fit | `DESIGN.md`, `CONSTRAINTS.md` | The repo's own conventions, written down once |
-| Session rules | section in `CLAUDE.md` | Binds the session to the card |
-| Skills | `skills/`, `skills/INDEX.md` | Guidance per area |
-| Commands | `/setup`, `/card`, `/park`, `/done`, `/handoff` | One command each |
-| Night runner | one small script | Works through the `ready` cards unattended |
-| History | `cards/done/`, `nights/` | Finished cards and night reports |
-| Shell | existing desktop app, cut down | Reads all of the above, across every registered repo |
+| Piece                   | File                                                     | Job                                                                                                     |
+| ----------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Day doc                 | `days/<date>.md`                                         | What I want today: must, should, could; what done means; what not to touch; today's review budget      |
+| Plan                    | `/plan <day doc>`                                        | Turns the day doc into cards sized to my review budget, with the questions it must ask before starting |
+| Card                    | `CARD.md` on its own `card/<id>-<slug>` branch           | What one session does, how it's checked, what's out of scope, the assumptions it starts from            |
+| Runner                  | `packages/runner`                                        | Runs approved cards unattended: build, check, review, re-check, merge, clean up, report                 |
+| Review packet           | The PR body, and `days/<date>-report.md`                 | What I read before release, riskiest first                                                              |
+| Config                  | `rachetari.json`                                         | Review budget, risk paths, models per role, CI and release policy, kit version                          |
+| Device baseline         | `~/.rachetari/machine.json`                              | How many agents this machine runs while staying under 80% CPU and RAM                                   |
+| Knowledge base          | `floorplan/`                                             | A map of the code: for me to understand changes, for sessions to query before searching                |
+| Parking lot             | `BACKLOG.md`                                             | Where every off-card idea, bug and discovery goes                                                       |
+| Checklist and stage     | `CHECKLIST.md`                                           | What must stay true, in fifteen sections; which stage the repo is at                                    |
+| Fit                     | `DESIGN.md`, `CONSTRAINTS.md`                            | The repo's own conventions, written down once                                                           |
+| Session rules           | section in `CLAUDE.md`, `.claude/rules/`, hooks          | Bind a session to its card; hooks enforce what must never happen                                        |
+| Skills                  | `skills/`, `skills/INDEX.md`                             | Guidance per area                                                                                       |
+| Commands                | `/setup`, `/plan`, `/card`, `/park`, `/done`, `/handoff` | One command each                                                                                        |
+| History and metrics     | `cards/done/`, `days/`, `nights/`, `metrics/`            | Finished cards, run reports, one metrics line per card                                                  |
+| Shell                   | the desktop app                                          | Reads all of the above across every registered repo, and the runner's live events                       |
 
-Kept from Rivetari, used as-is: `review --pr` as advice, and each repo's own CI as the gate.
+Kept from Rivetari, used as-is: `review --pr` as advice, and each repo's own CI as a gate.
 
-## Setup, audit and stage (goals 4 and 3)
+## Branches and worktrees
 
-`/setup` in any repo:
+| Branch              | Role                                                     | Who writes it                                              |
+| ------------------- | -------------------------------------------------------- | ---------------------------------------------------------- |
+| `main`              | Production; tagged releases only                         | I merge `staging` → `main`                                 |
+| `staging`           | Release candidate; full CI; deploys to staging           | I merge `develop` → `staging`; the runner opens the PR     |
+| `develop`           | Integration; every finished card lands here              | The runner merges `low` cards; I merge `needs-you` cards   |
+| `card/<id>-<slug>`  | One card; the branch name is the claim                   | One builder; the runner deletes it after merge             |
+| `hotfix/<slug>`     | A fix from `main`, merged back into `staging` and `develop` | Me                                                      |
 
-1. Detects the stack and the commands for test, lint, typecheck and build, and runs them.
-2. Writes the kit files. An existing file is never overwritten; the kit's version goes
-   beside it as `name.kit.md` for me to merge.
-3. Reads the repo and drafts `DESIGN.md` and `CONSTRAINTS.md` from what the code already
-   does, marked as drafts.
-4. Drafts the repo checklist in `CHECKLIST.md`, in fifteen sections drawn from the old
-   catalog's titles plus a starter list for the stack. A section that doesn't apply is
-   kept, marked not applicable with the reason. Every line has a stage and a check that
-   can be run, and setup runs each one and records pass, fail or unchecked.
-5. States the stage, with the checklist lines that put it there.
-6. Seeds "Next up" from the failing lines and from any spec it finds, then stops for me.
+- `main`, `staging` and `develop` are permanent. A ruleset blocks deleting or
+  force-pushing them, and `main` and `staging` take changes only through a PR with `ci`
+  passing. Where GitHub can't enforce rulesets (a private repo on a free plan), a local
+  hook and the runner refuse instead, and the checklist says so.
+- **Worktrees** live in a sibling folder, `<repo>.wt/<card-id>`, never inside the repo.
+  The runner creates one when a card starts, and after the merge removes it, deletes the
+  card branch locally and on origin, and prunes. Nothing merged is left lying around.
 
-Stages (a proposal; mine to change):
+## CI and CD
 
-| Stage | The repo… |
-| --- | --- |
-| Foundation | builds, has tests, lint and CI that run |
-| Building | has a spec or backlog being worked through; foundation checks green |
-| Hardening | features complete; security, accessibility and docs lines being closed |
-| Live | deployed; monitoring and release lines green |
+- **Checks run locally first.** The runner runs lint, typecheck and the affected tests
+  before anything reaches GitHub.
+- **A draft PR runs no CI.** A ready PR runs one Ubuntu job: lint, typecheck, affected
+  tests and the secret scan. Docs-only changes run nothing.
+- **The expensive legs run once per release, not once per card.** These are Windows,
+  macOS and end-to-end tests. They run on `staging`, and nightly only when `develop`
+  changed.
+- **Every job has a time limit,** every workflow cancels superseded runs, and dependencies
+  and binaries are cached.
+- **CD deploys `staging` and tagged `main`.** Migrations run only in CD, never from an
+  agent session.
+- Details and the measurement script: the plan, section 3.
 
-The stage is the lowest one whose checklist lines aren't all passing. `/setup` can be
-re-run at any time to refresh the checklist and the stage; it never edits code.
+## Runs (day and night)
 
-## Night mode (goal 1)
+I approve a plan. The runner works through its cards while I'm away. When I'm back I
+get a review packet per card and a digest.
 
-I approve a list of cards. It works through them overnight. In the morning I get a branch
-and a report.
+**Before a run**
 
-**Before the night**
-
-- The queue is every `card/*` branch whose card has status `ready` and is held by
-  nobody, in "Next up" order. Each was approved by me and has: runnable checks for every
-  criterion, files in scope, out of scope, and no open question.
+- Only cards from a plan I approved, each with runnable checks for every criterion, files
+  in scope, out of scope, its assumptions, and no open question.
+- A card that touches a risk path (auth, personal data, migrations, contracts, CI or agent
+  config, dependencies) is `needs-you`. It never runs unattended.
 - For a fix or feature card, the card names the new tests, and they must fail on the base.
-- Cards are ordered; a card that depends on another says so.
 
-**During the night, per card**
+**Per card**
 
-1. A fresh session on the card's branch, with the night branch `night/<date>` merged into
-   it (never rebased), in its own worktree, with the card held by this machine. The session gets the card and the rules, nothing else.
-2. One build. When it stops, the runner (not the agent) runs the card's checks, the
-   repo's tests, lint and typecheck, and compares the diff against "Files in scope"
-   (the card and the backlog aside).
-3. If something fails, one fix attempt with the failure output. A second failure holds
-   the card. A round that changes nothing holds the card at once.
-4. If all checks pass, a second fresh session that didn't see the build reviews the diff
-   against the card. A blocking finding holds the card; it does not loop.
-5. Green and unblocked: the card's branch is merged into `night/<date>` and the next
-   card starts from there. Held or blocked: its branch is left as is, the reason is
-   written to the card, and the runner moves on to the next card that doesn't depend on it.
+1. A fresh builder in the card's worktree, cut from `develop`. It gets the card and the
+   rules, and queries the map before searching the code.
+2. The runner, not the agent, runs the checks and compares the diff against "Files in
+   scope" and the risk paths.
+3. On failure, one fix round by a fresh builder with the failure output. A second
+   failure holds the card.
+4. A fresh reviewer that didn't see the build judges the diff against the card. Its
+   verdict covers one commit. A blocking finding needs a failing test or command, and
+   it holds the card; it doesn't loop.
+5. `develop` is merged into the card and the checks run again. Then a `low` card merges
+   into `develop`; a `needs-you` card waits as a PR for me.
+6. When only part of a card needs me, the rest merges and the held part becomes a
+   drafted follow-up card carrying its question (owner, 2026-12-02).
 
 **Limits**
 
-- Nothing is pushed to or merged into the default branch. I merge in the morning.
-- Any stop-and-ask trigger (dependency, schema, auth, existing test, lint or CI config)
-  holds the card. A small question is decided and logged, as by day: if it is reversible,
-  stays inside the card's files in scope and touches nothing on the stop-and-ask list,
-  the session takes its recommended answer and writes it under the card's Decisions as
-  "decided for the owner", with the alternative. The morning report lists every such
-  decision.
-- Per card: a time cap and one fix attempt. Per night: a card cap, a time cap, and stop
-  when the usage limit is hit. First nights are capped at three cards.
-- The session's credentials can push only to its own branches.
-- Tool problems are parked with `[tool]`, never fixed during the night.
+- **The review budget sets the size of a run, not the machine.** A run stops when its
+  reviewable lines or card count reach my budget.
+- **Width.** One lane by default. Up to 3 lanes is the ceiling, for cards whose files in
+  scope don't overlap, within the machine's slots. It drops to 2 while the machine has
+  under 4 GB free (owner, 2026-12-02).
+- **Per card:** a time cap and one fix round. **Per run:** a card cap, a time cap, and a
+  clean stop when the usage limit is hit.
+- **Where runs execute:** natively on this PC for now (owner, 2026-12-02). Claude Code's
+  sandbox doesn't run on native Windows, so:
+  - the runner pushes with a token limited to this repo's branches and pull requests;
+  - agents get an environment with no database or deploy credentials;
+  - reading `.env` files is denied.
+- **Shared databases:** until runs are sandboxed, a run may write to a shared database
+  only through the runner, never from an agent session, and every write is listed in
+  the report (owner, 2026-12-02).
+- Nothing is pushed to `staging` or `main` by the runner. I merge those.
+- Tool problems are parked with `[tool]`, never fixed during a run.
+- The report is written after every merge, so a crash loses nothing, and a run resumes
+  where it stopped.
 
-**In the morning: `nights/<date>.md`**
+**What this does and doesn't promise.** Every merged card passed its own checks, the
+repo's checks and an independent review, and anything doubtful was held rather than
+guessed. A pass is still not safe to release unread: in an earlier pilot the reviewer
+missed about half of the known defects. My review before release is part of the system.
 
-One row per card: merged into the night branch, held (with the finding) or blocked (with
-the question); the checks and their results; the review's notes; minutes and tokens. Then
-the diff of `night/<date>` against the default branch, card by card, for me to review and
-merge.
+## The fast lane
 
-**What this does and doesn't promise.** It makes sure every merged card passed its own
-checks, the repo's checks and an independent review, and that anything doubtful was held
-rather than guessed. It does not make a pass safe to merge unread: in the pilot the
-reviewer missed about half of the known defects. The morning review is part of the mode.
+A basic change (one or two files, no risk path, about 50 lines or fewer) doesn't need a
+drafted card:
+
+- I give a one-line request.
+- The runner writes a minimal card itself: a title, its best guess of the files, and one
+  criterion, that the checks pass.
+- Then build, checks, a short review, merge.
+- If the change turns out bigger, or hits a risk path, it stops and becomes a normal card.
 
 ## More than one machine
 
 Everything the kit knows is a file in the repo, so git is the transport. No server, no
 sync service, no shared state outside the repo.
 
-- **A live card lives on its own branch.** `CARD.md` is committed only on `card/<id>`,
-  never on `develop` or the default branch. Two machines on two cards never touch the
-  same file.
-- **The branch name is the claim.** `/card` pushes `card/<id>` as soon as it picks an id.
-  If the push is refused because the branch exists, it takes the next id.
-- **One machine holds a card at a time.** The card's `Held by:` line names the machine. A
-  session pulls first and refuses to work a card held by another machine.
-- **`/handoff` moves a card.** It writes a resume point a cold session can start from,
-  commits unfinished work as `wip(handoff):`, releases the hold and pushes. The other
-  machine fetches, checks out the branch and starts.
-- **The backlog merges itself.** `BACKLOG.md` is append-only for sessions and uses git's
-  union merge, so lines parked on two machines both survive.
-- **The shell shows both.** Tasks lists the cards on every remote `card/*` branch with
-  who holds each.
-- **Night mode fits this.** The PC runs the night; the laptop pulls the night branch and
-  the report in the morning.
-
-What does not travel: the chat history of a session, uncommitted or git-ignored files,
-local env files, installed dependencies, and each machine's sign-ins. The card's "Next
-step", "Decisions" and "Evidence" are the memory; if it isn't written there, the other
-machine doesn't know it.
-
-**Branches**
-
-`develop` is the standing integration branch; `main` is the default branch.
-
-- Card branches are cut from `develop`, their draft PRs target it, and passed cards are
-  merged into it.
-- Next up, Parked and `docs/open-questions.md` live on `develop`, pushed after every
-  change.
-- A ruleset on `develop` blocks force-push and deletion.
-- `ci` runs on every push to `develop`. If it goes red, no more cards are merged until a
-  card that fixes it lands.
-- Changes reach `main` only by a `develop` → `main` PR, opened when I ask for it. I merge
-  it.
-- `main` takes changes only through a PR with `ci` passing, and the rule binds admins
-  too.
+- **A live card lives on its own branch.** `CARD.md` is committed only on its card
+  branch, never on `develop` or `main`.
+- **The branch name is the claim.** If the push is refused because the branch exists, the
+  card takes the next id.
+- **One machine holds a card at a time.** `Held by:` names the machine. `/handoff`
+  writes a resume point, commits, releases the hold and pushes.
+- **The backlog merges itself** (git's union merge), as do the metrics files.
+- What does not travel: chat history, uncommitted or git-ignored files, local env files,
+  installed dependencies, each machine's sign-ins, the runner's live events, and the
+  floorplan map unless I choose to commit it.
 
 ## Done tests
 
-1. **Day:** six real BreathBand cards. Per card: my minutes from start to merge, edits
-   outside scope, defects found in review and after merge. First batch is the baseline;
-   proposed target after it is 10 minutes or less of my attention per card.
-2. **Setup:** run `/setup` on breathband-console and compare its checklist with the old
-   audit of that repo (105 controls, 21 pass, 46 fail). Note what each one caught that
-   the other missed.
-3. **Handoff:** start a card on the laptop, `/handoff` mid-way, finish it on the PC
-   without typing any context. Note anything I had to explain again.
-4. **Night:** three cards, then six. Per night: cards merged into the night branch, cards
-   held, cards I undid in the morning, my morning minutes.
+1. **Day:** one day doc, at least six cards. Per card: my minutes, edits outside scope,
+   defects found in review and after merge. Target: ≤ 10 minutes of my attention per
+   card, ≤ 45 minutes of review per run.
+2. **Fast lane:** five basic changes. Target: each ≤ 15 minutes end to end, ≤ 2 minutes
+   of mine.
+3. **Setup:** `/setup` on a new repo and an existing one. Under 15 minutes, nothing
+   overwritten, the first PR's CI ≤ 5 billed minutes.
+4. **Handoff:** start a card on the laptop, `/handoff`, finish it on the PC without
+   typing any context.
+5. **Night:** three cards, then six, within the review budget. Per night: cards merged,
+   held, undone in the morning, my morning minutes.
 
 ## Build order
 
-1. Inventory of the source. Nothing copied.
-2. Skeleton, CI pattern and the kit: `/setup`, `/card`, `/park`, `/done`, `/handoff`.
-3. PR review, transplanted.
-4. Area skills, transplanted.
-5. Shell, transplanted and re-pointed at the files, read-only.
-6. The day, setup and handoff done tests. These are mine to run.
-7. Night runner, only after the day batch, then the night done test.
-8. Shell write actions (answer a question, mark a card ready, add checklist gaps to
-   "Next up"), only after I've used the read-only shell.
+The refit is built in the phases of [docs/refit-plan.md](docs/refit-plan.md), by **plain
+Claude Code sessions, not by this repo's own card process** (owner, 2026-12-02). Each
+work package is one branch, `refit/<wp>-<slug>`, and one PR into `develop` that I merge.
+
+**Freeze until Phase 8:** no runs of the line or night mode on this repo, and no new
+shell views.
+
+Phase 8 is the full audit: the refit's `/setup` and guidelines run on Rachetari itself,
+and its findings are the first cards Rachetari builds for itself. The done tests run
+there. Only after that does it go back to other projects (Phase 9).
 
 ## Non-goals
 
 Not built, not extended, not fixed:
 
-- The old task pipeline: beats, routes, proof types, leases, parallel tasks.
-- An AI judge or proof step whose pass can be merged unread.
-- Router, skill registry code, skill lock, sync, sectors. Skills are plain folders picked
-  per card.
-- Trust ladder and autonomy levels. Night mode has one level: hold when unsure.
+- The old task pipeline: beats, routes, proof types, leases.
+- An AI judge or approval whose pass merges into `staging` or `main` unread.
+- Router, skill registry code, skill lock, sync, sectors. Skills are plain folders
+  picked per card.
+- Trust ladder and autonomy levels. One rule: hold when unsure.
 - Team, roles, client repos, eject, GitHub App features, billing.
-- The 111-control posture catalog's engine (detectors, gates, waivers, evidence) and the
-  nine gates. Only its list of controls came over: their titles feed the checklist's
-  sections.
-- New shell views, or shell logic that doesn't read the files above.
-- Signed ledgers. Git history and the night report are the record.
+- The posture catalog's engine and the nine gates. Only its list of controls feeds the
+  checklist.
+- New shell views, or shell logic that doesn't read the files above or the runner's
+  events.
+- Signed ledgers. Git history and the run reports are the record.
+- More than 3 lanes, army mode, Managed Agents, a merge queue.
 
 ## Rules for changing this file
 
-1. A new item gets in only by replacing an item already here, or by a measurement from a
-   done test showing it would save my time.
+1. A new item gets in only by replacing an item already here, or by a measurement
+   showing it would save my time.
 2. Tool work and product work never share a session. A tool problem found during product
    work gets a workaround and a `[tool]` line in `BACKLOG.md`.
-3. By day, the line runs at most three builders; one builder runs a chain of dependent
-   cards. Night mode runs one card at a time until a six-card night meets the
-   "Parallel night cards" condition.
+3. Width follows "Limits" above: one lane by default, at most 3, within the machine's
+   slots and my review budget.
 4. This file is reviewed once a week, not mid-session.
 
 ## Later, each only after it's measured
 
-| Candidate | Add it when |
-| --- | --- |
-| Scope fence (hook that refuses off-card edits) | Off-card edits happen despite the rules |
-| Context slice (per-area summary injected at start), and the map generator that feeds the Map tab | The bench shows fewer tokens per card with it than without |
-| Sandboxed night sessions (container, restricted network) | Before night mode runs on any repo with real credentials or data |
-| Parallel night cards | Six-card nights finish with time to spare and no held cards from conflicts |
+| Candidate                                                     | Add it when                                                                                                   |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Scope fence (a hook that refuses off-card edits)              | Off-card edits happen despite the runner's scope check                                                        |
+| Sandboxed runs (WSL2, a devcontainer or cloud sessions)       | Before runs need real credentials or data, or when I settle the long-term place to run them                   |
+| The Agent SDK in the runner                                   | I choose API billing; it needs an API key, so every run would be billed per token                             |
+| An advisor model for builders                                 | An A/B on the same kind of cards shows fewer reviewer blocks and fix rounds for less than its cost            |
+| The floorplan map as standing context for every session      | Phase 2.4 shows sessions that query it use fewer tokens than sessions that don't                              |
