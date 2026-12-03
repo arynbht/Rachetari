@@ -19,7 +19,7 @@
 //     entries git reports as prunable.
 //
 // What it never touches: main, staging, develop, any refit/* branch, the head
-// branch of any open pull request, the main worktree, a locked worktree, and a
+// or base branch of any open pull request, the main worktree, a locked worktree, and a
 // worktree with uncommitted changes (it pauses and lists those instead). With
 // --delete it refuses to run when it can't list open pull requests (needs gh).
 // Remote deletes are leased to the tip it checked, so a branch that moved since
@@ -101,12 +101,17 @@ function pullRequests() {
       "--limit",
       "1000",
       "--json",
-      "headRefName,headRefOid,state,number",
+      "headRefName,headRefOid,baseRefName,state,number",
     ]);
     const open = new Map();
     const mergedHeads = new Map();
     for (const pr of JSON.parse(json)) {
-      if (pr.state === "OPEN") open.set(pr.headRefName, pr.number);
+      // Deleting an open PR's base branch closes the PR, so both ends count.
+      if (pr.state === "OPEN") {
+        open.set(pr.headRefName, `open PR #${pr.number}`);
+        if (!open.has(pr.baseRefName))
+          open.set(pr.baseRefName, `base of open PR #${pr.number}`);
+      }
       if (pr.state === "MERGED")
         mergedHeads.set(`${pr.headRefName}@${pr.headRefOid}`, pr.number);
     }
@@ -160,7 +165,7 @@ function mergedInto(ctx, branch, sha) {
 function judge(ctx, branch, sha) {
   if (isProtected(branch)) return { sweep: false, why: "protected" };
   const openPr = ctx.prs?.open.get(branch);
-  if (openPr) return { sweep: false, why: `open PR #${openPr}` };
+  if (openPr) return { sweep: false, why: openPr };
   if (ctx.also.has(branch)) {
     const onMain = gitOk(
       "merge-base",
