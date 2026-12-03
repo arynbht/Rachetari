@@ -1,0 +1,97 @@
+// The defaults /setup writes into a repo's rachetari.json (refit plan section 3,
+// work package 3.1), and every earlier generation of them. A re-run replaces a
+// value only when it equals one of these, so a value the owner changed is kept.
+// Described in rachetari-json.md beside this file.
+
+/** Version of the rachetari.json format. Raise it only for a change old readers would misread. */
+export const FORMAT_VERSION = 1;
+
+/** The kit version written into rachetari.json's `kit` marker. */
+export const KIT_VERSION = "0.1.0";
+
+export const BUDGET_LEVELS = ["large", "medium", "small"];
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+/**
+ * One generation of defaults: the values, and the model and effort per role for
+ * each budget level. To change a default, add a new generation at the end with
+ * the new kit version; never edit or delete an old one, or re-runs stop
+ * recognising it. A later work package that only adds keys edits the last
+ * generation in place, before its kit version is released.
+ */
+export const GENERATIONS = [
+  {
+    kit: "0.1.0",
+    values: {
+      reviewBudget: { linesPerRun: 1500, cardsPerRun: 5, minutesPerDay: 45 },
+      riskPaths: {
+        auth: ["**/auth/**", "**/*auth*"],
+        personalData: ["**/pii/**", "**/personal-data/**", "**/privacy/**"],
+        migrations: ["**/migrations/**", "**/migrate/**", "**/*.sql"],
+        contracts: [
+          "**/contracts/**",
+          "**/*.proto",
+          "**/openapi.*",
+          "**/*.graphql",
+        ],
+        ciAgentConfig: [
+          ".github/**",
+          ".claude/**",
+          "**/CLAUDE.md",
+          "**/AGENTS.md",
+          "rachetari.json",
+        ],
+        dependencies: [
+          "**/package.json",
+          "**/pnpm-lock.yaml",
+          "**/package-lock.json",
+          "**/yarn.lock",
+          "pnpm-workspace.yaml",
+          "**/.npmrc",
+          "**/requirements*.txt",
+          "**/pyproject.toml",
+          "**/poetry.lock",
+          "**/uv.lock",
+          "**/go.mod",
+          "**/go.sum",
+          "**/Cargo.toml",
+          "**/Cargo.lock",
+          "**/Gemfile",
+          "**/Gemfile.lock",
+        ],
+      },
+      models: { budget: "medium" },
+      ci: { policy: "cheap" },
+      branches: { staging: true },
+    },
+    roles: {
+      large: {
+        planner: { model: "opus", effort: "high" },
+        builder: { model: "opus", effort: "high" },
+        reviewer: { model: "opus", effort: "high" },
+      },
+      medium: {
+        planner: { model: "sonnet", effort: "high" },
+        builder: { model: "sonnet", effort: "medium" },
+        reviewer: { model: "opus", effort: "high" },
+      },
+      small: {
+        planner: { model: "sonnet", effort: "medium" },
+        builder: { model: "sonnet", effort: "low" },
+        reviewer: { model: "sonnet", effort: "high" },
+      },
+    },
+  },
+];
+
+// The defaults are plain JSON data.
+export const clone = (value) => JSON.parse(JSON.stringify(value));
+
+/** The current defaults in full, with roles taken from the given budget level. */
+export function currentDefaults(budget) {
+  const gen = GENERATIONS.at(-1);
+  const level = BUDGET_LEVELS.includes(budget) ? budget : gen.values.models.budget;
+  const values = clone(gen.values);
+  values.models = { ...values.models, roles: clone(gen.roles[level]) };
+  return values;
+}

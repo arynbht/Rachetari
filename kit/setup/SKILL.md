@@ -36,6 +36,11 @@ Notes from me: $ARGUMENTS
   not just its `SKILL.md`, so `done/comment-report.mjs` lands beside `/done` in
   `.claude/skills/done/`. A file there that differs from the kit's is kept, with the
   kit's version beside it as `<name>.kit.<ext>`, for example `comment-report.kit.mjs`.
+- `rachetari.json`: from the repo root, run `node ${CLAUDE_SKILL_DIR}/rachetari-json.mjs`.
+  It writes the kit's defaults when the file is missing. On a re-run it replaces only the
+  defaults it recognises and keeps every value I changed and every key it doesn't know
+  (`${CLAUDE_SKILL_DIR}/rachetari-json.md`). Don't edit the file yourself. Exit code 1
+  means it lists problems for me; 2 means it wrote nothing: say why.
 - Area skills: show me `~/.claude/kit-skills/INDEX.md` and ask which areas this repo
   needs. Copy those into the repo's `skills/`, and always copy `quality/deslop` into
   `skills/quality/deslop/` as well, whatever areas I pick, because `/done` runs it. List
@@ -124,7 +129,7 @@ Commit everything this run wrote as one commit on the branch from step 2, with t
 message `chore(kit): set up the direction kit`. Never push.
 
 Tell me: the branch and the commit, the stack and commands found, files written and files
-placed beside existing ones, whether `comment-report.mjs` landed beside `/done`, whether
+placed beside existing ones, what the `rachetari.json` script printed, whether `comment-report.mjs` landed beside `/done`, whether
 deslop was copied to `skills/quality/deslop/` or not (then `/done` skips it), whether
 `DESIGN.md` was written or skipped, the stage and
 why, the count of passing, failing and unchecked lines, and the first three items in
