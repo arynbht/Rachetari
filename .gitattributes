@@ -17,3 +17,6 @@ CHANGELOG.md linguist-generated=true
 
 # Lines parked on two machines both survive a merge.
 BACKLOG.md merge=union
+
+# Metrics lines appended on different branches both survive a merge.
+metrics/*.ndjson merge=union
