@@ -36,9 +36,10 @@ import {
   readSkills,
 } from "./source";
 import { EMPTY_SNAPSHOT, readKit } from "./watch";
+import { gitOptions } from "../../../test/git-options";
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" });
+  return execFileSync("git", args, { ...gitOptions(), cwd, encoding: "utf8" });
 }
 
 /** Every ref: what a read must never change (no fetch). */

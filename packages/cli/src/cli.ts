@@ -6,8 +6,8 @@ export function buildProgram(): Command {
   const program = new Command();
 
   program
-    .name("rivetari")
-    .description("An auditor and scaffolder for GitHub repositories");
+    .name("rachetari")
+    .description("AI review of a branch or a pull request, as advice");
 
   program
     .command("review")

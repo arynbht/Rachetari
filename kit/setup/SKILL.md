@@ -1,6 +1,7 @@
 ---
 name: setup
 description: Install the direction kit into this repo, audit the repo into a checklist, state its stage and seed the backlog. Use when the user types /setup, in a new or existing repo. Safe to re-run.
+disable-model-invocation: true
 ---
 
 Set this repo up, or refresh it. You never edit product code in this step.

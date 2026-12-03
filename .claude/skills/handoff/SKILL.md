@@ -1,6 +1,7 @@
 ---
 name: handoff
 description: Save the current card's state and push it so another machine can pick it up. Use when the user types /handoff, or before ending a session with unfinished work.
+disable-model-invocation: true
 ---
 
 Hand this card off. Change no product code in this step.

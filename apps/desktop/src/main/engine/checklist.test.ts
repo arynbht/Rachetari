@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { kitFixture, type KitFixture } from "../../../test/kit-fixture";
 import { readChecklist } from "./checklist";
+import { gitOptions } from "../../../test/git-options";
 
 let fx: KitFixture;
 beforeAll(() => {
@@ -35,7 +36,11 @@ describe("the Checklist reader", { timeout: 30_000 }, () => {
     const dir = mkdtempSync(join(tmpdir(), "rachetari-no-backlog-"));
     try {
       const git = (...args: string[]) =>
-        execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+        execFileSync("git", args, {
+          ...gitOptions(),
+          cwd: dir,
+          encoding: "utf8",
+        });
       git("init", "-q", "-b", "main");
       git("config", "user.email", "t@t");
       git("config", "user.name", "t");

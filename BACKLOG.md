@@ -6,14 +6,21 @@ Three lists. I order "Next up". Sessions only ever append to "Parked".
 
 Ordered. The top line becomes the next `CARD.md`.
 
-4. Kit: an installer and a machine version stamp (T-0067, part 1; needs you, see docs/open-questions.md)
-5. Kit: the templates stop naming Rivetari (`CLAUDE-section.md` lines 1 and 29, `skills/park/SKILL.md` line 10, `sections.md` line 3, `comment-report.test.ts` line 43's fixture) (low; T-0067 part 2)
-6. Kit: `/setup` stamps each repo with the kit version it installed, and an update mode proposes the diff to a newer kit as a reviewable branch (T-0067 part 3)
-7. Kit: `/setup`'s gaps from the breathband-console pilot: its branch name and never-push rule vs a draft PR; private free-plan repos where branch-protection APIs return 403; a kept `@AGENTS.md` carrying a contradicting contract; writing `.claude/` headless (T-0067 part 4)
-8. Clean code: add knip as a `package.json` script and in CI, and run it (a dependency: needs you) · from checklist "A dead-code check runs" (T-0039)
-9. Clean code: install the kit's `/done` (with `comment-report.mjs`) into `.claude/skills/done/` (agent config: needs you) · from checklist "`/done` runs the comment report" (T-0039)
-10. Shrink Now (Now.tsx) under the lint limits (its override in `eslint.config.js` comes out) · from T-0043
-11. Shrink checkOnce (live-shell.mjs) under the lint limits (its override in `eslint.config.js` comes out) · from T-0043
+1. CI: desktop-e2e's install step gets a time limit and retries (T-0068, PR #85, owner-approved; paused unfinished 2026-11-26 — next try: apt network timeouts in /etc/apt/apt.conf.d plus killing each timed-out attempt's whole process group; see its card)
+2. Kit: an installer and a machine version stamp (T-0067, part 1; needs you, see docs/open-questions.md)
+3. Kit: the templates stop naming Rivetari (`CLAUDE-section.md` lines 1 and 29, `skills/park/SKILL.md` line 10, `sections.md` line 3, `comment-report.test.ts` line 43's fixture) (low; T-0067 part 2)
+4. Kit: `/setup` stamps each repo with the kit version it installed, and an update mode proposes the diff to a newer kit as a reviewable branch (T-0067 part 3)
+5. Kit: `/setup`'s gaps from the breathband-console pilot: its branch name and never-push rule vs a draft PR; private free-plan repos where branch-protection APIs return 403; a kept `@AGENTS.md` carrying a contradicting contract; writing `.claude/` headless (T-0067 part 4)
+6. Clean code: add knip as a `package.json` script and in CI, and run it (a dependency: needs you) · from checklist "A dead-code check runs" (T-0039)
+7. Clean code: install the kit's `/done` (with `comment-report.mjs`) into `.claude/skills/done/` (agent config: needs you) · from checklist "`/done` runs the comment report" (T-0039)
+8. Shrink Now (Now.tsx) under the lint limits (its override in `eslint.config.js` comes out) · from T-0043
+9. Shrink checkOnce (live-shell.mjs) under the lint limits (its override in `eslint.config.js` comes out) · from T-0043
+10. Kit: a `merge-card` runner step that merges, checks, appends the night report with clock times and moves parked lines into BACKLOG.md (T-0069, ready, low) · from the breathband-console pilot
+11. Docs: night-mode rules from the pilot: fix rounds, must-fix blocks, runner scope widening, night-branch draft PR (T-0070, needs you, see docs/open-questions.md)
+12. Kit: park only outside Files in scope; inspectors judge what a fix broke nearby and treat must-fix as blocking (T-0071, needs you: agent config)
+13. Kit: `/card --night` drafts a card from a spec section with no questions, using approvals written before the night (pilot builders drafted their own cards)
+14. Runner: merge-card also merges the base into the card and re-checks before review, drafts follow-up cards from security/flaky/demo review suggestions, and opens the night branch's draft PR (after T-0069 and T-0070)
+15. Shell: fetching survives a corrupt remote-tracking ref (pilot: `refs/remotes/origin/night/2026-11-26` left as NUL bytes broke `git fetch --all --prune`) · `apps/desktop/src/main/kit/source.ts`
 
 ## Parked
 
@@ -200,3 +207,14 @@ The checklist is in [CHECKLIST.md](CHECKLIST.md).
 - 2026-11-26 [product] `AnswerQuestion` is keyed by question number, so typed text could carry over to another question if a card's questions renumber · seen on T-0064 inspection · `apps/desktop/src/renderer/components/AnswerControls.tsx`
 - 2026-11-26 [tool] T-0064's held-card e2e covers only the free-text Answer (its fixture card has no recommendation), and A4's refusal test uses a dirty worktree, not a held card · seen on T-0064 inspection · `apps/desktop/e2e/answer.e2e.ts`
 - 2026-11-26 [tool] T-0068 (desktop-e2e install time limit + retry, PR #85) paused unfinished at the owner's "finish now": apt stalls fetching package lists and a timed-out attempt left apt-get holding the lock; next try: apt network timeouts plus killing the attempt's whole process group · seen on the line · `.github/workflows/ci.yml`
+- 2026-11-26 [tool] PR #68 (T-0051) still shows open though T-0051 merged into develop and is on main; close it by hand · seen on the line · `gh pr view 68`
+- 2026-12-02 [checklist] `docs/refit-plan.md` section 2's Rachetari CI baseline (14 Linux) likely counts a skipped job, which GitHub doesn't bill; `ci-minutes.mjs` gives 13 + 9 (inferred, the baseline names no run) · seen on refit 1.2 (PR #87) · `node scripts/ci-minutes.mjs arynbht/Rachetari --run 45768800821`
+- 2026-12-02 [tool] `pnpm` is not on PATH in Git Bash on this PC; `corepack pnpm` works · seen on refit 1.2 (PR #87) · `corepack pnpm --version`
+- 2026-12-02 [product] Renaming `.rivetari/banned.json` changes which file is read at the base, so existing banned lists would be skipped without a fallback; `banned.test.ts` and `tier2.test.ts` use the path · seen on refit 1.7 (PR #88) · `packages/runtime/src/judge/banned.ts`
+- 2026-12-02 [product] Renaming `.rivetari/**` changes what counts as protected state, the `skills.lock` and `skills/**` paths and the `"rivetari-state"` type member; old folders would lose protection · seen on refit 1.7 (PR #88) · `packages/runtime/src/judge/protected.ts`
+- 2026-12-02 [product] Renaming `.rivetari/ai-usage.log` splits the usage history; `usage.test.ts` uses the path · seen on refit 1.7 (PR #88) · `packages/engine/src/ai/usage.ts`
+- 2026-12-02 [product] The desktop's docs listing and empty-state text read `.rivetari/` on purpose beside `.rachetari/`; a rename of the review paths has to keep that · seen on refit 1.7 (PR #88) · `apps/desktop/src/main/engine/docs.ts`
+- 2026-12-02 [product] The runtime review still says Rivetari, including the `rivetari-judge-review` marker that earlier posted reviews are parsed by, and a "run `rivetari review`" hint · seen on refit 1.7 (PR #88) · `packages/runtime/src/judge/review.ts`, `tier2-render.ts`
+- 2026-12-02 [product] The CLI's `bin` is still `rivetari` while its help says `rachetari`; its package description and repository URL are old too (package names stay, per `CONSTRAINTS.md`) · seen on refit 1.7 (PR #88) · `packages/cli/package.json`
+- 2026-12-02 [tool] The repo's park skill and `CLAUDE.md` still say Rivetari, so they differ from the kit templates (agent config) · seen on refit 1.7 (PR #88) · `.claude/skills/park/SKILL.md`
+- 2026-12-02 [checklist] `ux.copy.guidelines` still says DESIGN.md says there is no UI, and `quality.tests.pass` still says 207 tests · seen on refit 1.7 (PR #88) · `CHECKLIST.md`

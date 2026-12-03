@@ -140,7 +140,17 @@ describe("the comment report's command", () => {
   });
 
   const git = (...args: string[]) => {
-    const r = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+    const r = spawnSync("git", args, {
+      cwd: repo,
+      encoding: "utf8",
+      timeout: 20_000,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        GIT_TERMINAL_PROMPT: "0",
+        GCM_INTERACTIVE: "never",
+      },
+    });
     expect(r.status, r.stderr).toBe(0);
     return r.stdout.trim();
   };

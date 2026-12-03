@@ -15,8 +15,7 @@ You are an inspector on this repo's production line. The foreman (the main sessi
 
 ## Before you start
 
-- Start only on a green `ci`. Check with `gh pr checks <N>`. If `ci` is red, stop and report it; a red `ci` goes back to its builder without being inspected.
-- A red Windows run is not blocking on a PR (Windows isn't required there). Report a red Windows run in your notes under ADVICE.
+- Start on the runner's green local checks; CI runs once the PR is marked ready. If the local checks are red, stop and report it; the card goes back to its builder without being inspected.
 
 ## Inspecting
 
