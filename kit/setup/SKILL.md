@@ -41,6 +41,7 @@ Notes from me: $ARGUMENTS
   defaults it recognises and keeps every value I changed and every key it doesn't know
   (`${CLAUDE_SKILL_DIR}/rachetari-json.md`). Don't edit the file yourself. Exit code 1
   means it lists problems for me; 2 means it wrote nothing: say why.
+- Device baseline: run `node ${CLAUDE_SKILL_DIR}/baseline.mjs --if-missing`. It measures this machine into `~/.rachetari/machine.json` only when that file is missing (`${CLAUDE_SKILL_DIR}/machine.md`); report what it printed.
 - Area skills: show me `~/.claude/kit-skills/INDEX.md` and ask which areas this repo
   needs. Copy those into the repo's `skills/`, and always copy `quality/deslop` into
   `skills/quality/deslop/` as well, whatever areas I pick, because `/done` runs it. List
