@@ -41,6 +41,13 @@ Notes from me: $ARGUMENTS
   defaults it recognises and keeps every value I changed and every key it doesn't know
   (`${CLAUDE_SKILL_DIR}/rachetari-json.md`). Don't edit the file yourself. Exit code 1
   means it lists problems for me; 2 means it wrote nothing: say why.
+- Branches and rulesets: after `rachetari.json`, run
+  `node ${CLAUDE_SKILL_DIR}/branches.mjs --dry-run` from the repo root and show me what it
+  would create on origin and GitHub. Run it without `--dry-run` only on my yes; with
+  nobody to answer, keep the dry run's output. It creates missing `develop` and `staging`
+  branches and applies the rulesets where GitHub enforces them, and never changes one
+  that's there (`${CLAUDE_SKILL_DIR}/branches.md`). Keep its `checklist (hygiene):` line
+  for step 4. Exit code 1 means a gap that line names; 2 means it stopped: say why.
 - Area skills: show me `~/.claude/kit-skills/INDEX.md` and ask which areas this repo
   needs. Copy those into the repo's `skills/`, and always copy `quality/deslop` into
   `skills/quality/deslop/` as well, whatever areas I pick, because `/done` runs it. List
@@ -90,6 +97,10 @@ which also shows the line format. Then fill it:
     and in CI, and you run it.
   - `/done` runs the comment report (quality): `.claude/skills/done/SKILL.md` calls
     `comment-report.mjs`, and the script is beside it.
+- **Branch protection.** Under `hygiene`, the `repo.branch-protection` line is the
+  branches script's `checklist (hygiene):` line from step 2, as it printed it, in place
+  of the catalog's title and check. On a re-run, replace that line's text with the new
+  one, keeping my stage tag.
 - **Stages.** Tag each catalog line `· stage:` from the phase-to-stage table at the top of
   `sections.md`, and each starter line `foundation`. The tag is mine to change after that.
 - **Checks.** Every line names its check after `· check:`. Run it, and mark the line pass
@@ -129,7 +140,7 @@ Commit everything this run wrote as one commit on the branch from step 2, with t
 message `chore(kit): set up the direction kit`. Never push.
 
 Tell me: the branch and the commit, the stack and commands found, files written and files
-placed beside existing ones, what the `rachetari.json` script printed, whether `comment-report.mjs` landed beside `/done`, whether
+placed beside existing ones, what the `rachetari.json` script printed, what the branches script printed and whether it ran for real or as a dry run, whether `comment-report.mjs` landed beside `/done`, whether
 deslop was copied to `skills/quality/deslop/` or not (then `/done` skips it), whether
 `DESIGN.md` was written or skipped, the stage and
 why, the count of passing, failing and unchecked lines, and the first three items in
