@@ -1,0 +1,144 @@
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  ALLOWANCE_USD,
+  detectStack,
+  estimateMinutes,
+  renderWorkflow,
+  run,
+} from "./ci-template.mjs";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function repo(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), "ci-template-"));
+  dirs.push(dir);
+  for (const [name, text] of Object.entries(files)) {
+    const file = join(dir, name);
+    mkdirSync(join(file, ".."), { recursive: true });
+    writeFileSync(file, text);
+  }
+  return dir;
+}
+
+const pkg = (scripts: Record<string, string>) => JSON.stringify({ scripts });
+
+describe("detectStack", () => {
+  it("reads the package manager and only the scripts the repo has", () => {
+    const dir = repo({
+      "package.json": pkg({ lint: "x", test: "y", build: "z" }),
+      "pnpm-lock.yaml": "",
+      "pnpm-workspace.yaml": "",
+    });
+    expect(detectStack(dir)).toMatchObject({
+      kind: "node",
+      manager: "pnpm",
+      workspace: true,
+      scripts: ["lint", "test"],
+    });
+  });
+
+  it("tells the other stacks apart, and says when it cannot", () => {
+    expect(detectStack(repo({ "go.mod": "" })).kind).toBe("go");
+    expect(detectStack(repo({ "Cargo.toml": "" })).kind).toBe("rust");
+    expect(detectStack(repo({ "pyproject.toml": "" })).kind).toBe("python");
+    expect(detectStack(repo({ "README.md": "" })).kind).toBe("unknown");
+  });
+});
+
+describe("renderWorkflow", () => {
+  const node = {
+    kind: "node",
+    manager: "pnpm",
+    workspace: true,
+    scripts: ["lint", "typecheck", "test"],
+    e2e: false,
+    nvmrc: true,
+  };
+
+  it("has the cheap-by-default parts", () => {
+    const text = renderWorkflow(node);
+    expect(text).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
+    expect(text).toContain("github.event.pull_request.draft == false");
+    expect(text).toContain("timeout-minutes: 10");
+    expect(text).toContain("timeout-minutes: 8"); // install
+    expect(text).toContain("cache: pnpm");
+    expect(text).toContain("name: ci");
+    expect(text).toContain('--filter "...[origin/$GITHUB_BASE_REF]"');
+    expect(text).toContain("else\n            pnpm -r --if-present run test");
+    expect(text).not.toContain("windows");
+    expect(text).not.toContain("\t");
+  });
+
+  it("gates installs and checks on a docs-only PR, not the scan", () => {
+    const text = renderWorkflow(node);
+    const gate = "if: steps.scope.outputs.docs != 'true'";
+    // Set up pnpm, Set up Node, Install, lint, typecheck, test.
+    expect(text.split(gate).length - 1).toBe(6);
+    expect(text.indexOf("Secret scan")).toBeLessThan(text.indexOf(gate));
+  });
+
+  it("adds an e2e job only when the repo has the script", () => {
+    expect(renderWorkflow(node)).not.toContain("e2e:");
+    const text = renderWorkflow({ ...node, e2e: true });
+    expect(text).toContain("e2e:");
+    expect(text).toContain("contains(github.event.pull_request.labels.*.name, 'e2e')");
+  });
+
+  it("renders every stack with one job named ci", () => {
+    for (const stack of [{ kind: "python" }, { kind: "go" }, { kind: "rust" }]) {
+      const text = renderWorkflow(stack);
+      expect(text.match(/^ {2}ci:$/gm)).toHaveLength(1);
+      expect(text).toContain("runs-on: ubuntu-latest");
+    }
+  });
+});
+
+describe("estimateMinutes", () => {
+  it("is 720 Linux minutes a month at the defaults, 36% of the allowance", () => {
+    const e = estimateMinutes();
+    expect(e.minutes).toBe(720);
+    expect(e.dollars).toBeCloseTo(4.32);
+    expect(e.allowanceMinutes).toBe(2000);
+    expect(e.percent).toBeCloseTo(36);
+    expect(ALLOWANCE_USD).toBe(12);
+  });
+});
+
+describe("run", () => {
+  it("writes ci.yml when the repo has no workflow", () => {
+    const dir = repo({ "package.json": pkg({ test: "x" }) });
+    const result = run(dir);
+    expect(readdirSync(join(dir, ".github", "workflows"))).toEqual(["ci.yml"]);
+    expect(result.lines.join("\n")).toContain("Linux minutes a month");
+  });
+
+  it("writes ci.kit.yml beside an existing workflow and never over it", () => {
+    const mine = "name: mine\n";
+    const dir = repo({ "package.json": pkg({ test: "x" }), ".github/workflows/ci.yml": mine });
+    run(dir);
+    expect(readFileSync(join(dir, ".github/workflows/ci.yml"), "utf8")).toBe(mine);
+    const kit = join(dir, ".github/workflows/ci.kit.yml");
+    expect(readFileSync(kit, "utf8")).toContain("name: CI");
+    // A second run leaves the kit copy as it is.
+    writeFileSync(kit, "edited\n");
+    expect(run(dir).lines[0]).toContain("already exists");
+    expect(readFileSync(kit, "utf8")).toBe("edited\n");
+  });
+
+  it("writes nothing on a dry run or an unknown stack", () => {
+    const dir = repo({ "package.json": pkg({ test: "x" }) });
+    run(dir, { dryRun: true });
+    expect(readdirSync(dir)).toEqual(["package.json"]);
+    const empty = repo({ "README.md": "" });
+    expect(run(empty).status).toBe("problems");
+    expect(readdirSync(empty)).toEqual(["README.md"]);
+  });
+});
