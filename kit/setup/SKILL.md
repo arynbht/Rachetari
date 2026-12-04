@@ -48,6 +48,7 @@ Notes from me: $ARGUMENTS
   branches and applies the rulesets where GitHub enforces them, and never changes one
   that's there (`${CLAUDE_SKILL_DIR}/branches.md`). Keep its `checklist (hygiene):` line
   for step 4. Exit code 1 means a gap that line names; 2 means it stopped: say why.
+- Worktrees: run `node ${CLAUDE_SKILL_DIR}/worktrees.mjs --dry-run` from the repo root, then without `--dry-run`. Worktrees go in the sibling folder `<repo>.wt/<card-id>`, never inside the repo (`node ${CLAUDE_SKILL_DIR}/worktrees.mjs --path <card-id>` prints one). It appends `.claude/worktrees/` to `.prettierignore` (and a legacy `.eslintignore`) and never edits `eslint.config.*` or `vitest.config.*`: for those it prints a `checklist (hygiene):` line naming what is missing, which you add under `hygiene` in step 4 as it printed it (`${CLAUDE_SKILL_DIR}/worktrees.md`). Exit code 1 means that gap; 2 means it stopped: say why.
 - Device baseline: run `node ${CLAUDE_SKILL_DIR}/baseline.mjs --if-missing`. It measures this machine into `~/.rachetari/machine.json` only when that file is missing (`${CLAUDE_SKILL_DIR}/machine.md`); report what it printed.
 - Area skills: show me `~/.claude/kit-skills/INDEX.md` and ask which areas this repo
   needs. Copy those into the repo's `skills/`, and always copy `quality/deslop` into
@@ -141,7 +142,7 @@ Commit everything this run wrote as one commit on the branch from step 2, with t
 message `chore(kit): set up the direction kit`. Never push.
 
 Tell me: the branch and the commit, the stack and commands found, files written and files
-placed beside existing ones, what the `rachetari.json` script printed, what the branches script printed and whether it ran for real or as a dry run, whether `comment-report.mjs` landed beside `/done`, whether
+placed beside existing ones, what the `rachetari.json` script printed, what the branches script printed and whether it ran for real or as a dry run, what the worktrees script printed, whether `comment-report.mjs` landed beside `/done`, whether
 deslop was copied to `skills/quality/deslop/` or not (then `/done` skips it), whether
 `DESIGN.md` was written or skipped, the stage and
 why, the count of passing, failing and unchecked lines, and the first three items in
