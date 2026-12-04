@@ -1,0 +1,72 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { checklistLine, run, worktreePath, worktreeRoot } from "./worktrees.mjs";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+function repo(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), "wt-"));
+  dirs.push(root);
+  const dir = join(root, "proj");
+  mkdirSync(dir);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  return dir;
+}
+
+describe("layout", () => {
+  it("puts worktrees in a sibling folder, never inside the repo", () => {
+    const dir = repo({});
+    const p = worktreePath(dir, "T-0045");
+    expect(worktreeRoot(dir)).toBe(join(dirname(dir), "proj.wt"));
+    expect(basename(p)).toBe("T-0045");
+    expect(p.startsWith(dir + "/") || p.startsWith(dir + "\\")).toBe(false);
+  });
+  it("rejects ids that escape the folder", () => {
+    const dir = repo({});
+    for (const id of ["", "..", "../x", "a/b", "a\b"]) expect(() => worktreePath(dir, id)).toThrow();
+  });
+});
+
+describe("ignore entries", () => {
+  it("appends to .prettierignore once and keeps its lines", () => {
+    const dir = repo({ ".prettierignore": "dist" });
+    expect(run(dir).wrote).toEqual([".prettierignore"]);
+    expect(readFileSync(join(dir, ".prettierignore"), "utf8")).toBe("dist\n.claude/worktrees/\n");
+    expect(run(dir).wrote).toEqual([]);
+  });
+  it("creates .prettierignore when prettier is configured", () => {
+    const dir = repo({ ".prettierrc.json": "{}" });
+    run(dir);
+    expect(readFileSync(join(dir, ".prettierignore"), "utf8")).toBe(".claude/worktrees/\n");
+  });
+  it("skips prettier when the repo doesn't use it", () => {
+    const dir = repo({});
+    expect(run(dir)).toEqual({ wrote: [], missing: [] });
+  });
+  it("dry run writes nothing", () => {
+    const dir = repo({ ".prettierignore": "dist\n" });
+    expect(run(dir, { dryRun: true }).wrote).toEqual([".prettierignore"]);
+    expect(readFileSync(join(dir, ".prettierignore"), "utf8")).toBe("dist\n");
+  });
+  it("never edits code configs, and names the ones missing the entry", () => {
+    const dir = repo({
+      "eslint.config.js": "export default [];",
+      "vitest.config.ts": 'export default { test: { exclude: [".claude/worktrees/**"] } };',
+    });
+    const r = run(dir);
+    expect(r.missing).toEqual(["eslint (eslint.config.js)"]);
+    expect(readFileSync(join(dir, "eslint.config.js"), "utf8")).toBe("export default [];");
+    expect(checklistLine(r)).toContain("- [ ] add `.claude/worktrees/` to the ignore list of eslint");
+    expect(checklistLine({ missing: [] })).toContain("- [x]");
+  });
+  it("appends to a legacy .eslintignore", () => {
+    const dir = repo({ ".eslintignore": "dist\n" });
+    expect(run(dir).wrote).toEqual([".eslintignore"]);
+  });
+});
