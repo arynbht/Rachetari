@@ -48,6 +48,7 @@ Notes from me: $ARGUMENTS
   branches and applies the rulesets where GitHub enforces them, and never changes one
   that's there (`${CLAUDE_SKILL_DIR}/branches.md`). Keep its `checklist (hygiene):` line
   for step 4. Exit code 1 means a gap that line names; 2 means it stopped: say why.
+- Device baseline: run `node ${CLAUDE_SKILL_DIR}/baseline.mjs --if-missing`. It measures this machine into `~/.rachetari/machine.json` only when that file is missing (`${CLAUDE_SKILL_DIR}/machine.md`); report what it printed.
 - Area skills: show me `~/.claude/kit-skills/INDEX.md` and ask which areas this repo
   needs. Copy those into the repo's `skills/`, and always copy `quality/deslop` into
   `skills/quality/deslop/` as well, whatever areas I pick, because `/done` runs it. List
