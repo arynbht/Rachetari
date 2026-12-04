@@ -50,6 +50,16 @@ Notes from me: $ARGUMENTS
   for step 4. Exit code 1 means a gap that line names; 2 means it stopped: say why.
 - Worktrees: run `node ${CLAUDE_SKILL_DIR}/worktrees.mjs --dry-run` from the repo root, then without `--dry-run`. Worktrees go in the sibling folder `<repo>.wt/<card-id>`, never inside the repo (`node ${CLAUDE_SKILL_DIR}/worktrees.mjs --path <card-id>` prints one). It appends `.claude/worktrees/` to `.prettierignore` (and a legacy `.eslintignore`) and never edits `eslint.config.*` or `vitest.config.*`: for those it prints a `checklist (hygiene):` line naming what is missing, which you add under `hygiene` in step 4 as it printed it (`${CLAUDE_SKILL_DIR}/worktrees.md`). Exit code 1 means that gap; 2 means it stopped: say why.
 - Device baseline: run `node ${CLAUDE_SKILL_DIR}/baseline.mjs --if-missing`. It measures this machine into `~/.rachetari/machine.json` only when that file is missing (`${CLAUDE_SKILL_DIR}/machine.md`); report what it printed.
+- Knowledge base: offer me the floorplan skill (the `floorplan` plugin's `/floorplan`),
+  and only run it on my yes; with nobody to answer, skip it and say so. It writes only
+  `floorplan/`, which `.gitignore` already covers. If the plugin isn't installed, say so
+  and carry on without it. Which mode depends on the repo:
+  - Existing repo (it has product code): ask floorplan to build the map, so later sessions
+    can look things up before searching the code.
+  - New repo with no code: if there's a product document (a PRD, a spec, `docs/prd.md`),
+    ask floorplan for a blueprint, which drafts `floorplan/plan.json` from it, so `/plan`
+    starts from a shared picture of the parts. With no document, skip it and say so.
+  Never write `plan.json` or the map yourself.
 - Area skills: show me `~/.claude/kit-skills/INDEX.md` and ask which areas this repo
   needs. Copy those into the repo's `skills/`, and always copy `quality/deslop` into
   `skills/quality/deslop/` as well, whatever areas I pick, because `/done` runs it. List
@@ -142,7 +152,7 @@ Commit everything this run wrote as one commit on the branch from step 2, with t
 message `chore(kit): set up the direction kit`. Never push.
 
 Tell me: the branch and the commit, the stack and commands found, files written and files
-placed beside existing ones, what the `rachetari.json` script printed, what the branches script printed and whether it ran for real or as a dry run, what the worktrees script printed, whether `comment-report.mjs` landed beside `/done`, whether
+placed beside existing ones, what the `rachetari.json` script printed, what the branches script printed and whether it ran for real or as a dry run, what the worktrees script printed, whether floorplan was offered and what it built (map, blueprint, or skipped and why), whether `comment-report.mjs` landed beside `/done`, whether
 deslop was copied to `skills/quality/deslop/` or not (then `/done` skips it), whether
 `DESIGN.md` was written or skipped, the stage and
 why, the count of passing, failing and unchecked lines, and the first three items in
