@@ -87,4 +87,39 @@ describe("applyTemplates", () => {
     expect(readFileSync(join(repo, "cards", "TEMPLATE.kit.md"), "utf8")).toBe("card");
     expect(existsSync(join(repo, "BACKLOG.md.kit"))).toBe(false);
   });
+
+  it("registers days/DAY.md and the /plan skill files, with .kit copies beside differing ones", () => {
+    const repo = join(tmp, "repo3");
+    mkdirSync(repo);
+    mkdirSync(join(source, "templates", "days"), { recursive: true });
+    mkdirSync(join(source, "templates", "skills", "plan"), { recursive: true });
+    writeFileSync(join(source, "templates", "days", "DAY.md"), "day");
+    writeFileSync(join(source, "templates", "skills", "plan", "SKILL.md"), "plan skill");
+    writeFileSync(join(source, "templates", "skills", "plan", "plan.mjs"), "plan js");
+    const planned = [
+      "days/DAY.md",
+      ".claude/skills/plan/SKILL.md",
+      ".claude/skills/plan/plan.mjs",
+    ];
+    const r = applyTemplates({ repo, source });
+    expect(r.written).toEqual(expect.arrayContaining(planned));
+    expect(readFileSync(join(repo, ".claude", "skills", "plan", "plan.mjs"), "utf8")).toBe("plan js");
+    expect(applyTemplates({ repo, source }).same).toEqual(expect.arrayContaining(planned));
+    writeFileSync(join(repo, "days", "DAY.md"), "mine");
+    writeFileSync(join(repo, ".claude", "skills", "plan", "plan.mjs"), "mine");
+    const k = applyTemplates({ repo, source }).kit;
+    expect(k).toEqual(["days/DAY.kit.md", ".claude/skills/plan/plan.kit.mjs"]);
+    expect(readFileSync(join(repo, "days", "DAY.md"), "utf8")).toBe("mine");
+    expect(readFileSync(join(repo, "days", "DAY.kit.md"), "utf8")).toBe("day");
+    expect(readFileSync(join(repo, ".claude", "skills", "plan", "plan.kit.mjs"), "utf8")).toBe("plan js");
+  });
+
+  it("the real kit ships the day doc and the plan skill templates", () => {
+    const repo = join(tmp, "repo4");
+    mkdirSync(repo);
+    const r = applyTemplates({ repo });
+    expect(r.written).toEqual(
+      expect.arrayContaining(["days/DAY.md", ".claude/skills/plan/SKILL.md", ".claude/skills/plan/plan.mjs"]),
+    );
+  });
 });

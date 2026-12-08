@@ -33,6 +33,11 @@ export const FILE_TEMPLATES = [
   ["BACKLOG.md", "BACKLOG.md"],
   ["CARD.md", "cards/TEMPLATE.md"],
   ["CHECKLIST.md", "CHECKLIST.md"],
+  // The day doc template and the /plan skill (WP 3.11). The skill's files go to
+  // .claude/skills/plan/, like the other commands.
+  ["days/DAY.md", "days/DAY.md"],
+  ["skills/plan/SKILL.md", ".claude/skills/plan/SKILL.md"],
+  ["skills/plan/plan.mjs", ".claude/skills/plan/plan.mjs"],
 ];
 
 /** "BACKLOG.md" -> "BACKLOG.kit.md": the kit copy goes beside the file as name.kit.ext. */
