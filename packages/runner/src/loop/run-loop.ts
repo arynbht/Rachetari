@@ -13,6 +13,7 @@ import {
   inspectCardBranch,
 } from "./cleanup.js";
 import { renderReport } from "./report.js";
+import { repushDevelop } from "./repush.js";
 import type {
   CardState,
   LoopDeps,
@@ -23,6 +24,9 @@ import type {
 } from "./types.js";
 
 const MINUTE = 60_000;
+
+/** What resume did with a card left running: finished it, held the run, or restarts it. */
+type Recovery = "finished" | "hold" | "restart";
 /** Holds that say the machine or remote is the problem, not the card. */
 const INFRA_HOLDS = new Set([
   "preflight",
@@ -175,11 +179,37 @@ export async function runLoop(
     await writeReport();
   };
 
+  /**
+   * On resume, a merge made locally but never pushed is pushed (develop only, fast-forward
+   * only, see repush.ts). A hold leaves the card at step `cleanup` and stops the run.
+   */
+  const repush = async (cs: CardState, sha: string): Promise<boolean> => {
+    const r = await repushDevelop(deps.pipeline.git, {
+      repoPath: input.repoPath,
+      base,
+      mergeSha: sha,
+    });
+    if (r.status === "pushed" || r.status === "already-pushed") return true;
+    cs.step = "cleanup";
+    cs.cleanup = { status: "paused", steps: [], detail: r.detail };
+    emit({
+      type: "cleanup",
+      cardId: cs.card.cardId,
+      status: "paused",
+      detail: r.detail,
+    });
+    await save();
+    await writeReport();
+    return false;
+  };
+
   /** On resume: a card left `running` is finished, or restarted from a fresh builder. */
-  const recover = async (cs: CardState): Promise<boolean> => {
+  const recover = async (cs: CardState): Promise<Recovery> => {
     if (cs.step === "report" || cs.step === "cleanup") {
+      if (cs.outcome?.kind === "merged" && !(await repush(cs, cs.outcome.sha)))
+        return "hold";
       await finishCard(cs);
-      return true;
+      return "finished";
     }
     const b = await inspectCardBranch(
       deps.pipeline.git,
@@ -189,10 +219,11 @@ export async function runLoop(
     );
     if (b.state === "merged") {
       cs.outcome = { kind: "merged", sha: b.sha };
+      if (!(await repush(cs, b.sha))) return "hold";
       state.usage.cards += 1;
       announce(cs.card.cardId, cs.outcome);
       await finishCard(cs);
-      return true;
+      return "finished";
     }
     if (b.state === "unmerged")
       await discardCardWork(deps.pipeline.git, input.repoPath, cs.card.cardId);
@@ -200,7 +231,7 @@ export async function runLoop(
     cs.status = "pending";
     delete cs.step;
     await save();
-    return false;
+    return "restart";
   };
 
   /** Preflight for one card: a stop, or a hold recorded on the card (`infra` says whose fault). */
@@ -269,13 +300,19 @@ export async function runLoop(
     return { infra: isInfra(result.outcome) };
   };
 
+  const beforeCard = (rec: Recovery): StopReason | undefined =>
+    rec === "hold"
+      ? "develop-hold"
+      : limitStop(input.limits, state, now() - sessionStart);
   await save();
   let stop: StopReason | undefined;
   let infraInARow = 0;
   for (const cs of state.cards) {
     if (cs.status === "done") continue;
-    if (cs.status === "running" && (await recover(cs))) continue;
-    stop = limitStop(input.limits, state, now() - sessionStart);
+    const rec: Recovery =
+      cs.status === "running" ? await recover(cs) : "restart";
+    if (rec === "finished") continue;
+    stop = beforeCard(rec);
     if (stop) break;
     const pf = await preflightCard(cs);
     const step = pf ?? (await execCard(cs));

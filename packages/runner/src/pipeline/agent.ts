@@ -1,4 +1,9 @@
-import { agentDenyRules, buildAgentEnv } from "../preflight/agent-env.js";
+import { buildAgentEnv } from "../preflight/agent-env.js";
+import {
+  permissionArgs,
+  resolvePermissions,
+  type AgentPermissionsConfig,
+} from "./permissions.js";
 import type {
   AgentKind,
   AgentResult,
@@ -28,6 +33,8 @@ export interface InvokeOptions {
   maxTurns: number;
   timeoutMs: number;
   env: Readonly<Record<string, string | undefined>>;
+  /** rachetari.json `agentPermissions`; defaults apply when absent. */
+  permissions?: AgentPermissionsConfig;
   now(): number;
   proc: ProcessRunner;
   bin?: string;
@@ -41,6 +48,9 @@ export function buildClaudeArgs(o: {
   roleModel: RoleModel;
   maxTurns: number;
   roleText: string;
+  /** Default `builder`. */
+  role?: Role;
+  permissions?: AgentPermissionsConfig;
 }): string[] {
   return [
     "-p",
@@ -54,8 +64,7 @@ export function buildClaudeArgs(o: {
     o.roleModel.effort,
     "--append-system-prompt",
     stripFrontmatter(o.roleText),
-    "--disallowedTools",
-    agentDenyRules().join(","),
+    ...permissionArgs(resolvePermissions(o.role ?? "builder", o.permissions)),
   ];
 }
 
@@ -133,9 +142,25 @@ export function parseClaudeResult(
 /** Runs one fresh agent. Never throws; every failure is a result kind. */
 export async function invokeAgent(o: InvokeOptions): Promise<AgentResult> {
   const start = o.now();
+  let args: string[];
+  try {
+    args = buildClaudeArgs(o);
+  } catch (e) {
+    // A refused permission mode must not start an agent.
+    return {
+      role: o.role,
+      kind: "error",
+      text: "",
+      costUsd: 0,
+      tokens: zero,
+      turns: 0,
+      durationMs: 0,
+      error: (e as Error).message,
+    };
+  }
   const r = await o.proc.run({
     bin: o.bin ?? "claude",
-    args: buildClaudeArgs(o),
+    args,
     cwd: o.cwd,
     env: buildAgentEnv(o.env),
     input: o.brief,

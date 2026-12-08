@@ -42,6 +42,17 @@ export {
   parseClaudeResult,
 } from "./pipeline/agent.js";
 export {
+  ALWAYS_DENIED_TOOLS,
+  assertSafeMode,
+  BUILDER_ALLOWED_TOOLS,
+  DEFAULT_PERMISSION_MODE,
+  permissionArgs,
+  resolvePermissions,
+  REVIEWER_ALLOWED_TOOLS,
+  type AgentPermissionsConfig,
+  type ResolvedPermissions,
+} from "./pipeline/permissions.js";
+export {
   defaultCommands,
   failureTail,
   runChecks,
@@ -69,6 +80,14 @@ export {
   inspectCardBranch,
   isProtectedBranch,
 } from "./loop/cleanup.js";
+export {
+  mayRepush,
+  REPUSH_BRANCH,
+  repushDevelop,
+  type RepushInput,
+  type RepushResult,
+  type RepushStatus,
+} from "./loop/repush.js";
 export { renderReport } from "./loop/report.js";
 export { resume, runLoop } from "./loop/run-loop.js";
 export { createFileStore, parseRunState } from "./loop/store.js";

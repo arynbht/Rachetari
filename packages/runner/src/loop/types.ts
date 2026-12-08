@@ -20,7 +20,9 @@ export type StopReason =
   | "card-cap"
   | "time-cap"
   | "usage-limit"
-  | "infra-holds";
+  | "infra-holds"
+  /** Resume found a local-only develop merge it may not safely push. */
+  | "develop-hold";
 
 /** One approved card, in run order. `cardText` is kept so a resume can re-run preflight. */
 export interface LoopCard {
