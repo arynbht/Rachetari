@@ -5,8 +5,8 @@ import type { PrOpener, ProcessRunner } from "./types.js";
 export const GH_TIMEOUT_MS = 60_000;
 
 /**
- * The real PR opener (refit 4.10): `gh pr create --draft --base <base> --head <branch>`.
- * It only ever creates. It never merges a PR and never marks one ready: those commands
+ * The real PR opener (refit 4.10): `gh pr create --base <base> --head <branch>`.
+ * The PR is opened READY for review (CI runs only on ready PRs, and the runner can never mark one ready). It only ever creates. It never merges a PR and never marks one ready: those commands
  * are built nowhere in the runner, and are in the agents' deny list. A base of main or
  * staging is refused before any process starts. `GIT_TERMINAL_PROMPT=0` and the timeout
  * keep it from waiting for a person. The PR url is the last url gh prints.
@@ -31,7 +31,6 @@ export function createGhPrOpener(
         args: [
           "pr",
           "create",
-          "--draft",
           "--base",
           base,
           "--head",

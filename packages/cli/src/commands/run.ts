@@ -356,6 +356,7 @@ async function execute(
 }
 
 /**
+ * Cards live at `cards/<id>.md` on develop (the builder reads them from its worktree).
  * `rachetari run [--resume] [--cards a,b] [--max-cards n] [--max-minutes n] [--go]`.
  * Builds the loop's real dependency set (see `createRealRunEnv`), prints the plan, and
  * with `--go` runs it. Dry run unless `--go`. Refuses when preflight fails, when the base

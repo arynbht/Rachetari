@@ -70,7 +70,7 @@ export function buildProgram(): Command {
   program
     .command("run")
     .description(
-      "Run approved cards unattended (dry run unless --go): prints the plan and preflight",
+      "Run approved cards unattended (dry run unless --go). Cards are read from cards/<id>.md on develop (Status: ready); --cards picks ids",
     )
     .argument("[path]", "path to the repo", ".")
     .option("--go", "actually run (default: print the plan)")

@@ -13,7 +13,7 @@ const args = {
 const URL1 = "https://github.com/o/r/pull/9";
 
 describe("createGhPrOpener", () => {
-  it("creates a draft PR into develop with a 60 s timeout and no prompts", async () => {
+  it("creates a ready (not draft) PR into develop with a 60 s timeout and no prompts", async () => {
     const { proc, specs } = fakeProc(() => ({
       stdout: `Creating pull request\n${URL1}\n`,
     }));
@@ -23,7 +23,8 @@ describe("createGhPrOpener", () => {
     expect(r).toEqual({ ok: true, url: URL1 });
     const s = specs[0]!;
     expect(s.bin).toBe("gh");
-    expect(s.args.slice(0, 3)).toEqual(["pr", "create", "--draft"]);
+    expect(s.args.slice(0, 2)).toEqual(["pr", "create"]);
+    expect(s.args).not.toContain("--draft");
     expect(s.args).toContain("develop");
     expect(s.timeoutMs).toBe(GH_TIMEOUT_MS);
     expect(s.timeoutMs).toBe(60_000);
