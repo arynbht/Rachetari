@@ -19,6 +19,11 @@ import { agentDenyRules } from "../preflight/agent-env.js";
  *     "builder":  { "allowedTools": [...], "disallowedTools": [...] },
  *     "reviewer": { "allowedTools": [...], "disallowedTools": [...] } }
  * `disallowedTools` is ADDED to the built-in denies; it can never remove one.
+ *
+ * Allowlist gap for npm repos: the built-in builder allowlist names pnpm, corepack, node
+ * and npx, but not npm. A repo that uses npm must add its own rules, for example
+ * `agentPermissions.builder.allowedTools: ["Bash(npm run:*)", "Bash(npm test:*)",
+ * "Bash(npm ci:*)"]` in rachetari.json. The built-in list is deliberately not widened.
  */
 /** The agent roles (same values as `Role` in types.ts; kept local to avoid an import cycle). */
 type PermissionRole = "builder" | "reviewer";

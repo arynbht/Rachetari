@@ -9,7 +9,10 @@ import type {
 } from "./types.js";
 import type { RachetariJson } from "../preflight/types.js";
 
-/** `pnpm` is pnpm.cmd on Windows; execFile without a shell needs the real name. */
+/**
+ * `pnpm` is pnpm.cmd on Windows. The process runner knows how to run a .cmd there
+ * (see process.ts), so the name stays `pnpm.cmd`.
+ */
 export function defaultCommands(platform: string): CheckCommands {
   const pnpm = platform === "win32" ? "pnpm.cmd" : "pnpm";
   return {
@@ -19,6 +22,9 @@ export function defaultCommands(platform: string): CheckCommands {
     tests: [pnpm, "vitest", "run", "--changed", "develop"],
   };
 }
+
+/** Tail of a check the repo turned off with an empty command list. */
+export const SKIPPED = "skipped (not configured)";
 
 const FAILURE_LINE = /\b(FAIL|✗|×|error|Error|failed|AssertionError)\b/;
 
@@ -61,6 +67,11 @@ export async function runChecks(
   const runs: CheckRun[] = [];
   for (const id of ["lint", "typecheck", "tests"] as const) {
     const [bin, ...args] = cmds[id];
+    // An explicitly empty list in rachetari.json means "skipped on purpose".
+    if (o.commands?.[id]?.length === 0) {
+      runs.push({ id, ok: true, tail: SKIPPED, skipped: true });
+      continue;
+    }
     if (!bin) {
       runs.push({ id, ok: false, tail: "no command configured" });
       continue;
@@ -116,7 +127,11 @@ export async function runChecks(
   };
 }
 
-/** The failure text a fresh fix builder is given. */
+/** Checks skipped on purpose, for the report. */
+export function skippedChecks(report: ChecksReport): string[] {
+  return report.runs.filter((r) => r.skipped).map((r) => r.id);
+}
+
 export function failureTail(report: ChecksReport): string {
   return report.runs
     .filter((r) => !r.ok)

@@ -189,7 +189,7 @@ function eventLine(e: RunEvent): string {
     case "agent-finished":
       return `${e.cardId}: ${e.role} ${e.kind} ($${e.costUsd.toFixed(2)})`;
     case "check-finished":
-      return `${e.cardId}: checks ${e.ok ? "pass" : `fail (${e.failed.join(", ")})`}`;
+      return `${e.cardId}: checks ${e.ok ? "pass" : `fail (${e.failed.join(", ")})`}${e.skipped ? ` [skipped: ${e.skipped.join(", ")}]` : ""}`;
     case "verdict":
       return `${e.cardId}: review ${e.approved ? "approved" : `blocked (${e.blocking})`}`;
     case "merged":
