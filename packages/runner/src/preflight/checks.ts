@@ -47,7 +47,10 @@ export async function checkCleanCheckout(
   if (r.timedOut) return fail(id, "git status timed out");
   if (r.code !== 0)
     return fail(id, `git status failed: ${r.stderr.trim().slice(0, 200)}`);
-  const changed = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== "");
+  // The runner's own state folder (run.json, run-report.md) is not the user's change.
+  const changed = r.stdout
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "" && !l.startsWith("?? .rachetari/"));
   if (changed.length > 0)
     return fail(
       id,

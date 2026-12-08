@@ -77,6 +77,12 @@ export {
 } from "./pipeline/worktree.js";
 export type * from "./pipeline/types.js";
 export {
+  linkDependencies,
+  unlinkDependencies,
+  type LinkFs,
+  type LinkResult,
+} from "./pipeline/link-deps.js";
+export {
   cleanupMerged,
   discardCardWork,
   inspectCardBranch,

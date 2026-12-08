@@ -1,4 +1,5 @@
 import type { GitRunner } from "../preflight/types.js";
+import { unlinkDependencies, type LinkFs } from "../pipeline/link-deps.js";
 import { worktreePath } from "../pipeline/worktree.js";
 
 // Ported from scripts/gc.mjs: the NEVER set, the `refit/` protection, the
@@ -53,6 +54,7 @@ async function registeredWorktrees(
 export async function cleanupMerged(
   git: GitRunner,
   input: CleanupInput,
+  fs?: Partial<LinkFs>,
 ): Promise<CleanupResult> {
   const { repoPath, base } = input;
   const remote = input.remote ?? "origin";
@@ -109,6 +111,8 @@ export async function cleanupMerged(
 
   // 2. Worktree, then prune.
   if (hasWorktree) {
+    // Drop the dependency link first so nothing can follow it into the main checkout.
+    await unlinkDependencies(fs, wt);
     const rm = await git.run(["worktree", "remove", wt], repoPath);
     steps.push("worktree-remove");
     if (rm.code !== 0)
@@ -172,14 +176,17 @@ export async function discardCardWork(
   git: GitRunner,
   repoPath: string,
   cardId: string,
+  fs?: Partial<LinkFs>,
 ): Promise<void> {
   const branch = `card/${cardId}`;
   if (isProtectedBranch(branch)) return;
   const wt = worktreePath(repoPath, cardId);
   if (
     (await registeredWorktrees(git, repoPath)).includes(norm(wt).toLowerCase())
-  )
+  ) {
+    await unlinkDependencies(fs, wt);
     await git.run(["worktree", "remove", "--force", wt], repoPath);
+  }
   await git.run(["worktree", "prune"], repoPath);
   await git.run(["branch", "-D", branch], repoPath);
 }

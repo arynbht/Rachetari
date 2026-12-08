@@ -96,3 +96,39 @@ export function fakePipelineDeps(
     ...extra,
   };
 }
+
+const slash = (p: string) => p.split("\\").join("/");
+
+/**
+ * In-memory link-capable fs for `PipelineDeps.fs`. `dirs` exist as folders; `symlink` and
+ * `unlink` are recorded; `failSymlink` makes the link fail with that message.
+ */
+export function fakeLinkFs(
+  o: { dirs?: string[]; failSymlink?: string } = {},
+): NonNullable<PipelineDeps["fs"]> & {
+  symlinks: Array<{ target: string; path: string; type: string }>;
+  unlinked: string[];
+} {
+  const dirs = new Set((o.dirs ?? []).map(slash));
+  const links = new Set<string>();
+  const symlinks: Array<{ target: string; path: string; type: string }> = [];
+  const unlinked: string[] = [];
+  return {
+    symlinks,
+    unlinked,
+    readText: () => Promise.resolve("---\nname: x\n---\nRole rules."),
+    exists: (p) => Promise.resolve(dirs.has(slash(p)) || links.has(slash(p))),
+    symlink: (target, path, type) => {
+      if (o.failSymlink) return Promise.reject(new Error(o.failSymlink));
+      symlinks.push({ target: slash(target), path: slash(path), type });
+      links.add(slash(path));
+      return Promise.resolve();
+    },
+    isLink: (p) => Promise.resolve(links.has(slash(p))),
+    unlink: (p) => {
+      unlinked.push(slash(p));
+      links.delete(slash(p));
+      return Promise.resolve();
+    },
+  };
+}

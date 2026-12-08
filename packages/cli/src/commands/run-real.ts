@@ -1,4 +1,11 @@
-import { access, readdir, readFile } from "node:fs/promises";
+import {
+  access,
+  lstat,
+  readdir,
+  readFile,
+  symlink,
+  unlink,
+} from "node:fs/promises";
 import { cpus, freemem, homedir } from "node:os";
 
 import {
@@ -41,6 +48,13 @@ export function createRealRunEnv(): RunEnv {
           () => false,
         ),
       readText: (p) => readFile(p, "utf8"),
+      symlink: (target, path, type) => symlink(target, path, type),
+      isLink: (p) =>
+        lstat(p).then(
+          (s) => s.isSymbolicLink(),
+          () => false,
+        ),
+      unlink: (p) => unlink(p),
       listDir: (p) =>
         readdir(p).catch((e: NodeJS.ErrnoException) => {
           if (e.code === "ENOENT") return [];

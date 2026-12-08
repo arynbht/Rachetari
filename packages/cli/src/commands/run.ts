@@ -8,6 +8,7 @@ import {
   type GitRunner,
   type LoopCard,
   type LoopDeps,
+  type LinkFs,
   type LoopInput,
   type PreflightDeps,
   type PreflightInput,
@@ -41,10 +42,11 @@ export interface RunFlags {
 
 /** Every effect `rachetari run` has, so tests use fakes. `createRealRunEnv` builds the real set. */
 export interface RunEnv {
-  fs: PreflightDeps["fs"] & {
-    /** File names (not paths) in a folder; empty when it does not exist. */
-    listDir(path: string): Promise<string[]>;
-  };
+  fs: PreflightDeps["fs"] &
+    Partial<Pick<LinkFs, "symlink" | "isLink" | "unlink">> & {
+      /** File names (not paths) in a folder; empty when it does not exist. */
+      listDir(path: string): Promise<string[]>;
+    };
   git: GitRunner;
   proc: ProcessRunner;
   prs: PrOpener;
@@ -202,6 +204,8 @@ function eventLine(e: RunEvent): string {
       return `${e.cardId}: needs you: ${e.detail.split("\n")[0]}`;
     case "cleanup":
       return `${e.cardId}: cleanup ${e.status}`;
+    case "note":
+      return `${e.cardId}: note: ${e.detail}`;
     case "usage-warning":
       return `${e.cardId}: usage limit: ${e.detail}`;
     case "run-stopped":
@@ -328,7 +332,7 @@ async function execute(
     pipeline: {
       git: env.git,
       proc: env.proc,
-      fs: { readText: env.fs.readText },
+      fs: env.fs,
       now: env.now,
       prs: env.prs,
       env: env.env,

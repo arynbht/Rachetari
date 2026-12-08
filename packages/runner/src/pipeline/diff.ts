@@ -53,8 +53,11 @@ export function detectDiffFindings(
   files: ChangedFile[],
   riskPaths: RachetariJson["riskPaths"],
   filesInScope: string[],
+  cardPath?: string,
 ): DiffFinding[] {
   const found: DiffFinding[] = [];
+  const card =
+    cardPath === undefined ? undefined : norm(cardPath).replace(/^\.\//, "");
   const matchers = Object.entries(riskPaths).map(
     ([group, globs]) => [group, picomatch(globs, { dot: true })] as const,
   );
@@ -87,7 +90,7 @@ export function detectDiffFindings(
           detail: "existing test changed",
         });
     }
-    if (!inScope(f.path, filesInScope))
+    if (norm(f.path) !== card && !inScope(f.path, filesInScope))
       found.push({
         kind: "out-of-scope",
         path: f.path,
