@@ -10,12 +10,21 @@ import type {
   Outcome,
   PipelineDeps,
   Role,
+  RunEvent,
   Verdict,
 } from "./types.js";
 import { assertNotProtected, createWorktree } from "./worktree.js";
 
 const DEFAULT_TURNS = { builder: 60, reviewer: 30 };
 const MINUTE = 60_000;
+
+function emit(deps: PipelineDeps, event: RunEvent): void {
+  try {
+    deps.emit?.(event);
+  } catch {
+    // a listener must never break a run
+  }
+}
 
 const held = (reason: HeldReason, detail: string): Outcome => ({
   kind: "held",
@@ -63,6 +72,7 @@ export async function runCard(
   const agent = async (role: Role, brief: string): Promise<AgentResult> => {
     const roleModel =
       input.config.models?.roles?.[role] ?? DEFAULT_ROLE_MODELS[role];
+    emit(deps, { type: "agent-started", cardId: input.cardId, role });
     const r = await invokeAgent({
       role,
       cwd,
@@ -76,6 +86,13 @@ export async function runCard(
       proc: deps.proc,
     });
     agents.push(r);
+    emit(deps, {
+      type: "agent-finished",
+      cardId: input.cardId,
+      role,
+      kind: r.kind,
+      costUsd: r.costUsd,
+    });
     return r;
   };
   /** A non-ok agent ends the card: usage-limit and timeout stop the run, the rest hold. */
@@ -88,7 +105,17 @@ export async function runCard(
       return { kind: "stopped", reason: "timeout", detail };
     return held("builder-failed", detail);
   };
-  const checks = (): Promise<ChecksReport> =>
+  const checks = async (): Promise<ChecksReport> => {
+    const rep = await runChecksFor();
+    emit(deps, {
+      type: "check-finished",
+      cardId: input.cardId,
+      ok: rep.ok,
+      failed: rep.runs.filter((x) => !x.ok).map((x) => x.id),
+    });
+    return rep;
+  };
+  const runChecksFor = (): Promise<ChecksReport> =>
     runChecks(deps, {
       cwd,
       base,
@@ -144,6 +171,12 @@ export async function runCard(
   if (stop) return finish(stop);
   const verdict: Verdict | undefined = parseVerdict(r.text, reviewedSha);
   if (!verdict) return finish(held("review-unusable", "no readable verdict"));
+  emit(deps, {
+    type: "verdict",
+    cardId: input.cardId,
+    approved: verdict.approved,
+    blocking: verdict.findings.filter((f) => f.severity === "blocking").length,
+  });
   if ((await head()) !== reviewedSha)
     return finish(
       held(

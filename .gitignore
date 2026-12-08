@@ -55,3 +55,4 @@ apps/desktop/playwright-report/
 
 # Scratch repos for trying the kit (scripts/kit-trial.mjs).
 /.scratch/
+/.rachetari/

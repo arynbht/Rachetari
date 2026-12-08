@@ -63,3 +63,19 @@ export {
   worktreeRoot,
 } from "./pipeline/worktree.js";
 export type * from "./pipeline/types.js";
+export {
+  cleanupMerged,
+  discardCardWork,
+  inspectCardBranch,
+  isProtectedBranch,
+} from "./loop/cleanup.js";
+export { renderReport } from "./loop/report.js";
+export { resume, runLoop } from "./loop/run-loop.js";
+export { createFileStore, parseRunState } from "./loop/store.js";
+export type * from "./loop/types.js";
+export type {
+  CardBranchState,
+  CleanupInput,
+  CleanupResult,
+  CleanupStatus,
+} from "./loop/cleanup.js";
