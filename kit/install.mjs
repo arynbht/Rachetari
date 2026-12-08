@@ -7,7 +7,7 @@
 //   (no flag)       install or replace the machine's copy, then stamp it
 //   --check         report whether the installed copy is current; writes nothing
 //   --apply <repo>  re-apply the file templates to a repo: write what is missing, leave
-//                   identical files, and put a `<name>.kit` copy beside files that differ
+//                   identical files, and put a `<name>.kit.<ext>` copy beside files that differ
 // Exit: 0 done / current; 1 --check found a missing or stale copy; 2 bad arguments.
 import { createHash } from "node:crypto";
 import {
@@ -20,14 +20,23 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 export const STAMP = ".kit-version";
 export const SOURCE = fileURLToPath(new URL("./setup", import.meta.url));
-// Templates that are whole files in a repo (the others are sections of a file).
-export const FILE_TEMPLATES = ["BACKLOG.md", "CARD.md", "CHECKLIST.md"];
+// Templates that are whole files in a repo (the others are sections of a file), as
+// [template name, path in the repo]. The card template lives at cards/TEMPLATE.md, as
+// /setup (SKILL.md) and smoke.mjs place it.
+export const FILE_TEMPLATES = [
+  ["BACKLOG.md", "BACKLOG.md"],
+  ["CARD.md", "cards/TEMPLATE.md"],
+  ["CHECKLIST.md", "CHECKLIST.md"],
+];
+
+/** "BACKLOG.md" -> "BACKLOG.kit.md": the kit copy goes beside the file as name.kit.ext. */
+export const kitName = (rel) => rel.replace(/(\.[^./]+)$/, ".kit$1");
 
 export const defaultTarget = (env = process.env) =>
   env.RACHETARI_KIT_TARGET || join(homedir(), ".claude");
@@ -92,19 +101,20 @@ export function check({ target = defaultTarget(), source = SOURCE } = {}) {
 /** Re-apply whole-file templates to a repo; differing files get a `.kit` copy beside them. */
 export function applyTemplates({ repo, source = SOURCE }) {
   const out = { written: [], same: [], kit: [] };
-  for (const name of FILE_TEMPLATES) {
+  for (const [name, rel] of FILE_TEMPLATES) {
     const from = join(source, "templates", name);
     if (!existsSync(from)) continue;
-    const to = join(resolve(repo), name);
+    const to = join(resolve(repo), rel);
     const want = readFileSync(from);
     if (!existsSync(to)) {
+      mkdirSync(dirname(to), { recursive: true });
       writeFileSync(to, want);
-      out.written.push(name);
+      out.written.push(rel);
     } else if (readFileSync(to).equals(want)) {
-      out.same.push(name);
+      out.same.push(rel);
     } else {
-      writeFileSync(to + ".kit", want);
-      out.kit.push(name + ".kit");
+      writeFileSync(join(dirname(to), basename(kitName(rel))), want);
+      out.kit.push(kitName(rel));
     }
   }
   return out;
