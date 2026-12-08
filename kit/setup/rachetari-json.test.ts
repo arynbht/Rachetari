@@ -247,9 +247,17 @@ describe("agentPermissions and commands (3.12)", () => {
     expect(checkConfig(good)).toEqual([]);
   });
 
-  it("flags a bypass mode, a wrong command name and an empty argv", () => {
-    const bad = { ...currentDefaults(), agentPermissions: { mode: "bypassPermissions" }, commands: { build: ["x"], lint: [] } };
+  it("flags a bypass mode and a wrong command name", () => {
+    const bad = { ...currentDefaults(), agentPermissions: { mode: "bypassPermissions" }, commands: { build: ["x"] } };
     const keys = checkConfig(bad).map((p: string) => p.split(":")[0]);
-    expect(keys).toEqual(["agentPermissions.mode", "commands.build", "commands.lint"]);
+    expect(keys).toEqual(["agentPermissions.mode", "commands.build"]);
+  });
+
+  it("accepts an empty command list (skipped on purpose); rejects non-lists and non-strings", () => {
+    const withLint = (lint: unknown) => checkConfig({ ...currentDefaults(), commands: { lint } });
+    expect(withLint([])).toEqual([]);
+    expect(withLint(["pnpm", "lint"])).toEqual([]);
+    expect(withLint("x")).toHaveLength(1);
+    expect(withLint([1])).toHaveLength(1);
   });
 });
