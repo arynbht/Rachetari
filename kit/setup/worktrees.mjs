@@ -9,6 +9,7 @@
 //        node worktrees.mjs [<repo dir>] --path <card-id>   (prints the worktree path)
 // Exit: 0 all in place; 1 in place except what the checklist line names;
 //       2 stopped (bad card id or repo dir).
+import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,9 +18,27 @@ export const IGNORE_ENTRY = ".claude/worktrees/";
 const MARKER = ".claude/worktrees";
 const SECTION = "hygiene";
 
-/** The folder that holds a repo's worktrees: a sibling named `<repo>.wt`. */
-export function worktreeRoot(repoDir) {
+/**
+ * The main repo's folder. In a linked worktree that is not `repoDir` itself: git's
+ * common dir is `<main repo>/.git`. Falls back to `repoDir` when git can't say.
+ */
+export function mainRepoDir(repoDir) {
   const repo = resolve(repoDir);
+  try {
+    const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+      cwd: repo,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return basename(common) === ".git" ? dirname(resolve(common)) : repo;
+  } catch {
+    return repo;
+  }
+}
+
+/** The folder that holds a repo's worktrees: a sibling of the main repo named `<repo>.wt`. */
+export function worktreeRoot(repoDir) {
+  const repo = mainRepoDir(repoDir);
   return join(dirname(repo), `${basename(repo)}.wt`);
 }
 

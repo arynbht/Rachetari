@@ -13,7 +13,7 @@ by default)", work package 3.4). Run it with
   `.github/workflows/ci.yml` when it has none. It never overwrites either; a kit file that
   exists is left as it is. Compare with the repo's own workflow and merge by hand.
 - Node steps are only for the scripts the repo has (`lint`, `typecheck`, `test`, `format`,
-  `boundaries`). A pnpm workspace tests only the packages a PR touches
+  `boundaries`), then `build` when `package.json` has a build script. A pnpm workspace tests only the packages a PR touches
   (`--filter "...[origin/<base>]"`) and everything on a push.
 
 ## What the workflow does
@@ -23,10 +23,14 @@ One Ubuntu job named `ci`, the only required check:
 | Event                       | Result                                                      |
 | --------------------------- | ----------------------------------------------------------- |
 | Push to a draft PR          | Nothing (the job is skipped)                                |
-| Ready PR, or push to one    | Secret scan, then install, lint, typecheck, tests           |
+| Ready PR, or push to one    | Secret scan, then install, lint, typecheck, tests, build          |
 | Docs-only PR                | Secret scan only                                            |
 | Push to develop/staging/main | The same job; docs-only pushes run nothing (`paths-ignore`) |
 | Label `e2e` on a PR         | An `e2e` job, only when `package.json` has `test:e2e`       |
+
+The workflow's `permissions:` are `contents: read` and `pull-requests: read`. The second
+is for the secret scan: gitleaks-action lists a PR's commits through the API and fails
+with 403 "Resource not accessible by integration" on private repos without it.
 
 Every workflow has a cancel-in-progress concurrency group for PRs, `timeout-minutes` on
 the job (10) and on install (8), and a dependency cache (setup-node, setup-python,

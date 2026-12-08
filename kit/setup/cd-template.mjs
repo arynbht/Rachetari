@@ -10,6 +10,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { detectEol, withEol } from "./eol.mjs";
+
 // Same pins as the CI template (and this repo's own ci.yml).
 const CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0";
 const PNPM = "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0";
@@ -182,7 +184,7 @@ export function run(dir, { dryRun = false } = {}) {
   }
   if (!dryRun) {
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, renderWorkflow(d));
+    writeFileSync(target, withEol(renderWorkflow(d), detectEol(dir)));
   }
   out.push(
     `.github/workflows/${name} ${dryRun ? "would be written" : "written"} (deploy signals: ${d.signals.join(", ")})${name === "cd.kit.yml" ? "; beside your workflows, not over them: compare, then merge by hand" : ""}`,

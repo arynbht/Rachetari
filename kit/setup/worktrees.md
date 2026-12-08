@@ -8,6 +8,9 @@
 - A card's worktree is the sibling folder `<repo>.wt/<card-id>`, never inside the repo,
   where vitest, eslint, tsc and search would pick it up.
   `node worktrees.mjs --path <card-id>` prints the path.
+  `<repo>` is the main repo's folder: run from a linked worktree, the script still names
+  the sibling after the main repo (from `git rev-parse --git-common-dir`), not after the
+  worktree's own folder.
   Create it with `git worktree add <that path> -b <branch> <base>`.
 - The registry is `git worktree list`, never paths typed by hand.
 - The runner (4.4) creates and removes worktrees; this script only fixes the layout.
