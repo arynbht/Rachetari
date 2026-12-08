@@ -25,6 +25,18 @@ export const LIMIT_PERCENT = 80;
 export const ASSUMED_AGENT = { cores: 2, ramGb: 3 };
 const GB = 1024 ** 3;
 
+export const HELP = `baseline.mjs: measures this machine into ~/.rachetari/machine.json.
+That file is OUTSIDE the repo (per device, never committed); say so when you report it.
+
+Usage: node baseline.mjs [--if-missing] [--workload "<command>"] [--idle-ms <n>] [--dry-run] [--help]
+  --if-missing   measure only when machine.json is missing; otherwise leave it as it is
+  --workload     a command to measure one agent's real load (needs the heavy lock)
+  --idle-ms      how long to sample idle CPU, in ms (default 3000)
+  --dry-run      measure and print, write nothing
+  --help         print this text
+Exit: 0 written or left as it is; 1 the workload failed; 2 bad arguments or a newer
+format; 3 the heavy lock wasn't free.`;
+
 export const machinePath = () => join(rachetariHome(), "machine.json");
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -187,11 +199,16 @@ if (isMain) {
         workload: { type: "string" },
         "idle-ms": { type: "string" },
         "dry-run": { type: "boolean" },
+        help: { type: "boolean", short: "h" },
       },
     }));
   } catch (error) {
     console.error(error.message);
     process.exit(2);
+  }
+  if (values.help) {
+    console.log(HELP);
+    process.exit(0);
   }
   const idleMs = values["idle-ms"] === undefined ? undefined : Number(values["idle-ms"]);
   if (idleMs !== undefined && !(idleMs > 0)) {

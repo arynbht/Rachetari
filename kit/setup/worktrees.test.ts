@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -26,6 +27,16 @@ describe("layout", () => {
     expect(worktreeRoot(dir)).toBe(join(dirname(dir), "proj.wt"));
     expect(basename(p)).toBe("T-0045");
     expect(p.startsWith(dir + "/") || p.startsWith(dir + "\\")).toBe(false);
+  });
+  it("names the folder after the main repo when run from a linked worktree", () => {
+    const dir = repo({});
+    const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, stdio: "ignore" });
+    git(dir, "init", "-q");
+    git(dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x");
+    const linked = join(dirname(dir), "proj.wt", "setup.wt");
+    git(dir, "worktree", "add", "-q", linked, "-b", "side");
+    expect(worktreeRoot(linked)).toBe(join(dirname(dir), "proj.wt"));
+    expect(worktreePath(linked, "T-1")).toBe(join(dirname(dir), "proj.wt", "T-1"));
   });
   it("rejects ids that escape the folder", () => {
     const dir = repo({});

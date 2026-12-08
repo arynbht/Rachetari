@@ -6,7 +6,16 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { STAMP, applyTemplates, check, defaultTarget, install, installDir } from "./install.mjs";
+import {
+  STAMP,
+  applyTemplates,
+  check,
+  checkCommands,
+  defaultTarget,
+  install,
+  installCommands,
+  installDir,
+} from "./install.mjs";
 
 const script = fileURLToPath(new URL("./install.mjs", import.meta.url));
 let tmp: string;
@@ -121,5 +130,74 @@ describe("applyTemplates", () => {
     expect(r.written).toEqual(
       expect.arrayContaining(["days/DAY.md", ".claude/skills/plan/SKILL.md", ".claude/skills/plan/plan.mjs"]),
     );
+  });
+});
+
+describe("command skills at user level", () => {
+  const cmd = (name: string) => join(source, "templates", "skills", name);
+  beforeEach(() => {
+    for (const n of ["card", "done"]) {
+      mkdirSync(cmd(n), { recursive: true });
+      writeFileSync(join(cmd(n), "SKILL.md"), `${n} v1`);
+    }
+  });
+
+  it("copies each command to <target>/skills/<name>/, stamped, and --check reports them", () => {
+    const target = join(tmp, "claude");
+    expect(checkCommands({ target, source }).map((c) => c.state)).toEqual(["missing", "missing"]);
+    expect(installCommands({ target, source }).installed).toEqual(["card", "done"]);
+    expect(readFileSync(join(target, "skills", "card", "SKILL.md"), "utf8")).toBe("card v1");
+    expect(existsSync(join(target, "skills", "card", STAMP))).toBe(true);
+    expect(checkCommands({ target, source }).map((c) => c.state)).toEqual(["current", "current"]);
+  });
+
+  it("replaces a stale copy, and leaves a folder the kit did not stamp", () => {
+    const target = join(tmp, "claude");
+    installCommands({ target, source });
+    writeFileSync(join(cmd("card"), "SKILL.md"), "card v2");
+    expect(checkCommands({ target, source })[0].state).toBe("stale");
+    installCommands({ target, source });
+    expect(readFileSync(join(target, "skills", "card", "SKILL.md"), "utf8")).toBe("card v2");
+    rmSync(join(target, "skills", "done", STAMP));
+    expect(checkCommands({ target, source })[1].state).toBe("foreign");
+    expect(installCommands({ target, source }).foreign).toEqual(["done"]);
+  });
+
+  it("CLI: install writes the commands and --check exits 1 once one is stale", () => {
+    const target = join(tmp, "cli");
+    const run = (...a: string[]) => spawnSync(process.execPath, [script, "--target", target, ...a]);
+    expect(run().status).toBe(0);
+    for (const n of ["card", "park", "done", "handoff", "plan"])
+      expect(existsSync(join(target, "skills", n, STAMP))).toBe(true);
+    writeFileSync(join(target, "skills", "park", "SKILL.md"), "edited");
+    expect(run("--check").status).toBe(1);
+  });
+});
+
+describe("applyTemplates and user-level commands", () => {
+  beforeEach(() => {
+    mkdirSync(join(source, "templates", "skills", "plan"), { recursive: true });
+    writeFileSync(join(source, "templates", "skills", "plan", "SKILL.md"), "plan");
+  });
+  it("is written to .claude/skills/ when nothing covers it", () => {
+    const repo = join(tmp, "r1");
+    mkdirSync(repo);
+    const r = applyTemplates({ repo, source, target: join(tmp, "claude") });
+    expect(r.skipped).toEqual([]);
+    expect(existsSync(join(repo, ".claude", "skills", "plan", "SKILL.md"))).toBe(true);
+  });
+  it("is skipped when the repo gitignores .claude/skills/", () => {
+    const repo = join(tmp, "r2");
+    mkdirSync(repo);
+    writeFileSync(join(repo, ".gitignore"), "node_modules\n.claude/skills/\n");
+    const r = applyTemplates({ repo, source, target: join(tmp, "claude") });
+    expect(r.skipped).toEqual([".claude/skills/plan/SKILL.md"]);
+  });
+  it("is skipped when the user-level copy is current", () => {
+    const target = join(tmp, "claude");
+    installCommands({ target, source });
+    const repo = join(tmp, "r3");
+    mkdirSync(repo);
+    expect(applyTemplates({ repo, source, target }).skipped).toEqual([".claude/skills/plan/SKILL.md"]);
   });
 });

@@ -194,3 +194,62 @@ describe("the docs", () => {
     expect(read("./SKILL.md")).toContain("${CLAUDE_SKILL_DIR}/rachetari-json.mjs");
   });
 });
+
+describe("options (3.12)", () => {
+  it("--add-risk-path, --budget and --note are written, recorded as user-owned and kept on re-run", () => {
+    const dir = repo();
+    const options = { riskPaths: ["src/billing/**"], budget: "lines=400,cards=3", notes: ["pilot repo"] };
+    expect(run(dir, { options }).status).toBe("ok");
+    const config = fileOf(dir);
+    expect(config.riskPaths.custom).toEqual(["src/billing/**"]);
+    expect(config.reviewBudget).toMatchObject({ linesPerRun: 400, cardsPerRun: 3, minutesPerDay: 45 });
+    expect(config.notes).toEqual(["pilot repo"]);
+    expect(config.userOwned).toEqual(["reviewBudget.linesPerRun", "reviewBudget.cardsPerRun", "riskPaths.custom", "notes"]);
+    run(dir);
+    run(dir, { options: { riskPaths: ["src/billing/**", "src/pay/**"] } });
+    const again = fileOf(dir);
+    expect(again.reviewBudget.linesPerRun).toBe(400);
+    expect(again.riskPaths.custom).toEqual(["src/billing/**", "src/pay/**"]);
+  });
+
+  it("keeps an owned budget even when it equals an older kit default", () => {
+    const dir = repo({ ...currentDefaults(), version: 1, kit: "0.0.1", userOwned: ["reviewBudget.linesPerRun"] });
+    const result = run(dir);
+    expect(result.lines.join("\n")).toContain("reviewBudget.linesPerRun");
+  });
+
+  it("refuses a bad --budget and writes nothing", () => {
+    const dir = repo();
+    const result = run(dir, { options: { budget: "lines=0,minutes=x,days=2" } });
+    expect(result.status).toBe("error");
+    expect(existsSync(join(dir, "rachetari.json"))).toBe(false);
+  });
+
+  it("the CLI takes repeated options", () => {
+    const dir = repo();
+    const cli = spawnSync(
+      process.execPath,
+      [script, dir, "--add-risk-path", "a/**", "--add-risk-path", "b/**", "--budget", "minutes=30"],
+      { encoding: "utf8" },
+    );
+    expect(cli.status).toBe(0);
+    expect(fileOf(dir).riskPaths.custom).toEqual(["a/**", "b/**"]);
+    expect(fileOf(dir).reviewBudget.minutesPerDay).toBe(30);
+  });
+});
+
+describe("agentPermissions and commands (3.12)", () => {
+  it("are written as defaults and accepted when well formed", () => {
+    const dir = repo();
+    run(dir);
+    expect(fileOf(dir)).toMatchObject({ agentPermissions: { mode: "acceptEdits" }, commands: {} });
+    const good = { ...currentDefaults(), commands: { lint: ["pnpm", "run", "lint"] }, agentPermissions: { mode: "acceptEdits", builder: { allowedTools: ["Read"] } } };
+    expect(checkConfig(good)).toEqual([]);
+  });
+
+  it("flags a bypass mode, a wrong command name and an empty argv", () => {
+    const bad = { ...currentDefaults(), agentPermissions: { mode: "bypassPermissions" }, commands: { build: ["x"], lint: [] } };
+    const keys = checkConfig(bad).map((p: string) => p.split(":")[0]);
+    expect(keys).toEqual(["agentPermissions.mode", "commands.build", "commands.lint"]);
+  });
+});

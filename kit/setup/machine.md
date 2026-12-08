@@ -6,6 +6,10 @@ package 3.6). The file is `~/.rachetari/machine.json`, never committed; the repo
 committed settings are in `rachetari.json` instead. `RACHETARI_HOME` moves the
 `~/.rachetari` folder.
 
+The baseline writes that file **outside the repo**, in the user's home folder. `/setup`
+must say so in its report (the path and that nothing of it is committed). `--help` prints
+the options.
+
 ## `rachetari baseline`
 
 ```sh

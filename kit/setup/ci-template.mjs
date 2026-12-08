@@ -11,6 +11,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { detectEol, withEol } from "./eol.mjs";
+
 // Same pins as this repo's own ci.yml.
 const CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0";
 const PNPM = "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0";
@@ -53,6 +55,8 @@ export function detectStack(dir) {
       workspace: has("pnpm-workspace.yaml"),
       // Only scripts the repo has: never invent one.
       scripts: ["lint", "typecheck", "test", "format", "boundaries"].filter((s) => s in scripts),
+      // The build command runs after the checks; it is not in `scripts` so that list stays the checks.
+      build: "build" in scripts,
       e2e: "test:e2e" in scripts,
       nvmrc: has(".nvmrc"),
     };
@@ -91,8 +95,12 @@ function stackSteps(s) {
         ),
         step(`name: Install\n  timeout-minutes: 8\n  run: ${install[s.manager]}`),
       ],
-      checks: s.scripts.map((name) => step(`name: ${name}
+      checks: [
+        ...s.scripts.map((name) => step(`name: ${name}
   ${name === "test" ? test : `run: ${run(name)}`}`)),
+        ...(s.build ? [step(`name: build
+  run: ${run("build")}`)] : []),
+      ],
     };
   }
   if (s.kind === "python") {
@@ -180,7 +188,7 @@ ${[
   return `# Cheap by default (kit template: ${label}). \`ci\` is the only required check.
 #
 # - A push to a draft PR runs nothing.
-# - A ready PR runs one Ubuntu job: secret scan, then lint, typecheck and tests.
+# - A ready PR runs one Ubuntu job: secret scan, then lint, typecheck, tests and the build (when the repo has one).
 #   A docs-only PR stops after the secret scan.
 # - A push to develop, staging or main runs the same job (docs-only pushes run nothing).
 # - Add Windows or macOS legs and a nightly only when the repo ships on them,
@@ -197,8 +205,11 @@ on:
       - ".changeset/**"
       - "*.md"
 
+# pull-requests: read is for the secret scan: gitleaks-action lists a PR's commits through
+# the API and fails with 403 on private repos without it.
 permissions:
   contents: read
+  pull-requests: read
 
 # Superseded PR runs are cancelled. Push runs are grouped by commit, so a merge
 # never cancels the one before it.
@@ -249,7 +260,7 @@ export function run(dir, { dryRun = false, minutesPerRun, prsPerDay } = {}) {
   } else {
     if (!dryRun) {
       mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, renderWorkflow(stack));
+      writeFileSync(target, withEol(renderWorkflow(stack), detectEol(dir)));
     }
     const label = `${stack.kind}${stack.manager ? `, ${stack.manager}` : ""}`;
     out.push(

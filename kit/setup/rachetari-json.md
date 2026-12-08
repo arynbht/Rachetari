@@ -23,7 +23,9 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
     }
   },
   "ci": { "policy": "cheap" },
-  "branches": { "staging": true }
+  "branches": { "staging": true },
+  "agentPermissions": { "mode": "acceptEdits" },
+  "commands": {}
 }
 ```
 
@@ -46,6 +48,12 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 | `models.roles.reviewer`     | `{ model, effort }`                    | opus, high                  | The fresh reviewer.                                                                                                             |
 | `ci.policy`                 | string                                 | `cheap`                     | Section 3's CI table: nothing on drafts, one Ubuntu job on ready PRs, the full matrix on `staging`.                             |
 | `branches.staging`          | boolean                                | `true`                      | Whether the repo uses a `staging` branch between `develop` and `main`.                                                          |
+| `agentPermissions.mode`     | permission mode                        | `acceptEdits`               | The runner's headless permission mode. A bypass mode (`bypassPermissions`, `dangerously-skip-permissions`) is a problem and is refused by the runner. |
+| `agentPermissions.builder`, `agentPermissions.reviewer` | `{ allowedTools, disallowedTools }` (both optional lists) | not written | Extra tool rules per role. `disallowedTools` is added to the runner's built-in denies and can never remove one. Not written by default; add by hand. |
+| `commands`                  | object of argv lists                   | `{}`                        | Overrides for the runner's check commands: any of `lint`, `typecheck`, `tests`, each a non-empty list such as `["pnpm", "run", "lint"]`. Empty means the runner's built-ins. Add by hand. |
+| `userOwned`                 | list of key paths                      | not written until an option is used | Keys set by the options below. A re-run keeps them even when they equal a kit default. |
+| `notes`                     | list of text                           | not written                 | Free notes added with `--note`. The kit never reads them.                                                                      |
+| `riskPaths.custom`          | glob list                              | not written                 | Your own risk paths, added with `--add-risk-path`. Counts as a risk path like the others.                                      |
 
 `model` is a Claude Code model name or alias (`opus`, `sonnet`, `haiku`, or a full id).
 `effort` is `low`, `medium`, `high`, `xhigh` or `max`.
@@ -61,6 +69,21 @@ The budget levels, as role → model, effort:
 The script also checks the values above and prints each one the runner couldn't use as a
 problem (exit code 1). It never fixes them for you.
 
+## Editing without hand-editing: options
+
+Run the script with any of these to change the file. Each change goes in `userOwned`, so
+re-runs keep it. A bad value (a `--budget` name or number that isn't valid) writes
+nothing (exit code 2).
+
+- `--add-risk-path <glob>`: repeatable. Adds the glob to `riskPaths.custom` (once).
+- `--budget lines=400,cards=3,minutes=45`: sets `reviewBudget.linesPerRun`,
+  `cardsPerRun` and `minutesPerDay`; give any of the three. Whole numbers above 0.
+- `--note <text>`: repeatable. Adds a line to `notes` (once).
+
+For example: `node rachetari-json.mjs --add-risk-path "src/billing/**" --budget lines=400`.
+Keys the options don't cover (`agentPermissions`, `commands`, roles) are edited by hand;
+the script keeps whatever you put there and checks it.
+
 ## Re-runs replace only the defaults they recognise
 
 Every default the kit has ever written is kept in `rachetari-defaults.mjs`, one
@@ -71,6 +94,7 @@ generation per kit version. On a re-run, for each key the kit knows:
   counts as one value (model and effort together), and its default follows
   `models.budget`: set the budget to `large` and every role you haven't changed moves
   to `large`'s.
+- **Listed in `userOwned`:** yours, and kept, whatever its value.
 - **Anything else:** yours, and kept. A glob list counts as one value, so once you edit
   a list, later kits no longer add their new globs to it; the report names it.
 

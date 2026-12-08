@@ -142,3 +142,23 @@ describe("run", () => {
     expect(readdirSync(empty)).toEqual(["README.md"]);
   });
 });
+
+describe("renderWorkflow permissions and build (3.12)", () => {
+  const node = { kind: "node", manager: "pnpm", workspace: false, scripts: ["test"], e2e: false, nvmrc: false };
+
+  it("lets the secret scan list a PR's commits", () => {
+    expect(renderWorkflow(node)).toContain("permissions:\n  contents: read\n  pull-requests: read\n");
+  });
+
+  it("runs the build after the checks when the repo has one, and not otherwise", () => {
+    const text = renderWorkflow({ ...node, build: true });
+    expect(text).toMatch(/name: build\n\s+if: [^\n]+\n\s+run: pnpm run build/);
+    expect(text.indexOf("name: build")).toBeGreaterThan(text.indexOf("name: test"));
+    expect(renderWorkflow(node)).not.toContain("name: build");
+  });
+
+  it("detects a build script without adding it to the checks", () => {
+    const dir = repo({ "package.json": pkg({ test: "y", build: "z" }) });
+    expect(detectStack(dir)).toMatchObject({ build: true, scripts: ["test"] });
+  });
+});

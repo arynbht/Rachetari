@@ -195,3 +195,13 @@ describe("docs", () => {
     expect(read("./SKILL.md")).toContain("baseline.mjs --if-missing");
   });
 });
+
+describe("--help (3.12)", () => {
+  it("prints the options and that machine.json is outside the repo, and writes nothing", () => {
+    const cli = spawnSync(process.execPath, [script, "--help"], { encoding: "utf8" });
+    expect(cli.status).toBe(0);
+    expect(cli.stdout).toContain("--if-missing");
+    expect(cli.stdout).toContain("OUTSIDE the repo");
+    expect(() => readFileSync(join(home, "machine.json"), "utf8")).toThrow();
+  });
+});

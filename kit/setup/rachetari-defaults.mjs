@@ -9,6 +9,15 @@ export const FORMAT_VERSION = 1;
 /** The kit version written into rachetari.json's `kit` marker. */
 export const KIT_VERSION = "0.1.0";
 
+/** The `--budget` option's short names and the reviewBudget key each sets. */
+export const BUDGET_OPTION_KEYS = { lines: "linesPerRun", cards: "cardsPerRun", minutes: "minutesPerDay" };
+
+/** The check commands `commands` may override. */
+export const COMMAND_NAMES = ["lint", "typecheck", "tests"];
+
+/** Permission modes that skip checks: never valid in `agentPermissions.mode`. */
+export const FORBIDDEN_MODES = ["bypassPermissions", "dangerously-skip-permissions"];
+
 export const BUDGET_LEVELS = ["large", "medium", "small"];
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
@@ -63,6 +72,10 @@ export const GENERATIONS = [
       models: { budget: "medium" },
       ci: { policy: "cheap" },
       branches: { staging: true },
+      // Runner overrides (WP 4.9 / 4.10). The mode is the runner's own default; `commands`
+      // is empty so the runner's built-in lint, typecheck and test commands apply.
+      agentPermissions: { mode: "acceptEdits" },
+      commands: {},
     },
     roles: {
       large: {
