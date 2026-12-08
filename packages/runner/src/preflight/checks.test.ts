@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import { describe, expect, it } from "vitest";
 
 import { defaultCardValidator } from "./card.js";
@@ -28,13 +26,77 @@ const rachetari = {
   riskPaths: { auth: ["**/auth/**"], deps: ["**/package.json"], none: [] },
 };
 const usage = { runningAgents: 0, reviewableLines: 0, cards: 0 };
-const template = readFileSync(
-  new URL("../../../../kit/setup/templates/CARD.md", import.meta.url),
-  "utf8",
-);
-const goodCard = template
-  .replace("Status: draft", "Status: ready")
-  .replace("- `src/…`\n", "- `src/a.ts`\n");
+// A card that is valid under the card package: a draft, and the same card made ready.
+const template = `---
+format: 2
+id: T-0001
+status: draft
+risk: low
+branch: card/T-0001
+held_by: nobody
+created: 2026-12-08
+source: prompt
+---
+# T-0001 · feat(x): do the thing
+
+## Why
+
+It is missing.
+
+## Assumptions
+
+- none
+
+## Acceptance criteria
+
+- [ ] A1: Works · check: \`pnpm test\`
+
+## Files in scope
+
+- \`src/a.ts\`
+
+## Out of scope
+
+- Other things.
+
+## Constraints
+
+- No new dependencies.
+
+## Skills
+
+- none
+
+## Stop and ask
+
+- Anything else.
+
+## Next step
+
+Start at A1.
+
+## Decisions
+
+- none
+
+## Questions for me
+
+- none
+
+## Parked
+
+- none
+
+## Done
+
+- [ ] Every criterion ticked
+- [ ] Draft PR opened: #
+
+### Evidence
+
+none
+`;
+const goodCard = template.replace("status: draft", "status: ready");
 
 const files = {
   [`${REPO}/x`]: "",

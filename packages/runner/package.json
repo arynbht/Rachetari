@@ -18,6 +18,7 @@
   ],
   "scripts": {},
   "dependencies": {
+    "@arynbht/rachetari-card": "workspace:*",
     "picomatch": "^4.0.7"
   },
   "devDependencies": {

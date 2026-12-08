@@ -13,7 +13,7 @@ import {
   inspectCardBranch,
 } from "./cleanup.js";
 import { renderReport } from "./report.js";
-import { repushDevelop } from "./repush.js";
+import { repushDevelop, REPUSH_BRANCH, syncDevelop } from "./repush.js";
 import type {
   CardState,
   LoopDeps,
@@ -130,6 +130,7 @@ export async function runLoop(
   };
   state.status = "running";
   delete state.stopReason;
+  delete state.stopDetail;
   const announce = (cardId: string, o: Outcome): void =>
     announceOutcome(emit, cardId, o);
   const emit = (event: RunEvent): void => {
@@ -300,10 +301,30 @@ export async function runLoop(
     return { infra: isInfra(result.outcome) };
   };
 
-  const beforeCard = (rec: Recovery): StopReason | undefined =>
+  /**
+   * Once per run, before the first card runs: origin/develop is fetched and a behind
+   * local develop fast-forwarded; a divergence or a failed fetch stops the run.
+   */
+  let synced = false;
+  const syncBase = async (): Promise<StopReason | undefined> => {
+    if (synced || base !== REPUSH_BRANCH) return undefined;
+    synced = true;
+    const sync = await syncDevelop(deps.pipeline.git, {
+      repoPath: input.repoPath,
+      base,
+      fastForward: true,
+    });
+    if (sync.status !== "diverged" && sync.status !== "fetch-failed")
+      return undefined;
+    state.stopDetail = sync.detail;
+    return "develop-hold";
+  };
+
+  const beforeCard = async (rec: Recovery): Promise<StopReason | undefined> =>
     rec === "hold"
       ? "develop-hold"
-      : limitStop(input.limits, state, now() - sessionStart);
+      : (limitStop(input.limits, state, now() - sessionStart) ??
+        (await syncBase()));
   await save();
   let stop: StopReason | undefined;
   let infraInARow = 0;
@@ -312,7 +333,7 @@ export async function runLoop(
     const rec: Recovery =
       cs.status === "running" ? await recover(cs) : "restart";
     if (rec === "finished") continue;
-    stop = beforeCard(rec);
+    stop = await beforeCard(rec);
     if (stop) break;
     const pf = await preflightCard(cs);
     const step = pf ?? (await execCard(cs));

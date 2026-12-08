@@ -125,6 +125,12 @@ importers:
 
   packages/cli:
     dependencies:
+      '@arynbht/rachetari-card':
+        specifier: workspace:*
+        version: link:../card
+      '@arynbht/rachetari-runner':
+        specifier: workspace:*
+        version: link:../runner
       '@arynbht/rivetari-engine':
         specifier: workspace:*
         version: link:../engine
@@ -146,6 +152,9 @@ importers:
 
   packages/runner:
     dependencies:
+      '@arynbht/rachetari-card':
+        specifier: workspace:*
+        version: link:../card
       picomatch:
         specifier: ^4.0.7
         version: 4.0.7

@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  claudeJson,
+  fakeGit,
+  fakePipelineDeps,
+  fakeProc,
+  ok,
+} from "./fakes.js";
+import { runCard } from "./run-card.js";
+import type { CardRunInput } from "./types.js";
+
+const input: CardRunInput = {
+  repoPath: "/r/app",
+  cardId: "c1",
+  cardPath: "CARD.md",
+  filesInScope: ["src/"],
+  gate: "low",
+  platform: "linux",
+  config: { riskPaths: {} },
+};
+const approve = JSON.stringify({ approved: true, findings: [] });
+type Rule = Parameters<typeof fakeGit>[0][number];
+
+function run(extra: Rule[]) {
+  const { git, calls } = fakeGit([
+    ...extra,
+    [(a) => a[0] === "diff", ok("M\tsrc/a.ts")],
+    [(a) => a[0] === "rev-parse" && a[1] === "--abbrev-ref", ok("develop\n")],
+    [(a) => a[0] === "rev-parse", ok("sha1\n")],
+  ]);
+  const { proc } = fakeProc((s) =>
+    s.bin === "claude"
+      ? {
+          stdout: claudeJson({
+            result: s.input?.includes("Commit to review") ? approve : "built",
+          }),
+        }
+      : {},
+  );
+  return runCard(fakePipelineDeps(git, proc), input).then((r) => ({
+    r,
+    cmds: calls.map((c) => c.args.join(" ")),
+  }));
+}
+const originAhead: Rule = [
+  (a) =>
+    a[0] === "merge-base" && a[2] === "origin/develop" && a[3] === "develop",
+  { code: 1 },
+];
+
+describe("low-card merge: fetch and fast-forward check before pushing develop", () => {
+  it("fetches origin develop, then merges and pushes when it is contained", async () => {
+    const { r, cmds } = await run([]);
+    expect(r.outcome.kind).toBe("merged");
+    const fetch = cmds.lastIndexOf("fetch origin develop");
+    expect(fetch).toBeGreaterThan(-1);
+    expect(fetch).toBeLessThan(cmds.findIndex((c) => c.includes("--no-ff")));
+    expect(cmds.indexOf("push origin develop")).toBeGreaterThan(fetch);
+  });
+
+  it("holds, merges nothing and pushes nothing when origin/develop moved", async () => {
+    const { r, cmds } = await run([originAhead]);
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "push-failed" });
+    expect(r.outcome.kind === "held" && r.outcome.detail).toMatch(
+      /not pushing develop/,
+    );
+    expect(cmds.some((c) => c.includes("--no-ff"))).toBe(false);
+    expect(cmds.some((c) => c.startsWith("push"))).toBe(false);
+  });
+
+  it("holds when the fetch fails", async () => {
+    const { r, cmds } = await run([
+      [(a) => a[0] === "fetch" && a.length === 3, { code: 1, stderr: "net" }],
+    ]);
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "push-failed" });
+    expect(cmds.some((c) => c.startsWith("push"))).toBe(false);
+  });
+});

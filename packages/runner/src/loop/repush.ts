@@ -93,3 +93,91 @@ export async function repushDevelop(
     detail: `pushed ${REPUSH_BRANCH} to ${remote} (${mergeSha})`,
   };
 }
+
+export type DevelopSyncStatus =
+  /** origin/develop is already contained in local develop (equal or local ahead). */
+  | "up-to-date"
+  /** Local develop was behind origin/develop and was fast-forwarded. */
+  | "fast-forwarded"
+  /** Fetch failed or timed out: nothing is known about the remote. */
+  | "fetch-failed"
+  /** origin/develop has commits local develop lacks and a fast-forward is not possible. */
+  | "diverged"
+  /** Not develop: refused with no git call. */
+  | "refused";
+
+export interface DevelopSync {
+  status: DevelopSyncStatus;
+  detail: string;
+}
+
+/**
+ * Fetch origin/develop and make sure a later `push origin develop` can only be a
+ * fast-forward (refit 4.10, owner approved 2026-12-08). Same checks as `repushDevelop`:
+ * `fetch origin develop`, then `merge-base --is-ancestor origin/develop develop`.
+ * With `fastForward`, a local develop that is strictly behind is brought up with
+ * `merge --ff-only origin/develop` (the checkout must have develop out and be clean;
+ * the caller checks that). Never pushes, never force.
+ */
+export async function syncDevelop(
+  git: GitRunner,
+  input: {
+    repoPath: string;
+    base: string;
+    remote?: string;
+    fastForward?: boolean;
+  },
+): Promise<DevelopSync> {
+  const { repoPath, base } = input;
+  const remote = input.remote ?? "origin";
+  if (!mayRepush(base))
+    return {
+      status: "refused",
+      detail: `refusing to sync ${base}: only ${REPUSH_BRANCH} may be pushed`,
+    };
+  const remoteRef = `${remote}/${REPUSH_BRANCH}`;
+  const fetch = await git.run(["fetch", remote, REPUSH_BRANCH], repoPath);
+  if (fetch.code !== 0)
+    return {
+      status: "fetch-failed",
+      detail: `fetch ${remote} ${REPUSH_BRANCH} ${fetch.timedOut ? "timed out" : "failed"}: ${fetch.stderr.trim().slice(0, 200)}`,
+    };
+  const contains = await git.run(
+    ["merge-base", "--is-ancestor", remoteRef, REPUSH_BRANCH],
+    repoPath,
+  );
+  if (contains.code === 0)
+    return {
+      status: "up-to-date",
+      detail: `local ${REPUSH_BRANCH} contains ${remoteRef}`,
+    };
+  const behind = await git.run(
+    ["merge-base", "--is-ancestor", REPUSH_BRANCH, remoteRef],
+    repoPath,
+  );
+  if (behind.code === 0 && input.fastForward) {
+    const cur = await git.run(["rev-parse", "--abbrev-ref", "HEAD"], repoPath);
+    if (cur.stdout.trim() !== REPUSH_BRANCH)
+      return {
+        status: "diverged",
+        detail: `local ${REPUSH_BRANCH} is behind ${remoteRef} and the checkout is on ${cur.stdout.trim()}, so it was not fast-forwarded`,
+      };
+    const ff = await git.run(["merge", "--ff-only", remoteRef], repoPath);
+    if (ff.code === 0)
+      return {
+        status: "fast-forwarded",
+        detail: `fast-forwarded local ${REPUSH_BRANCH} to ${remoteRef}`,
+      };
+    return {
+      status: "diverged",
+      detail: `could not fast-forward ${REPUSH_BRANCH} to ${remoteRef}: ${ff.stderr.trim().slice(0, 200)}`,
+    };
+  }
+  return {
+    status: "diverged",
+    detail:
+      behind.code === 0
+        ? `local ${REPUSH_BRANCH} is behind ${remoteRef}; nothing pushed`
+        : `${remoteRef} has diverged from local ${REPUSH_BRANCH} (not a fast-forward); nothing pushed`,
+  };
+}

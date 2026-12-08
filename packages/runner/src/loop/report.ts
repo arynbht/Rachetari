@@ -29,7 +29,7 @@ function section(c: CardState): string {
 export function renderReport(state: RunState): string {
   const head = [
     `# Run ${state.runId}`,
-    `Status: ${state.status}${state.stopReason ? ` (${state.stopReason})` : ""}`,
+    `Status: ${state.status}${state.stopReason ? ` (${state.stopReason})` : ""}${state.stopDetail ? `: ${state.stopDetail}` : ""}`,
     `Cards run: ${state.usage.cards}; lines changed: ${state.usage.reviewableLines}`,
   ].join("\n");
   const body = state.cards

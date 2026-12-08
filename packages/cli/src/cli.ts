@@ -1,7 +1,10 @@
 import { Command } from "commander";
 
+import { type CheckCardFlags, runCheckCard } from "./commands/check-card.js";
 import { type ReleaseFlags, runReleaseCommand } from "./commands/release.js";
 import { type ReviewFlags, runReview } from "./commands/review.js";
+import { type RunFlags, runRun } from "./commands/run.js";
+import { createRealRunEnv } from "./commands/run-real.js";
 
 export function buildProgram(): Command {
   const program = new Command();
@@ -51,6 +54,34 @@ export function buildProgram(): Command {
     )
     .action(async (path: string, flags: ReleaseFlags) => {
       process.exitCode = await runReleaseCommand(path, flags);
+    });
+
+  program
+    .command("check-card")
+    .description(
+      "Validate a card file (or stdin with -); exit 1 when it has errors",
+    )
+    .argument("<path>", "path to the card, or - for stdin")
+    .option("--json", "output JSON")
+    .action((path: string, flags: CheckCardFlags) => {
+      process.exitCode = runCheckCard(path, flags);
+    });
+
+  program
+    .command("run")
+    .description(
+      "Run approved cards unattended (dry run unless --go). Cards are read from cards/<id>.md on develop (Status: ready); --cards picks ids",
+    )
+    .argument("[path]", "path to the repo", ".")
+    .option("--go", "actually run (default: print the plan)")
+    .option("--resume", "pick up .rachetari/run.json where it stopped")
+    .option("--cards <ids>", "run only these card ids, in order (T-1,T-2)")
+    .option("--max-cards <n>", "stop after this many cards")
+    .option("--max-minutes <n>", "stop after this many minutes")
+    .option("--base <branch>", "the branch cards merge into (only develop)")
+    .option("--json", "output JSON")
+    .action(async (path: string, flags: RunFlags) => {
+      process.exitCode = await runRun(path, flags, createRealRunEnv());
     });
 
   return program;

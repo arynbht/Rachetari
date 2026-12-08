@@ -1,0 +1,306 @@
+import { describe, expect, it } from "vitest";
+
+import type { CardRunInput, GitResult } from "@arynbht/rachetari-runner";
+
+import { card } from "./fixtures.js";
+import { type RunEnv, type RunFlags, runRun } from "./run.js";
+
+const REPO = "/r/app";
+const ok: GitResult = { code: 0, stdout: "", stderr: "", timedOut: false };
+const RJ = {
+  version: 1,
+  reviewBudget: { linesPerRun: 1500, cardsPerRun: 5, minutesPerDay: 45 },
+  riskPaths: { auth: ["**/auth/**"] },
+};
+
+function setup(
+  o: {
+    files?: Record<string, string>;
+    rj?: unknown;
+    preflightOk?: boolean;
+  } = {},
+) {
+  const files = new Map<string, string>(
+    Object.entries({
+      "/r/app/rachetari.json": JSON.stringify(o.rj ?? RJ),
+      "/r/app/cards/T-0001.md": card("T-0001"),
+      "/r/app/cards/T-0002.md": card("T-0002"),
+      "/r/app/cards/T-0003.md": card("T-0003", "draft"),
+      "/r/app/cards/TEMPLATE.md": "template",
+      ...o.files,
+    }),
+  );
+  const out: string[] = [];
+  const err: string[] = [];
+  const gitCalls: string[] = [];
+  const procCalls: string[] = [];
+  const ran: CardRunInput[] = [];
+  const env: RunEnv = {
+    fs: {
+      exists: () => Promise.resolve(true),
+      readText: (p) => {
+        const t = files.get(norm(p));
+        return t === undefined
+          ? Promise.reject(new Error("ENOENT"))
+          : Promise.resolve(t);
+      },
+      listDir: (p) =>
+        Promise.resolve(
+          [...files.keys()]
+            .filter((f) => f.startsWith(`${norm(p)}/`))
+            .map((f) => f.slice(norm(p).length + 1)),
+        ),
+    },
+    git: {
+      run: (a) => {
+        gitCalls.push(a.join(" "));
+        return Promise.resolve(
+          a[0] === "rev-parse" ? { ...ok, stdout: "develop\n" } : ok,
+        );
+      },
+    },
+    proc: {
+      run: (s) => {
+        procCalls.push(s.bin);
+        return Promise.resolve(ok);
+      },
+    },
+    prs: { open: () => Promise.resolve({ ok: true, url: "u" }) },
+    store: {
+      writeAtomic: (p, t) => Promise.resolve(void files.set(norm(p), t)),
+      readText: (p) => Promise.resolve(files.get(norm(p))),
+    },
+    os: {
+      platform: "linux",
+      homedir: () => "/h",
+      cpuPercent: () => Promise.resolve(1),
+      freeRamGb: () => 30,
+    },
+    env: {},
+    now: () => 1000,
+    platform: "linux",
+    out: (t) => out.push(t),
+    err: (t) => err.push(t),
+    seams: {
+      preflightFn: () =>
+        Promise.resolve(
+          o.preflightOk === false
+            ? {
+                ok: false,
+                results: [
+                  { id: "drive", status: "fail", reason: "E: is not mounted" },
+                ],
+              }
+            : {
+                ok: true,
+                results: [{ id: "drive", status: "pass", reason: "fine" }],
+              },
+        ),
+      runCardFn: (_d, i) => {
+        ran.push(i);
+        return Promise.resolve({
+          cardId: i.cardId,
+          outcome: { kind: "merged", sha: "m1" },
+          agents: [],
+          fixRounds: 0,
+          startedAt: 0,
+          endedAt: 1,
+        });
+      },
+    },
+  };
+  const run = (flags: RunFlags = {}) => runRun(REPO, flags, env);
+  return { env, run, out, err, gitCalls, procCalls, ran, files };
+}
+const norm = (p: string): string =>
+  p.replaceAll("\\", "/").replace(/^[A-Za-z]:/, "");
+const text = (t: string[]) => t.join("");
+
+describe("rachetari run, dry run", () => {
+  it("prints the plan and runs nothing", async () => {
+    const t = setup();
+    expect(await t.run()).toBe(0);
+    const o = text(t.out);
+    expect(o).toContain("dry run");
+    expect(o).toMatch(/T-0001\s+low\s+cards\/T-0001\.md/);
+    expect(o).toContain("T-0002");
+    expect(o).toContain("T-0003.md: not approved");
+    expect(o).not.toContain("TEMPLATE");
+    expect(o).toContain("--permission-mode acceptEdits");
+    expect(o).toContain("--disallowedTools");
+    expect(o).toContain("preflight:");
+    expect(t.ran).toEqual([]);
+    expect(t.gitCalls).toEqual([]);
+    expect(t.procCalls).toEqual([]);
+    expect(t.files.has("/r/app/.rachetari/run.json")).toBe(false);
+  });
+  it("--json prints the plan as one object", async () => {
+    const t = setup();
+    expect(await t.run({ json: true })).toBe(0);
+    const j = JSON.parse(text(t.out)) as { go: boolean; cards: unknown[] };
+    expect(j.go).toBe(false);
+    expect(j.cards).toHaveLength(2);
+  });
+  it("--cards picks and orders; an unknown id is an error", async () => {
+    const t = setup();
+    expect(await t.run({ cards: "T-0002,T-0001", json: true })).toBe(0);
+    const j = JSON.parse(text(t.out)) as { cards: Array<{ cardId: string }> };
+    expect(j.cards.map((c) => c.cardId)).toEqual(["T-0002", "T-0001"]);
+    const u = setup();
+    expect(await u.run({ cards: "T-0009" })).toBe(1);
+    expect(text(u.err)).toContain("no card");
+  });
+  it("shows a failed preflight and exits 1", async () => {
+    const t = setup({ preflightOk: false });
+    expect(await t.run()).toBe(1);
+    expect(text(t.out)).toContain("E: is not mounted");
+    expect(text(t.out)).toContain("refusing to run");
+  });
+  it("rejects bad numbers and a missing rachetari.json", async () => {
+    expect(await setup().run({ maxCards: "0" })).toBe(1);
+    expect(await setup().run({ maxMinutes: "x" })).toBe(1);
+    const t = setup();
+    t.files.delete("/r/app/rachetari.json");
+    expect(await t.run()).toBe(1);
+    expect(text(t.err)).toContain("cannot read");
+  });
+  it("refuses a bypass permission mode in rachetari.json", async () => {
+    const t = setup({
+      rj: { ...RJ, agentPermissions: { mode: "bypassPermissions" } },
+    });
+    expect(await t.run({ go: true })).toBe(1);
+    expect(text(t.err)).toContain("bypass");
+    expect(t.ran).toEqual([]);
+  });
+});
+
+describe("rachetari run --go", () => {
+  it("runs the cards, fetches origin/develop first, and saves state", async () => {
+    const t = setup();
+    expect(await t.run({ go: true })).toBe(0);
+    expect(t.ran.map((i) => i.cardId)).toEqual(["T-0001", "T-0002"]);
+    expect(t.ran[0]).toMatchObject({
+      base: "develop",
+      gate: "low",
+      cardPath: "cards/T-0001.md",
+      filesInScope: ["src/a.ts"],
+    });
+    expect(t.gitCalls.indexOf("fetch origin develop")).toBeGreaterThan(-1);
+    expect(t.files.has("/r/app/.rachetari/run.json")).toBe(true);
+    expect(t.files.get("/r/app/.rachetari/run-report.md")).toContain("T-0001");
+    expect(text(t.out)).toContain("run complete");
+  });
+  it("passes rachetari.json agentPermissions to every card", async () => {
+    const ap = {
+      mode: "default",
+      builder: { disallowedTools: ["Bash(rm:*)"] },
+    };
+    const t = setup({ rj: { ...RJ, agentPermissions: ap } });
+    await t.run({ go: true, cards: "T-0001" });
+    expect(t.ran[0]?.config.agentPermissions).toEqual(ap);
+    expect(t.ran[0]?.config.riskPaths).toEqual(RJ.riskPaths);
+  });
+  it("refuses, runs nothing, when preflight fails", async () => {
+    const t = setup({ preflightOk: false });
+    expect(await t.run({ go: true })).toBe(1);
+    expect(t.ran).toEqual([]);
+    expect(t.gitCalls).toEqual([]);
+  });
+  it.each(["main", "staging", "feature/x"])(
+    "refuses base %s with nothing run",
+    async (base) => {
+      const t = setup();
+      expect(await t.run({ go: true, base })).toBe(1);
+      expect(t.ran).toEqual([]);
+      expect(t.gitCalls).toEqual([]);
+    },
+  );
+  it("honours --max-cards", async () => {
+    const t = setup();
+    expect(await t.run({ go: true, maxCards: "1" })).toBe(0);
+    expect(t.ran.map((i) => i.cardId)).toEqual(["T-0001"]);
+    expect(text(t.out)).toContain("card-cap");
+  });
+  it("exits 2 when the run stops on a develop hold", async () => {
+    const t = setup();
+    const git = t.env.git.run;
+    t.env.git.run = (a, c) =>
+      a[0] === "fetch" ? Promise.resolve({ ...ok, code: 1 }) : git(a, c);
+    expect(await t.run({ go: true })).toBe(2);
+    expect(t.ran).toEqual([]);
+    expect(text(t.out)).toContain("develop-hold");
+  });
+  it("refuses to start over a run that is still marked running", async () => {
+    const t = setup({
+      files: {
+        "/r/app/.rachetari/run.json": JSON.stringify({
+          v: 1,
+          runId: "x",
+          startedAt: 0,
+          status: "running",
+          usage: { cards: 0, reviewableLines: 0 },
+          cards: [],
+        }),
+      },
+    });
+    expect(await t.run({ go: true })).toBe(1);
+    expect(text(t.err)).toContain("--resume");
+    expect(t.ran).toEqual([]);
+  });
+});
+
+describe("rachetari run --resume", () => {
+  const state = (pending: string[]) =>
+    JSON.stringify({
+      v: 1,
+      runId: "x",
+      startedAt: 0,
+      status: "stopped",
+      stopReason: "card-cap",
+      usage: { cards: 1, reviewableLines: 3 },
+      cards: [
+        {
+          card: {
+            cardId: "T-0001",
+            cardPath: "cards/T-0001.md",
+            cardText: card("T-0001"),
+            filesInScope: ["src/a.ts"],
+            gate: "low",
+          },
+          status: "done",
+          step: "done",
+          outcome: { kind: "merged", sha: "m0" },
+        },
+        ...pending.map((id) => ({
+          card: {
+            cardId: id,
+            cardPath: `cards/${id}.md`,
+            cardText: card(id),
+            filesInScope: ["src/a.ts"],
+            gate: "low",
+          },
+          status: "pending",
+        })),
+      ],
+    });
+  it("errors without a saved state", async () => {
+    const t = setup();
+    expect(await t.run({ resume: true, go: true })).toBe(1);
+    expect(text(t.err)).toContain("no usable");
+  });
+  it("continues with the unfinished cards only", async () => {
+    const t = setup({
+      files: { "/r/app/.rachetari/run.json": state(["T-0002"]) },
+    });
+    expect(await t.run({ resume: true, go: true })).toBe(0);
+    expect(t.ran.map((i) => i.cardId)).toEqual(["T-0002"]);
+  });
+  it("dry run of a resume shows the plan and runs nothing", async () => {
+    const t = setup({
+      files: { "/r/app/.rachetari/run.json": state(["T-0002"]) },
+    });
+    expect(await t.run({ resume: true })).toBe(0);
+    expect(text(t.out)).toContain("resuming");
+    expect(t.ran).toEqual([]);
+  });
+});
