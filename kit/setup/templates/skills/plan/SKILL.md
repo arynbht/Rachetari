@@ -1,0 +1,39 @@
+---
+name: plan
+description: Turn a day document (days/<date>.md) into one plan page of sized cards for one approval. Use when the user types /plan.
+disable-model-invocation: true
+---
+
+Plan the day. Do not edit code and do not start any card.
+
+Day doc: $ARGUMENTS
+
+1. Read the day doc (if the argument is empty, the newest file in `days/`), then
+   `DESIGN.md`, `CONSTRAINTS.md`, `CHECKLIST.md` and `BACKLOG.md`, and `rachetari.json`
+   for `riskPaths` and `reviewBudget`. Read code only to name files. If the doc has no
+   "Must" item or its sections are still placeholders, stop and say so.
+2. Split the outcome into cards, "Must" first. Each card has at most 5 files, at most 5
+   criteria and about 300 lines or fewer, and every criterion has a check that can be
+   run. Take "What done means" and "What not to touch" into the criteria and "Out of
+   scope". Use "Decisions already made" instead of asking about them again.
+3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
+   (must, should, could) and an estimate of lines changed. List the questions that would
+   change a card, each with a recommended answer, and put them all in one batch, not one
+   at a time.
+4. Write the cards to a JSON file and run the helper. It does the arithmetic, so don't
+   do it by hand:
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards to the
+     budget. It cuts could, then should, and any card that depends on a cut one, and
+     lists what it cut. It flags a card over the limits (split it) and a must that does
+     not fit (tell me, don't drop it).
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" tier <plan.json>`: sets each card's risk tier
+     from `riskPaths`: `needs-you` if any file matches, else `low`.
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`: writes the plan page.
+   Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
+5. Write the page to `days/<date>-plan.md`. Write each kept card in format v2 (the
+   helper's `renderCard`), and run `checkCard` on it; fix a card that has errors.
+   Do not create branches: the runner does.
+6. Show me the plan page. If it has questions, stop there and ask them together. When
+   I answer, reply in the one-approval form: `go`, or `go except T-3; T-5: <answer>`.
+   `node "${CLAUDE_SKILL_DIR}/plan.mjs" approve <plan.json> "<my reply>"` reads it.
+   Only the approved cards may run.
