@@ -161,11 +161,11 @@ export async function runLoop(
     if (cs.outcome?.kind === "merged") {
       cs.step = "cleanup";
       await save();
-      const c = await cleanupMerged(deps.pipeline.git, {
-        repoPath: input.repoPath,
-        cardId: cs.card.cardId,
-        base,
-      });
+      const c = await cleanupMerged(
+        deps.pipeline.git,
+        { repoPath: input.repoPath, cardId: cs.card.cardId, base },
+        deps.pipeline.fs,
+      );
       cs.cleanup = c;
       emit({
         type: "cleanup",
@@ -227,7 +227,12 @@ export async function runLoop(
       return "finished";
     }
     if (b.state === "unmerged")
-      await discardCardWork(deps.pipeline.git, input.repoPath, cs.card.cardId);
+      await discardCardWork(
+        deps.pipeline.git,
+        input.repoPath,
+        cs.card.cardId,
+        deps.pipeline.fs,
+      );
     delete cs.outcome;
     cs.status = "pending";
     delete cs.step;

@@ -14,6 +14,7 @@ import type {
   RunEvent,
   Verdict,
 } from "./types.js";
+import { linkDependencies } from "./link-deps.js";
 import { assertNotProtected, createWorktree } from "./worktree.js";
 
 const DEFAULT_TURNS = { builder: 60, reviewer: 30 };
@@ -69,6 +70,8 @@ export async function runCard(
   const wt = await createWorktree(deps.git, input.repoPath, input.cardId, base);
   if (!wt.ok) return finish(held("worktree-failed", wt.error));
   const { path: cwd, branch } = wt;
+
+  await linkIntoWorktree(deps, input, cwd, platform);
 
   const agent = async (role: Role, brief: string): Promise<AgentResult> => {
     const roleModel =
@@ -128,6 +131,7 @@ export async function runCard(
       riskPaths: input.config.riskPaths,
       commands: input.config.commands,
       platform,
+      cardPath: input.cardPath,
       timeoutMs: input.checkTimeoutMs ?? 20 * MINUTE,
     });
   /** Commits what an agent left uncommitted, so the diff and the sha cover it. */
@@ -233,6 +237,22 @@ Reviewed commit: ${reviewedSha}`,
       }),
     );
   return finish(await mergeLow(deps, input.repoPath, branch, base));
+}
+
+/** The fresh worktree has no node_modules; link the main checkout's so the checks can run. */
+async function linkIntoWorktree(
+  deps: PipelineDeps,
+  input: CardRunInput,
+  cwd: string,
+  platform: string,
+): Promise<void> {
+  const link = await linkDependencies(deps.fs, input.repoPath, cwd, platform);
+  if (link.status === "none" || link.status === "failed")
+    emit(deps, {
+      type: "note",
+      cardId: input.cardId,
+      detail: `dependencies not linked: ${link.detail}`,
+    });
 }
 
 /** Needs-you cards: push the card branch and open the PR. The runner never merges it. */

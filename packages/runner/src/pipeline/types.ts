@@ -1,3 +1,4 @@
+import type { LinkFs } from "./link-deps.js";
 import type { AgentPermissionsConfig } from "./permissions.js";
 import type {
   GitResult,
@@ -155,7 +156,7 @@ export interface PrOpener {
 export interface PipelineDeps {
   git: GitRunner;
   proc: ProcessRunner;
-  fs: { readText(path: string): Promise<string> };
+  fs: { readText(path: string): Promise<string> } & Partial<LinkFs>;
   /** Milliseconds since the epoch. */
   now(): number;
   prs: PrOpener;
@@ -212,5 +213,6 @@ export type RunEvent =
   | { type: "held"; cardId: string; reason: string; detail: string }
   | { type: "question"; cardId: string; detail: string }
   | { type: "cleanup"; cardId: string; status: string; detail: string }
+  | { type: "note"; cardId: string; detail: string }
   | { type: "usage-warning"; cardId: string; detail: string }
   | { type: "run-stopped"; reason: string };

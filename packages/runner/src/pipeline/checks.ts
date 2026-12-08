@@ -56,6 +56,8 @@ export interface RunChecksOptions {
   commands?: Partial<CheckCommands> | undefined;
   platform: string;
   timeoutMs: number;
+  /** Repo-relative path of the card; the builder writes evidence there, so it is in scope. */
+  cardPath?: string | undefined;
 }
 
 /** The runner's own checks: lint, typecheck, affected tests, and the diff against scope. */
@@ -111,6 +113,7 @@ export async function runChecks(
       parseNameStatus(d.stdout),
       o.riskPaths,
       o.filesInScope,
+      o.cardPath,
     );
     const outside = findings.filter((f) => f.kind === "out-of-scope");
     runs.push({
