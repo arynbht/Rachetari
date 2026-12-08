@@ -1,0 +1,228 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import { checkCard } from "../../packages/card/src/index.js";
+
+import {
+  globToRegExp,
+  parseApproval,
+  renderCard,
+  renderPlan,
+  riskTier,
+  sizeCheck,
+} from "./templates/skills/plan/plan.mjs";
+
+const script = fileURLToPath(
+  new URL("./templates/skills/plan/plan.mjs", import.meta.url),
+);
+const riskPaths = {
+  auth: ["**/auth/**", "**/*auth*"],
+  migrations: ["**/migrations/**", "**/*.sql"],
+  ciAgentConfig: [".github/**", "rachetari.json"],
+};
+
+const card = (id: string, o: Record<string, unknown> = {}) => ({
+  id,
+  title: `feat(x): ${id}`,
+  why: "It is missing.",
+  priority: "must",
+  files: ["src/a.ts", "src/a.test.ts"],
+  criteria: [{ text: "It works", check: "`pnpm test`" }],
+  lines: 100,
+  ...o,
+});
+
+describe("globToRegExp", () => {
+  it("matches ** across folders and * within one", () => {
+    expect(globToRegExp("**/auth/**").test("src/auth/login.ts")).toBe(true);
+    expect(globToRegExp("**/auth/**").test("auth/login.ts")).toBe(true);
+    expect(globToRegExp("**/*.sql").test("db/x/y.sql")).toBe(true);
+    expect(globToRegExp("*.sql").test("db/y.sql")).toBe(false);
+    expect(globToRegExp(".github/**").test(".github/workflows/ci.yml")).toBe(true);
+    expect(globToRegExp("rachetari.json").test("rachetariXjson")).toBe(false);
+  });
+});
+
+describe("riskTier", () => {
+  it("is low when no file hits a risk path", () => {
+    expect(riskTier(["src/a.ts"], riskPaths)).toEqual({ tier: "low", hits: [] });
+  });
+  it("is needs-you, naming the file and group, on a hit", () => {
+    const r = riskTier(["src/a.ts", "src\\auth\\token.ts", "rachetari.json"], riskPaths);
+    expect(r.tier).toBe("needs-you");
+    expect(r.hits).toEqual([
+      { file: "src/auth/token.ts", group: "auth" },
+      { file: "rachetari.json", group: "ciAgentConfig" },
+    ]);
+  });
+  it("is low with no risk paths", () => {
+    expect(riskTier(["src/auth/a.ts"]).tier).toBe("low");
+  });
+});
+
+describe("sizeCheck", () => {
+  it("keeps everything that fits", () => {
+    const r = sizeCheck([card("T-1"), card("T-2")], { lines: 1500, cards: 5, minutes: 45 });
+    expect(r).toMatchObject({ kept: ["T-1", "T-2"], cut: [], lines: 200, ok: true, minutes: 6 });
+  });
+  it("cuts could before should before must, and reports why", () => {
+    const cards = [
+      card("T-1", { priority: "could", lines: 200 }),
+      card("T-2", { priority: "must", lines: 200 }),
+      card("T-3", { priority: "should", lines: 200 }),
+    ];
+    const r = sizeCheck(cards, { lines: 400, cards: 5 });
+    expect(r.kept).toEqual(["T-2", "T-3"]);
+    expect(r.cut).toHaveLength(1);
+    expect(r.cut[0]).toMatchObject({ id: "T-1", priority: "could" });
+    expect(r.cut[0].reason).toContain("line budget");
+    expect(r.ok).toBe(true);
+  });
+  it("applies the card cap", () => {
+    const cards = ["T-1", "T-2", "T-3"].map((id) => card(id, { priority: "should" }));
+    const r = sizeCheck(cards, { lines: 1500, cards: 2 });
+    expect(r.kept).toEqual(["T-1", "T-2"]);
+    expect(r.cut[0].reason).toContain("2-card cap");
+  });
+  it("cuts a card that needs a cut card", () => {
+    const cards = [
+      card("T-1", { priority: "must", lines: 300 }),
+      card("T-2", { priority: "should", lines: 300 }),
+      card("T-3", { priority: "should", lines: 10, dependsOn: ["T-2"] }),
+    ];
+    const r = sizeCheck(cards, { lines: 400, cards: 5 });
+    expect(r.kept).toEqual(["T-1"]);
+    expect(r.cut.map((c) => c.id)).toEqual(["T-2", "T-3"]);
+    expect(r.cut[1].reason).toBe("needs T-2, which was cut");
+  });
+  it("lifts a card a must depends on to must", () => {
+    const cards = [
+      card("T-1", { priority: "must", lines: 150, dependsOn: ["T-2"] }),
+      card("T-2", { priority: "could", lines: 150 }),
+      card("T-3", { priority: "should", lines: 150 }),
+    ];
+    const r = sizeCheck(cards, { lines: 300, cards: 5 });
+    expect(r.kept).toEqual(["T-1", "T-2"]);
+  });
+  it("reports a must that does not fit instead of dropping it quietly", () => {
+    const r = sizeCheck([card("T-1", { lines: 300 }), card("T-2", { lines: 300 })], {
+      lines: 400,
+      cards: 5,
+    });
+    expect(r.mustCut).toEqual(["T-2"]);
+    expect(r.ok).toBe(false);
+  });
+  it("flags a card over the per-card limits", () => {
+    const r = sizeCheck(
+      [
+        card("T-1", {
+          files: ["a", "b", "c", "d", "e", "f"],
+          criteria: Array(6).fill({ text: "x", check: "y" }),
+          lines: 301,
+        }),
+      ],
+      { lines: 1500, cards: 5 },
+    );
+    expect(r.tooBig).toEqual([{ id: "T-1", why: "6 files, 6 criteria, 301 lines" }]);
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe("parseApproval", () => {
+  const ids = ["T-0001", "T-0003", "T-0005"];
+  it("reads go", () => {
+    expect(parseApproval("go", ids)).toEqual({
+      ok: true,
+      approved: ids,
+      excluded: [],
+      answers: {},
+    });
+    expect(parseApproval("  Go \n", ids).ok).toBe(true);
+  });
+  it("reads exclusions and answers, matching ids by number", () => {
+    const r = parseApproval("go except T-3; T-5: use UTC; with a semicolon-free answer", ids);
+    expect(r).toMatchObject({ ok: false });
+    const r2 = parseApproval("go except T-3; T-5: use UTC", ids);
+    expect(r2).toEqual({
+      ok: true,
+      approved: ["T-0001", "T-0005"],
+      excluded: ["T-0003"],
+      answers: { "T-0005": "use UTC" },
+    });
+  });
+  it("rejects anything else", () => {
+    for (const bad of ["", "going", "yes", "go T-3", "go except", "go except T-9", "go except T-3; T-3: x", "go except T-3:"])
+      expect(parseApproval(bad, ids).ok, bad).toBe(false);
+  });
+});
+
+describe("renderCard", () => {
+  it("writes a v2 card that passes checkCard", () => {
+    const text = renderCard(
+      card("T-0101", {
+        assumptions: ["The importer stays."],
+        outOfScope: ["The importer."],
+        questions: [{ text: "Which zone?", recommended: "UTC" }],
+      }),
+      { date: "2026-12-09", tier: "low" },
+    );
+    const r = checkCard(text);
+    expect(r.errors).toEqual([]);
+    expect(r.format).toBe(2);
+    expect(r.card.status).toBe("draft");
+  });
+  it("passes with the defaults for the optional lists", () => {
+    const r = checkCard(renderCard(card("T-0102"), { date: "2026-12-09" }));
+    expect(r.errors).toEqual([]);
+  });
+  it("fails checkCard when a criterion has no check", () => {
+    const bad = renderCard(card("T-0103", { criteria: [{ text: "x", check: "" }] }), {
+      date: "2026-12-09",
+    });
+    expect(checkCard(bad).ok).toBe(false);
+  });
+});
+
+describe("renderPlan and the CLI", () => {
+  const plan = {
+    date: "2026-12-09",
+    budget: { lines: 250, cards: 5, minutes: 10 },
+    riskPaths,
+    cards: [
+      card("T-0001", { assumptions: ["A is stable."] }),
+      card("T-0002", { files: ["src/auth/x.ts"], priority: "should" }),
+      card("T-0003", { priority: "could" }),
+    ],
+    questions: [{ card: "T-0002", text: "Which provider?", recommended: "none" }],
+  };
+  it("shows the estimate, the cut, the questions and the risk", () => {
+    const page = renderPlan(plan);
+    expect(page).toContain("200 of 250 lines");
+    expect(page).toContain("about 8 of 10 min");
+    expect(page).toContain("Needs you (risk path): T-0002.");
+    expect(page).toContain("- T-0003 (could, 100 lines): over the 250-line budget (300).");
+    expect(page).toContain("T-0002: Which provider? Recommended: none.");
+    expect(page).toContain("A is stable.");
+  });
+  it("runs size, tier and approve from the command line", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "plan-")), "plan.json");
+    writeFileSync(file, JSON.stringify(plan));
+    const run = (...a: string[]) =>
+      spawnSync(process.execPath, [script, ...a], { encoding: "utf8" });
+    const size = run("size", file);
+    expect(size.status).toBe(0);
+    expect(JSON.parse(size.stdout).kept).toEqual(["T-0001", "T-0002"]);
+    expect(JSON.parse(run("tier", file).stdout)["T-0002"].tier).toBe("needs-you");
+    expect(JSON.parse(run("approve", file, "go except T-2").stdout).approved).toEqual([
+      "T-0001",
+      "T-0003",
+    ]);
+    expect(run("approve", file, "nope").status).toBe(1);
+    expect(run("bogus").status).toBe(2);
+  });
+});
