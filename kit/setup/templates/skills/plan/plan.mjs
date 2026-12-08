@@ -1,0 +1,385 @@
+#!/usr/bin/env node
+// The deterministic half of /plan (refit plan 5.2 and 5.3): risk tier from globs,
+// fitting a card list to the review budget, rendering the plan page and cards, and
+// reading the one-approval reply. Plain JS with no dependencies, so it installs
+// with the skill. The judgment (splitting work into cards) stays in SKILL.md.
+//
+// Usage: node plan.mjs size|tier|render <plan.json>
+//        node plan.mjs approve <plan.json> "<reply>"
+//
+// plan.json:
+//   { "date": "2026-12-09",
+//     "budget": { "lines": 1500, "cards": 5, "minutes": 45 },   // rachetari.json reviewBudget, or the day doc's
+//     "riskPaths": { "auth": ["**/auth/**"] },                   // rachetari.json riskPaths
+//     "cards": [{ "id": "T-0101", "title": "feat(x): ...", "why": "...",
+//                 "priority": "must|should|could", "dependsOn": ["T-0100"],
+//                 "files": ["src/a.ts"], "criteria": [{ "text": "...", "check": "pnpm test" }],
+//                 "assumptions": [], "outOfScope": [], "constraints": [],
+//                 "skills": [], "stopAndAsk": [], "lines": 120 }],
+//     "questions": [{ "card": "T-0101", "text": "...", "recommended": "..." }] }
+// Exit: 0 ok; 1 the plan needs attention (a card over its limits, a must cut) or the
+// reply is not understood; 2 bad arguments.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const LIMITS = { files: 5, criteria: 5, lines: 300 };
+export const PRIORITIES = ["must", "should", "could"];
+
+/** A glob as a RegExp: `**` crosses folders, `*` and `?` don't. Dotfiles match. */
+export function globToRegExp(glob) {
+  let out = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*" && glob[i + 1] === "*") {
+      const slash = glob[i + 2] === "/";
+      out += slash ? "(?:.*/)?" : ".*";
+      i += slash ? 2 : 1;
+    } else if (c === "*") out += "[^/]*";
+    else if (c === "?") out += "[^/]";
+    else out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${out}$`);
+}
+
+const norm = (p) => p.replace(/\\/g, "/").replace(/^\.\//, "");
+
+/** The risk group each file hits, and the tier: `needs-you` if any file hits, else `low`. */
+export function riskTier(files, riskPaths = {}) {
+  const groups = Object.entries(riskPaths).map(([group, globs]) => [
+    group,
+    (globs ?? []).map(globToRegExp),
+  ]);
+  const hits = [];
+  for (const file of files.map(norm))
+    for (const [group, res] of groups)
+      if (res.some((re) => re.test(file))) hits.push({ file, group });
+  return { tier: hits.length > 0 ? "needs-you" : "low", hits };
+}
+
+const rank = (p) => {
+  const i = PRIORITIES.indexOf(p);
+  return i === -1 ? 1 : i;
+};
+
+/** Each card's priority rank, raised to that of any card that needs it. */
+function effectiveRanks(cards, byId) {
+  const eff = new Map(cards.map((c) => [c.id, rank(c.priority)]));
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const c of cards)
+      for (const d of c.dependsOn ?? [])
+        if (byId.has(d) && eff.get(d) > eff.get(c.id)) {
+          eff.set(d, eff.get(c.id));
+          changed = true;
+        }
+  }
+  return eff;
+}
+
+/** Cards by priority, then given order; each card's dependencies come before it. */
+function judgingOrder(cards, byId, eff) {
+  const sorted = cards
+    .map((c, i) => ({ c, i }))
+    .sort((x, y) => eff.get(x.c.id) - eff.get(y.c.id) || x.i - y.i)
+    .map((x) => x.c);
+  const order = [];
+  const placed = new Set();
+  const place = (c) => {
+    if (placed.has(c.id)) return;
+    placed.add(c.id);
+    for (const d of c.dependsOn ?? []) if (byId.has(d)) place(byId.get(d));
+    order.push(c);
+  };
+  sorted.forEach(place);
+  return order;
+}
+
+/** Cards over the per-card limits, and why. */
+function overLimits(cards) {
+  const out = [];
+  for (const c of cards) {
+    const why = [];
+    const files = c.files?.length ?? 0;
+    const criteria = c.criteria?.length ?? 0;
+    if (files > LIMITS.files) why.push(`${files} files`);
+    if (criteria > LIMITS.criteria) why.push(`${criteria} criteria`);
+    if ((c.lines ?? 0) > LIMITS.lines) why.push(`${c.lines} lines`);
+    if (why.length > 0) out.push({ id: c.id, why: why.join(", ") });
+  }
+  return out;
+}
+
+/**
+ * Fits cards to the budget. Order: must, then should, then could, each in the order
+ * given. A card needed by a higher-priority card takes that priority. A card is cut
+ * when it would pass the lines or cards cap, or needs a cut card. A cut must is
+ * reported in `mustCut` (the owner decides; it is never silently dropped).
+ */
+export function sizeCheck(cards, budget = {}) {
+  const maxLines = budget.lines ?? Infinity;
+  const maxCards = budget.cards ?? Infinity;
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const eff = effectiveRanks(cards, byId);
+  const kept = new Set();
+  const cut = [];
+  let lines = 0;
+  for (const c of judgingOrder(cards, byId, eff)) {
+    const n = c.lines ?? 0;
+    const missing = (c.dependsOn ?? []).find((d) => byId.has(d) && !kept.has(d));
+    const reasons = [
+      [missing, `needs ${missing}, which was cut`],
+      [kept.size + 1 > maxCards, `over the ${maxCards}-card cap`],
+      [lines + n > maxLines, `over the ${maxLines}-line budget (${lines + n})`],
+    ];
+    const reason = reasons.find(([hit]) => hit)?.[1];
+    if (reason) cut.push({ id: c.id, priority: c.priority, lines: n, reason });
+    else {
+      kept.add(c.id);
+      lines += n;
+    }
+  }
+  const keptCards = cards.filter((c) => kept.has(c.id));
+  const mustCut = cut.filter((c) => eff.get(c.id) === 0).map((c) => c.id);
+  const tooBig = overLimits(cards);
+  const perMinute = budget.lines && budget.minutes ? budget.lines / budget.minutes : null;
+  return {
+    kept: keptCards.map((c) => c.id),
+    cut,
+    mustCut,
+    tooBig,
+    lines,
+    cards: keptCards.length,
+    minutes: perMinute ? Math.ceil(lines / perMinute) : null,
+    ok: mustCut.length === 0 && tooBig.length === 0,
+  };
+}
+
+const numOf = (id) => {
+  const m = /^T-?0*(\d+)$/i.exec(id.trim());
+  return m ? Number(m[1]) : null;
+};
+
+/**
+ * Reads the one-approval reply: `go`, or `go except T-3; T-5: <answer>`. Each item
+ * after `except` is a card to hold back, or `<id>: <answer>` to answer that card's
+ * question and approve it. Ids match by number (T-3 is T-0003). Returns
+ * `{ ok, approved, excluded, answers }` or `{ ok: false, error }`.
+ */
+export function parseApproval(text, cardIds) {
+  const bad = (error) => ({ ok: false, error });
+  const m = /^\s*go\b\s*(?:except\b(.*))?$/is.exec(text ?? "");
+  if (!m) return bad('say "go", or "go except T-3; T-5: <answer>"');
+  const byNum = new Map(cardIds.map((id) => [numOf(id), id]));
+  const excluded = [];
+  const answers = {};
+  const rest = (m[1] ?? "").trim();
+  if (/\bexcept\b/i.test(text) && rest === "")
+    return bad('"except" needs at least one item');
+  for (const raw of rest === "" ? [] : rest.split(";")) {
+    const item = raw.trim();
+    if (item === "") continue;
+    const colon = item.indexOf(":");
+    const idText = (colon === -1 ? item : item.slice(0, colon)).trim();
+    const id = byNum.get(numOf(idText));
+    if (!id) return bad(`"${idText}" is not a card in this plan`);
+    if (colon === -1) excluded.push(id);
+    else {
+      const answer = item.slice(colon + 1).trim();
+      if (answer === "") return bad(`${id} has an empty answer`);
+      answers[id] = answer;
+    }
+  }
+  const dup = excluded.find((id) => id in answers);
+  if (dup) return bad(`${dup} is both held back and answered`);
+  const held = new Set(excluded);
+  return { ok: true, approved: cardIds.filter((id) => !held.has(id)), excluded, answers };
+}
+
+const bullets = (items, empty = "none") =>
+  items && items.length > 0 ? items.map((i) => `- ${i}`).join("\n") : `- ${empty}`;
+
+/** One card in format v2 (packages/card), status `draft` until it is approved. */
+export function renderCard(card, { date, tier, status = "draft", source = "plan" } = {}) {
+  const t = tier ?? riskTier(card.files ?? [], {}).tier;
+  const crit = (card.criteria ?? [])
+    .map((c, i) => `- [ ] A${i + 1}: ${c.text} · check: ${c.check}`)
+    .join("\n");
+  const files = (card.files ?? []).map((f) => `- \`${f}\``).join("\n");
+  const questions = (card.questions ?? [])
+    .map((q) => `- [ ] ${q.text} — Recommended: ${q.recommended ?? "none"}.`)
+    .join("\n");
+  return `---
+format: 2
+id: ${card.id}
+status: ${status}
+risk: ${t}
+branch: card/${card.id}
+held_by: nobody
+created: ${date}
+source: ${source}
+---
+# ${card.id} · ${card.title}
+
+## Why
+
+${card.why}
+
+## Assumptions
+
+${bullets(card.assumptions)}
+
+## Acceptance criteria
+
+${crit}
+
+## Files in scope
+
+${files}
+
+## Out of scope
+
+${bullets(card.outOfScope)}
+
+## Constraints
+
+${bullets(card.constraints, "No new dependencies.")}
+
+## Skills
+
+${bullets(card.skills)}
+
+## Stop and ask
+
+${bullets(card.stopAndAsk, "A file outside the list above is needed.")}
+
+## Next step
+
+Start at A1.
+
+## Decisions
+
+- none
+
+## Questions for me
+
+${questions || "- none"}
+
+## Parked
+
+- none
+
+## Done
+
+- [ ] Every criterion ticked, with the command run and its result pasted below
+- [ ] Tests, lint and typecheck run; output below
+- [ ] No edits outside "Files in scope"
+- [ ] Anything not run is marked UNTESTED, never "verified"
+
+### Evidence
+`;
+}
+
+const lead = (n) => (n === null || n === undefined ? "no limit" : n);
+
+function questionLines(qs) {
+  if (qs.length === 0) return ["None.", ""];
+  const rows = qs.map(
+    (q) => `- ${q.card ? `${q.card}: ` : ""}${q.text} Recommended: ${q.recommended ?? "none"}.`,
+  );
+  return [...rows, ""];
+}
+
+function cutLines(size) {
+  if (size.cut.length === 0) return ["Nothing.", ""];
+  const rows = size.cut.map(
+    (c) => `- ${c.id} (${c.priority ?? "should"}, ${c.lines} lines): ${c.reason}.`,
+  );
+  return [...rows, ""];
+}
+
+function cardLines(kept, tiers) {
+  const out = [
+    "| Card | Priority | Risk | Depends on | Files | Lines |",
+    "| --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const c of kept) {
+    const deps = (c.dependsOn ?? []).join(", ") || "none";
+    out.push(
+      `| ${c.id} · ${c.title} | ${c.priority ?? "should"} | ${tiers.get(c.id).tier} | ${deps} | ${(c.files ?? []).length} | ${c.lines ?? "?"} |`,
+    );
+  }
+  out.push("");
+  for (const c of kept) {
+    const hits = tiers.get(c.id).hits.map((h) => `${h.file}: ${h.group}`);
+    out.push(`### ${c.id} · ${c.title}`, "");
+    if (hits.length > 0) out.push(`Risk: needs-you (${hits.join("; ")}).`, "");
+    out.push("Assumptions", "", bullets(c.assumptions), "");
+  }
+  return out;
+}
+
+/** The plan page: summary against the budget, questions first, then each card. */
+export function renderPlan(plan) {
+  const budget = plan.budget ?? {};
+  const size = sizeCheck(plan.cards, budget);
+  const cardById = new Map(plan.cards.map((c) => [c.id, c]));
+  const kept = size.kept.map((id) => cardById.get(id));
+  const tiers = new Map(
+    plan.cards.map((c) => [c.id, riskTier(c.files ?? [], plan.riskPaths)]),
+  );
+  const mins = size.minutes === null ? "" : ` · about ${size.minutes} of ${budget.minutes} min`;
+  const needs = kept.filter((c) => tiers.get(c.id).tier === "needs-you");
+  return [
+    `# Plan · ${plan.date}`,
+    "",
+    `Review estimate: ${size.lines} of ${lead(budget.lines)} lines · ${size.cards} of ${lead(budget.cards)} cards${mins}.`,
+    "",
+    ...(needs.length > 0
+      ? [`Needs you (risk path): ${needs.map((c) => c.id).join(", ")}.`, ""]
+      : []),
+    "## Questions before starting",
+    "",
+    ...questionLines(plan.questions ?? []),
+    "## Cut to fit",
+    "",
+    ...cutLines(size),
+    ...size.tooBig.flatMap((c) => [`Too big, split: ${c.id} (${c.why}).`, ""]),
+    "## Cards",
+    "",
+    ...cardLines(kept, tiers),
+    "Approve with `go`, or `go except T-3; T-5: <answer>`.",
+    "",
+  ].join("\n");
+}
+
+function main(argv) {
+  const [cmd, file, reply] = argv;
+  if (!["size", "tier", "render", "approve"].includes(cmd) || !file) {
+    console.error('usage: node plan.mjs size|tier|render <plan.json> | approve <plan.json> "<reply>"');
+    return 2;
+  }
+  const plan = JSON.parse(readFileSync(resolve(file), "utf8"));
+  if (cmd === "size") {
+    const r = sizeCheck(plan.cards, plan.budget);
+    console.log(JSON.stringify(r, null, 2));
+    return r.ok ? 0 : 1;
+  }
+  if (cmd === "tier") {
+    const r = Object.fromEntries(
+      plan.cards.map((c) => [c.id, riskTier(c.files ?? [], plan.riskPaths)]),
+    );
+    console.log(JSON.stringify(r, null, 2));
+    return 0;
+  }
+  if (cmd === "render") {
+    console.log(renderPlan(plan));
+    return 0;
+  }
+  const r = parseApproval(reply, plan.cards.map((c) => c.id));
+  console.log(JSON.stringify(r, null, 2));
+  return r.ok ? 0 : 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href)
+  process.exitCode = main(process.argv.slice(2));
