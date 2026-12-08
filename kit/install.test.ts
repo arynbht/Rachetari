@@ -17,6 +17,7 @@ beforeEach(() => {
   mkdirSync(join(source, "templates"), { recursive: true });
   writeFileSync(join(source, "SKILL.md"), "skill v1");
   writeFileSync(join(source, "templates", "BACKLOG.md"), "backlog");
+  writeFileSync(join(source, "templates", "CARD.md"), "card");
   writeFileSync(join(source, "x.test.ts"), "not shipped");
 });
 afterEach(() => rmSync(tmp, { recursive: true, force: true }));
@@ -64,14 +65,26 @@ describe("install and check", () => {
 });
 
 describe("applyTemplates", () => {
-  it("writes missing files, leaves identical ones, puts .kit beside differing ones", () => {
+  it("writes missing files, leaves identical ones, puts name.kit.ext beside differing ones", () => {
     const repo = join(tmp, "repo");
     mkdirSync(repo);
-    expect(applyTemplates({ repo, source }).written).toEqual(["BACKLOG.md"]);
-    expect(applyTemplates({ repo, source }).same).toEqual(["BACKLOG.md"]);
+    expect(applyTemplates({ repo, source }).written).toEqual(["BACKLOG.md", "cards/TEMPLATE.md"]);
+    expect(applyTemplates({ repo, source }).same).toEqual(["BACKLOG.md", "cards/TEMPLATE.md"]);
     writeFileSync(join(repo, "BACKLOG.md"), "mine");
-    expect(applyTemplates({ repo, source }).kit).toEqual(["BACKLOG.md.kit"]);
+    expect(applyTemplates({ repo, source }).kit).toEqual(["BACKLOG.kit.md"]);
     expect(readFileSync(join(repo, "BACKLOG.md"), "utf8")).toBe("mine");
-    expect(readFileSync(join(repo, "BACKLOG.md.kit"), "utf8")).toBe("backlog");
+    expect(readFileSync(join(repo, "BACKLOG.kit.md"), "utf8")).toBe("backlog");
+  });
+
+  it("puts the card template at cards/TEMPLATE.md, never a root CARD.md, and its .kit copy beside it", () => {
+    const repo = join(tmp, "repo2");
+    mkdirSync(repo);
+    applyTemplates({ repo, source });
+    expect(readFileSync(join(repo, "cards", "TEMPLATE.md"), "utf8")).toBe("card");
+    expect(existsSync(join(repo, "CARD.md"))).toBe(false);
+    writeFileSync(join(repo, "cards", "TEMPLATE.md"), "mine");
+    expect(applyTemplates({ repo, source }).kit).toEqual(["cards/TEMPLATE.kit.md"]);
+    expect(readFileSync(join(repo, "cards", "TEMPLATE.kit.md"), "utf8")).toBe("card");
+    expect(existsSync(join(repo, "BACKLOG.md.kit"))).toBe(false);
   });
 });
