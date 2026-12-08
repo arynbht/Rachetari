@@ -54,6 +54,8 @@ export interface RunState {
   startedAt: number;
   status: "running" | "stopped" | "complete";
   stopReason?: StopReason;
+  /** Why, when the reason needs more than its name (develop-hold). */
+  stopDetail?: string;
   usage: { cards: number; reviewableLines: number };
   cards: CardState[];
 }

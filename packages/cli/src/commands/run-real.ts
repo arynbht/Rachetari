@@ -1,0 +1,66 @@
+import { access, readdir, readFile } from "node:fs/promises";
+import { cpus, freemem, homedir } from "node:os";
+
+import {
+  createFileStore,
+  createGhPrOpener,
+  createGitRunner,
+  createProcessRunner,
+} from "@arynbht/rachetari-runner";
+
+import type { RunEnv } from "./run.js";
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+const sample = () =>
+  cpus().reduce(
+    (a, c) => {
+      const t = Object.values(c.times).reduce((x, y) => x + y, 0);
+      return { idle: a.idle + c.times.idle, total: a.total + t };
+    },
+    { idle: 0, total: 0 },
+  );
+
+/** All-core busy percent over a short window. */
+async function cpuPercent(): Promise<number> {
+  const a = sample();
+  await sleep(500);
+  const b = sample();
+  const total = b.total - a.total;
+  return total <= 0 ? 0 : Math.round(100 * (1 - (b.idle - a.idle) / total));
+}
+
+/** The real set: real git, `claude -p` spawner, `gh pr create`, files in `.rachetari/`. */
+export function createRealRunEnv(): RunEnv {
+  const proc = createProcessRunner();
+  return {
+    fs: {
+      exists: (p) =>
+        access(p).then(
+          () => true,
+          () => false,
+        ),
+      readText: (p) => readFile(p, "utf8"),
+      listDir: (p) =>
+        readdir(p).catch((e: NodeJS.ErrnoException) => {
+          if (e.code === "ENOENT") return [];
+          throw e;
+        }),
+    },
+    git: createGitRunner(),
+    proc,
+    prs: createGhPrOpener(proc, process.env),
+    store: createFileStore(),
+    os: {
+      platform: process.platform,
+      homedir,
+      cpuPercent,
+      freeRamGb: () => freemem() / 1024 ** 3,
+    },
+    env: process.env,
+    now: () => Date.now(),
+    platform: process.platform,
+    out: (t) => process.stdout.write(t),
+    err: (t) => process.stderr.write(t),
+  };
+}

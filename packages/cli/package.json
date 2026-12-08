@@ -29,6 +29,8 @@
   ],
   "scripts": {},
   "dependencies": {
+    "@arynbht/rachetari-card": "workspace:*",
+    "@arynbht/rachetari-runner": "workspace:*",
     "@arynbht/rivetari-engine": "workspace:*",
     "@arynbht/rivetari-runtime": "workspace:*",
     "commander": "^15.0.0"

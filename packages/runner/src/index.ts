@@ -11,6 +11,7 @@ export {
   defaultCardValidator,
   REQUIRED_CARD_HEADINGS,
 } from "./preflight/card.js";
+export { cardPackageValidator } from "./preflight/card-package.js";
 export {
   checkCard,
   checkCleanCheckout,
@@ -63,6 +64,7 @@ export {
   inScope,
   parseNameStatus,
 } from "./pipeline/diff.js";
+export { createGhPrOpener, GH_TIMEOUT_MS } from "./pipeline/pr.js";
 export { createProcessRunner } from "./pipeline/process.js";
 export { normalizeFinding, parseVerdict } from "./pipeline/review.js";
 export { runCard } from "./pipeline/run-card.js";
@@ -84,6 +86,9 @@ export {
   mayRepush,
   REPUSH_BRANCH,
   repushDevelop,
+  syncDevelop,
+  type DevelopSync,
+  type DevelopSyncStatus,
   type RepushInput,
   type RepushResult,
   type RepushStatus,

@@ -6,5 +6,10 @@
     "tsBuildInfoFile": ".tsbuildinfo"
   },
   "include": ["src"],
-  "references": [{ "path": "../engine" }, { "path": "../runtime" }]
+  "references": [
+    { "path": "../engine" },
+    { "path": "../runtime" },
+    { "path": "../card" },
+    { "path": "../runner" }
+  ]
 }

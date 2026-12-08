@@ -1,5 +1,6 @@
 import { invokeAgent, DEFAULT_ROLE_MODELS } from "./agent.js";
 import { failureTail, runChecks } from "./checks.js";
+import { syncDevelop } from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
 import type {
   AgentResult,
@@ -286,6 +287,11 @@ async function mergeLow(
       "develop-not-checked-out",
       "main checkout has uncommitted changes",
     );
+  // Fetch, then the repush rule: origin/develop must already be in local develop, so the
+  // push below can only be a fast-forward. Otherwise hold, merge nothing, push nothing.
+  const sync = await syncDevelop(deps.git, { repoPath, base });
+  if (sync.status !== "up-to-date")
+    return held("push-failed", `not pushing ${base}: ${sync.detail}`);
   const m = await deps.git.run(
     ["merge", "--no-ff", "--no-edit", branch],
     repoPath,
