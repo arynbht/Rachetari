@@ -82,6 +82,9 @@ export async function runCard(
       maxTurns: (input.maxTurns ?? DEFAULT_TURNS)[role],
       timeoutMs: input.agentTimeoutMs ?? 30 * MINUTE,
       env: deps.env,
+      ...(input.config.agentPermissions
+        ? { permissions: input.config.agentPermissions }
+        : {}),
       now: deps.now,
       proc: deps.proc,
     });

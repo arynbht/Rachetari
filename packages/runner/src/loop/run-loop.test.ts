@@ -407,3 +407,74 @@ describe("file store and report", () => {
     expect(text).toContain("stopped (card-cap)");
   });
 });
+
+describe("resume re-pushes a local-only develop merge (4.9)", () => {
+  const state = () =>
+    parseRunState(
+      JSON.stringify({
+        v: 1,
+        runId: "r",
+        startedAt: 0,
+        status: "running",
+        usage: { cards: 1, reviewableLines: 4 },
+        cards: [
+          {
+            card: card("a"),
+            status: "running",
+            step: "cleanup",
+            outcome: merged,
+          },
+          { card: card("b"), status: "pending" },
+        ],
+      }),
+    )!;
+  const localOnly = (extra: Parameters<typeof fakeGit>[0] = []) =>
+    fakeGit([
+      ...extra,
+      [
+        (a) =>
+          a[0] === "merge-base" && a[2] === "m1" && a[3] === "origin/develop",
+        { code: 1 },
+      ],
+      [(a) => has(a, "rev-parse"), { stdout: "tip\n" }],
+      [(a) => has(a, "rev-list"), { stdout: "0\n" }],
+    ]);
+
+  it("pushes develop, then continues with cleanup and the next card", async () => {
+    const g = localOnly();
+    const s = setup({}, { git: g });
+    const sum = await resume(s.deps, input(["a", "b"]), state());
+    const c = g.calls.map((x) => x.args.join(" "));
+    expect(c).toContain("push origin develop");
+    expect(c.indexOf("push origin develop")).toBeLessThan(
+      c.indexOf("worktree prune"),
+    );
+    expect(sum.cards[0]?.cleanup?.status).toBe("cleaned");
+    expect(s.ran).toEqual(["b"]);
+  });
+
+  it("holds the run, pushes nothing and runs no card when origin/develop diverged", async () => {
+    const g = localOnly([
+      [(a) => a[0] === "merge-base" && a[2] === "origin/develop", { code: 1 }],
+    ]);
+    const s = setup({}, { git: g });
+    const sum = await resume(s.deps, input(["a", "b"]), state());
+    expect(sum.stopReason).toBe("develop-hold");
+    expect(g.calls.some((x) => x.args[0] === "push")).toBe(false);
+    expect(s.ran).toEqual([]);
+    expect(sum.cards[0]?.cleanup?.status).toBe("paused");
+    expect(sum.state.cards[0]).toMatchObject({
+      status: "running",
+      step: "cleanup",
+    });
+  });
+
+  it("refuses to push when the base is not develop", async () => {
+    const g = localOnly();
+    const s = setup({}, { git: g });
+    const inp = { ...input(["a", "b"]), base: "staging" };
+    const sum = await resume(s.deps, inp, state());
+    expect(sum.stopReason).toBe("develop-hold");
+    expect(g.calls.some((x) => x.args[0] === "push")).toBe(false);
+  });
+});

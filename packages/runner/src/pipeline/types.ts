@@ -1,3 +1,4 @@
+import type { AgentPermissionsConfig } from "./permissions.js";
 import type {
   GitResult,
   GitRunner,
@@ -173,6 +174,8 @@ export interface CardRunInput {
   config: Pick<RachetariJson, "riskPaths"> & {
     models?: { roles?: Partial<Record<Role, RoleModel>> };
     commands?: Partial<CheckCommands>;
+    /** rachetari.json `agentPermissions` (see permissions.ts). */
+    agentPermissions?: AgentPermissionsConfig;
   };
   platform?: string;
   /** Default `develop`. Never `main` or `staging`. */
