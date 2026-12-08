@@ -35,3 +35,31 @@ export type {
   RachetariJson,
   RunUsage,
 } from "./preflight/types.js";
+export {
+  buildClaudeArgs,
+  DEFAULT_ROLE_MODELS,
+  invokeAgent,
+  parseClaudeResult,
+} from "./pipeline/agent.js";
+export {
+  defaultCommands,
+  failureTail,
+  runChecks,
+  trimOutput,
+} from "./pipeline/checks.js";
+export {
+  detectDiffFindings,
+  inScope,
+  parseNameStatus,
+} from "./pipeline/diff.js";
+export { createProcessRunner } from "./pipeline/process.js";
+export { normalizeFinding, parseVerdict } from "./pipeline/review.js";
+export { runCard } from "./pipeline/run-card.js";
+export {
+  assertNotProtected,
+  createWorktree,
+  PROTECTED_BRANCHES,
+  worktreePath,
+  worktreeRoot,
+} from "./pipeline/worktree.js";
+export type * from "./pipeline/types.js";

@@ -1,0 +1,98 @@
+import type { GitResult, GitRunner } from "../preflight/types.js";
+import type {
+  PipelineDeps,
+  ProcessResult,
+  ProcessRunner,
+  ProcessSpec,
+} from "./types.js";
+
+const ok = (stdout = ""): GitResult => ({
+  code: 0,
+  stdout,
+  stderr: "",
+  timedOut: false,
+});
+export { ok };
+
+/** Records calls; `rules` answer by the first matching predicate, else success. */
+export function fakeGit(
+  rules: Array<
+    [
+      (args: string[], cwd: string) => boolean,
+      Partial<GitResult> | ((n: number) => Partial<GitResult>),
+    ]
+  > = [],
+) {
+  const calls: Array<{ args: string[]; cwd: string }> = [];
+  const git: GitRunner = {
+    run(args, cwd) {
+      calls.push({ args, cwd });
+      const rule = rules.find(([m]) => m(args, cwd));
+      const r = rule
+        ? typeof rule[1] === "function"
+          ? rule[1](calls.length)
+          : rule[1]
+        : {};
+      return Promise.resolve({ ...ok(), ...r });
+    },
+  };
+  return { git, calls };
+}
+
+export const claudeJson = (o: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    result: "done",
+    num_turns: 3,
+    total_cost_usd: 0.25,
+    usage: {
+      input_tokens: 10,
+      output_tokens: 5,
+      cache_read_input_tokens: 100,
+      cache_creation_input_tokens: 7,
+    },
+    ...o,
+  });
+
+/** A process runner whose answers come from `answer`; records every spec. */
+export function fakeProc(
+  answer: (s: ProcessSpec, n: number) => Partial<ProcessResult>,
+) {
+  const specs: ProcessSpec[] = [];
+  const proc: ProcessRunner = {
+    run(spec) {
+      specs.push(spec);
+      return Promise.resolve({ ...ok(), ...answer(spec, specs.length) });
+    },
+  };
+  return { proc, specs };
+}
+
+export function fakePipelineDeps(
+  git: GitRunner,
+  proc: ProcessRunner,
+  extra: Partial<PipelineDeps> = {},
+): PipelineDeps {
+  let t = 1_000;
+  return {
+    git,
+    proc,
+    fs: { readText: () => Promise.resolve("---\nname: x\n---\nRole rules.") },
+    now: () => (t += 10),
+    prs: {
+      open: () =>
+        Promise.resolve({
+          ok: true as const,
+          url: "https://example.test/pr/1",
+        }),
+    },
+    env: {
+      PATH: "/bin",
+      DATABASE_URL: "postgres://secret",
+      ANTHROPIC_API_KEY: "k",
+    },
+    ...extra,
+  };
+}

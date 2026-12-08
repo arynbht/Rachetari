@@ -1,0 +1,260 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  claudeJson,
+  fakeGit,
+  fakePipelineDeps,
+  fakeProc,
+  ok,
+} from "./fakes.js";
+import { runCard } from "./run-card.js";
+import type { CardRunInput, ProcessSpec } from "./types.js";
+
+const input: CardRunInput = {
+  repoPath: "/r/app",
+  cardId: "c1",
+  cardPath: "CARD.md",
+  filesInScope: ["src/"],
+  gate: "low",
+  platform: "linux",
+  config: { riskPaths: { dependencies: ["**/package.json"] } },
+};
+const approve = JSON.stringify({ approved: true, findings: [] });
+const reject = JSON.stringify({
+  approved: false,
+  findings: [
+    {
+      severity: "blocking",
+      where: "src/a.ts:1",
+      evidence: "vitest a fails",
+      text: "bug",
+    },
+  ],
+});
+
+type Rule = Parameters<typeof fakeGit>[0][number];
+const gitRules = (diff = "M\tsrc/a.ts", extra: Rule[] = []): Rule[] => [
+  ...extra,
+  [(a) => a[0] === "diff", ok(diff)],
+  [(a) => a[0] === "rev-parse" && a[1] === "--abbrev-ref", ok("develop\n")],
+  [(a) => a[0] === "rev-parse", ok("sha1\n")],
+];
+const isReviewer = (s: ProcessSpec) =>
+  s.input?.includes("Commit to review") === true;
+
+function scenario(opts: {
+  git?: Rule[];
+  checkFails?: number[]; // 1-based indices of check command runs that fail
+  reviewer?: string;
+  claude?: (s: ProcessSpec) => Partial<ReturnType<typeof ok>> | undefined;
+  inp?: Partial<CardRunInput>;
+}) {
+  const { git, calls } = fakeGit(opts.git ?? gitRules());
+  let checkN = 0;
+  const { proc, specs } = fakeProc((s) => {
+    if (s.bin === "claude") {
+      const custom = opts.claude?.(s);
+      if (custom) return custom;
+      return {
+        stdout: claudeJson({
+          result: isReviewer(s) ? (opts.reviewer ?? approve) : "built",
+        }),
+      };
+    }
+    checkN += 1;
+    return opts.checkFails?.includes(checkN)
+      ? { code: 1, stdout: `FAIL check ${checkN}` }
+      : {};
+  });
+  const run = () =>
+    runCard(fakePipelineDeps(git, proc), { ...input, ...opts.inp });
+  return { run, calls, specs };
+}
+const sub = (calls: Array<{ args: string[] }>, name: string) =>
+  calls.filter((c) => c.args[0] === name);
+
+describe("runCard", () => {
+  it("low card: build, check, review, integrate, merge --no-ff, push", async () => {
+    const s = scenario({});
+    const r = await s.run();
+    expect(r.outcome).toEqual({ kind: "merged", sha: "sha1" });
+    expect(r.agents.map((a) => a.role)).toEqual(["builder", "reviewer"]);
+    expect(r.agents.reduce((n, a) => n + a.costUsd, 0)).toBeCloseTo(0.5);
+    expect(r.fixRounds).toBe(0);
+    const merge = s.calls.find((c) => c.args.includes("--no-ff"));
+    expect(merge?.cwd).toBe("/r/app");
+    expect(
+      s.calls.some((c) => c.args.join(" ") === "push origin develop"),
+    ).toBe(true);
+    // checks ran twice: after build and after integration
+    expect(s.specs.filter((x) => x.bin !== "claude")).toHaveLength(6);
+  });
+
+  it("creates the worktree from develop at the sibling path", async () => {
+    const s = scenario({});
+    await s.run();
+    const wt = s.calls.find((c) => c.args[0] === "worktree");
+    expect(wt?.args.slice(0, 3)).toEqual(["worktree", "add", "-b"]);
+    expect(wt?.args[3]).toBe("card/c1");
+    expect(wt?.args[4]?.split("\\").join("/").endsWith("/r/app.wt/c1")).toBe(
+      true,
+    );
+    expect(wt?.args[5]).toBe("develop");
+  });
+
+  it("gives the agents ids and paths only", async () => {
+    const s = scenario({});
+    await s.run();
+    const brief = s.specs.find((x) => x.bin === "claude")?.input ?? "";
+    expect(brief).toContain("Card: CARD.md");
+    expect(brief).not.toContain("Role rules");
+  });
+
+  it("a failed check gets one fix round by a fresh builder with the failure tail", async () => {
+    const s = scenario({ checkFails: [1] });
+    const r = await s.run();
+    expect(r.outcome.kind).toBe("merged");
+    expect(r.fixRounds).toBe(1);
+    expect(r.agents.map((a) => a.role)).toEqual([
+      "builder",
+      "builder",
+      "reviewer",
+    ]);
+    const fix = s.specs.filter((x) => x.bin === "claude")[1];
+    expect(fix?.input).toContain("Fix round");
+    expect(fix?.input).toContain("FAIL check 1");
+  });
+
+  it("a second failure holds the card", async () => {
+    const s = scenario({ checkFails: [1, 4] });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({
+      kind: "held",
+      reason: "checks-failed-twice",
+    });
+    expect(r.agents).toHaveLength(2);
+  });
+
+  it("stop-and-ask diffs hold at once, with no fix round", async () => {
+    const s = scenario({ git: gitRules("M\tpackage.json") });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "stop-and-ask" });
+    expect(r.fixRounds).toBe(0);
+    expect(r.agents).toHaveLength(1);
+  });
+
+  it("a usage-limit error stops the run and does not retry", async () => {
+    const s = scenario({
+      claude: () => ({
+        stdout: claudeJson({ is_error: true, result: "usage limit reached" }),
+        code: 1,
+      }),
+    });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "stopped", reason: "usage-limit" });
+    expect(s.specs.filter((x) => x.bin === "claude")).toHaveLength(1);
+  });
+
+  it("a proven blocking finding holds; the reviewer sha is the runner's", async () => {
+    const s = scenario({ reviewer: reject });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "review-blocked" });
+    expect(s.specs.find(isReviewer)?.input).toContain("Commit to review: sha1");
+  });
+
+  it("an unproven blocking finding is a note and the card goes on", async () => {
+    const weak = JSON.stringify({
+      approved: false,
+      findings: [{ severity: "blocking", text: "meh" }],
+    });
+    const r = await scenario({ reviewer: weak }).run();
+    expect(r.outcome.kind).toBe("merged");
+  });
+
+  it("holds when the reviewer's answer is unreadable or the branch moved", async () => {
+    expect((await scenario({ reviewer: "fine" }).run()).outcome).toMatchObject({
+      reason: "review-unusable",
+    });
+    let n = 0;
+    const moved = scenario({
+      git: gitRules("M\tsrc/a.ts", [
+        [
+          (a) => a[0] === "rev-parse" && a[1] === "HEAD",
+          () => ({ stdout: `sha${(n += 1)}\n` }),
+        ],
+      ]),
+    });
+    expect((await moved.run()).outcome).toMatchObject({
+      reason: "head-moved-during-review",
+    });
+  });
+
+  it("a merge conflict aborts the merge and holds", async () => {
+    const s = scenario({
+      git: gitRules("M\tsrc/a.ts", [
+        [
+          (a) => a[0] === "merge" && a[1] === "--no-edit",
+          { code: 1, stdout: "CONFLICT" },
+        ],
+      ]),
+    });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "merge-conflict" });
+    expect(sub(s.calls, "merge").some((c) => c.args[1] === "--abort")).toBe(
+      true,
+    );
+    expect(s.calls.some((c) => c.args[0] === "push")).toBe(false);
+  });
+
+  it("holds when the checks fail after integration", async () => {
+    const r = await scenario({ checkFails: [4] }).run();
+    expect(r.outcome).toMatchObject({
+      kind: "held",
+      reason: "integration-checks-failed",
+    });
+  });
+
+  it("needs-you card: pushes the card branch and opens a PR, never merges", async () => {
+    const s = scenario({ inp: { gate: "needs-you" } });
+    const r = await s.run();
+    expect(r.outcome).toEqual({
+      kind: "pr-opened",
+      url: "https://example.test/pr/1",
+    });
+    expect(s.calls.some((c) => c.args.includes("--no-ff"))).toBe(false);
+    expect(
+      s.calls.filter((c) => c.args[0] === "push").map((c) => c.args.join(" ")),
+    ).toEqual(["push -u origin card/c1"]);
+  });
+
+  it("refuses a protected base and holds when develop is not checked out", async () => {
+    const a = await scenario({ inp: { base: "main" } }).run();
+    expect(a.outcome).toMatchObject({ reason: "preflight" });
+    const s = scenario({
+      git: [[(a) => a[1] === "--abbrev-ref", ok("feature\n")], ...gitRules()],
+    });
+    expect((await s.run()).outcome).toMatchObject({
+      reason: "develop-not-checked-out",
+    });
+    expect(s.calls.some((c) => c.args[0] === "push")).toBe(false);
+  });
+
+  it("holds when the worktree cannot be made", async () => {
+    const s = scenario({
+      git: [[(a) => a[0] === "worktree", { code: 128, stderr: "exists" }]],
+    });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ reason: "worktree-failed" });
+    expect(r.agents).toHaveLength(0);
+  });
+
+  it("commits what the builder left uncommitted", async () => {
+    const s = scenario({
+      git: gitRules("M\tsrc/a.ts", [
+        [(a) => a[0] === "status", { stdout: " M src/a.ts" }],
+      ]),
+    });
+    await s.run();
+    expect(sub(s.calls, "commit").length).toBeGreaterThan(0);
+  });
+});

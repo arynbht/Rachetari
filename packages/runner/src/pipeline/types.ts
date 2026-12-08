@@ -1,0 +1,181 @@
+import type {
+  GitResult,
+  GitRunner,
+  RachetariJson,
+} from "../preflight/types.js";
+
+/** What a child process (`claude -p`, a check command) returns. Same shape as a git call. */
+export type ProcessResult = GitResult;
+
+export interface ProcessSpec {
+  bin: string;
+  args: string[];
+  cwd: string;
+  /** Complete environment of the child (not merged with the parent's). */
+  env?: Record<string, string>;
+  /** Written to the child's stdin, then closed. */
+  input?: string;
+  timeoutMs: number;
+}
+
+export interface ProcessRunner {
+  run(spec: ProcessSpec): Promise<ProcessResult>;
+}
+
+export type Role = "builder" | "reviewer";
+
+export interface RoleModel {
+  model: string;
+  effort: string;
+}
+
+/** Why an agent run ended. `usage-limit` is distinct so 4.3 can stop the run. */
+export type AgentKind =
+  "ok" | "usage-limit" | "max-turns" | "timeout" | "error" | "unparseable";
+
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheCreation: number;
+}
+
+export interface AgentResult {
+  role: Role;
+  kind: AgentKind;
+  /** The agent's final text (the reviewer's verdict JSON, for one). */
+  text: string;
+  costUsd: number;
+  tokens: TokenUsage;
+  turns: number;
+  durationMs: number;
+  /** Set when kind is not ok. */
+  error?: string;
+}
+
+export type FindingSeverity = "blocking" | "note";
+
+export interface Finding {
+  severity: FindingSeverity;
+  /** `path:line` */
+  where?: string | undefined;
+  /** A failing test or command that shows the problem. */
+  evidence?: string | undefined;
+  text: string;
+}
+
+/** The reviewer's verdict, bound to the commit it read. */
+export interface Verdict {
+  sha: string;
+  approved: boolean;
+  findings: Finding[];
+}
+
+export type DiffFindingKind =
+  | "dependency"
+  | "migration"
+  | "risk-path"
+  | "test-changed"
+  | "test-deleted"
+  | "ci-agent-config"
+  | "out-of-scope";
+
+export interface DiffFinding {
+  kind: DiffFindingKind;
+  path: string;
+  detail: string;
+}
+
+export interface CheckRun {
+  id: "lint" | "typecheck" | "tests" | "scope";
+  ok: boolean;
+  /** Failures plus the tail only. */
+  tail: string;
+}
+
+export interface ChecksReport {
+  ok: boolean;
+  runs: CheckRun[];
+  /** Diff detectors that mean stop and ask (everything but out-of-scope). */
+  stopAndAsk: DiffFinding[];
+}
+
+/** Check commands as argv; each may be overridden from rachetari.json. */
+export interface CheckCommands {
+  lint: string[];
+  typecheck: string[];
+  tests: string[];
+}
+
+export type Gate = "low" | "needs-you";
+
+export type HeldReason =
+  | "preflight"
+  | "worktree-failed"
+  | "builder-failed"
+  | "stop-and-ask"
+  | "checks-failed-twice"
+  | "review-blocked"
+  | "review-unusable"
+  | "head-moved-during-review"
+  | "merge-conflict"
+  | "integration-checks-failed"
+  | "develop-not-checked-out"
+  | "push-failed"
+  | "pr-failed";
+
+export type Outcome =
+  | { kind: "merged"; sha: string }
+  | { kind: "pr-opened"; url: string }
+  | { kind: "held"; reason: HeldReason; detail: string }
+  | { kind: "stopped"; reason: "usage-limit" | "timeout"; detail: string };
+
+export interface CardRunResult {
+  cardId: string;
+  outcome: Outcome;
+  agents: AgentResult[];
+  fixRounds: number;
+  startedAt: number;
+  endedAt: number;
+}
+
+export interface PrOpener {
+  open(args: {
+    cwd: string;
+    branch: string;
+    base: string;
+    title: string;
+    body: string;
+  }): Promise<{ ok: true; url: string } | { ok: false; error: string }>;
+}
+
+export interface PipelineDeps {
+  git: GitRunner;
+  proc: ProcessRunner;
+  fs: { readText(path: string): Promise<string> };
+  /** Milliseconds since the epoch. */
+  now(): number;
+  prs: PrOpener;
+  /** The runner's own environment, to build agent environments from. */
+  env: Readonly<Record<string, string | undefined>>;
+}
+
+export interface CardRunInput {
+  repoPath: string;
+  cardId: string;
+  /** Repo-relative path of the card (CARD.md in the card's worktree). */
+  cardPath: string;
+  /** Contents of the card, for "Files in scope" and the gate. */
+  filesInScope: string[];
+  gate: Gate;
+  config: Pick<RachetariJson, "riskPaths"> & {
+    models?: { roles?: Partial<Record<Role, RoleModel>> };
+    commands?: Partial<CheckCommands>;
+  };
+  platform?: string;
+  /** Default `develop`. Never `main` or `staging`. */
+  base?: string;
+  maxTurns?: { builder: number; reviewer: number };
+  agentTimeoutMs?: number;
+  checkTimeoutMs?: number;
+}
