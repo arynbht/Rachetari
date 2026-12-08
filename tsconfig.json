@@ -5,6 +5,7 @@
     { "path": "packages/engine" },
     { "path": "packages/runtime" },
     { "path": "packages/cli" },
-    { "path": "packages/runner" }
+    { "path": "packages/runner" },
+    { "path": "packages/card" }
   ]
 }
