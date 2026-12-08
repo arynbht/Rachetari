@@ -1,0 +1,26 @@
+{
+  "name": "@arynbht/rachetari-runner",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The runner: unattended execution of approved cards. Preflight first (refit plan 4.1).",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {},
+  "dependencies": {
+    "picomatch": "^4.0.7"
+  },
+  "devDependencies": {
+    "@types/picomatch": "^4.0.3"
+  }
+}

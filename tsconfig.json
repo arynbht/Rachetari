@@ -4,6 +4,7 @@
   "references": [
     { "path": "packages/engine" },
     { "path": "packages/runtime" },
-    { "path": "packages/cli" }
+    { "path": "packages/cli" },
+    { "path": "packages/runner" }
   ]
 }

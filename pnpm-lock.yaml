@@ -142,6 +142,16 @@ importers:
         specifier: ^22.0.1
         version: 22.0.1
 
+  packages/runner:
+    dependencies:
+      picomatch:
+        specifier: ^4.0.7
+        version: 4.0.7
+    devDependencies:
+      '@types/picomatch':
+        specifier: ^4.0.3
+        version: 4.0.3
+
   packages/runtime:
     dependencies:
       '@arynbht/rivetari-engine':

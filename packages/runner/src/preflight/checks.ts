@@ -1,0 +1,168 @@
+import { join, parse } from "node:path";
+
+import picomatch from "picomatch";
+
+import { defaultCardValidator } from "./card.js";
+import type {
+  CardValidator,
+  CheckResult,
+  MachineJson,
+  PreflightDeps,
+  RachetariJson,
+  RunUsage,
+} from "./types.js";
+
+const pass = (id: string, reason: string): CheckResult => ({
+  id,
+  status: "pass",
+  reason,
+});
+const fail = (id: string, reason: string): CheckResult => ({
+  id,
+  status: "fail",
+  reason,
+});
+
+/** The repo's drive is mounted: E: is a Dev Drive that a restart detaches. */
+export async function checkDrive(
+  deps: PreflightDeps,
+  repoPath: string,
+): Promise<CheckResult> {
+  const id = "drive";
+  const root = parse(repoPath).root;
+  if (root && !(await deps.fs.exists(root)))
+    return fail(id, `drive ${root} is not mounted`);
+  if (!(await deps.fs.exists(repoPath)))
+    return fail(id, `${repoPath} does not exist`);
+  return pass(id, `${repoPath} is reachable`);
+}
+
+/** The main checkout has no uncommitted changes (`git status --porcelain`). */
+export async function checkCleanCheckout(
+  deps: PreflightDeps,
+  repoPath: string,
+): Promise<CheckResult> {
+  const id = "clean-checkout";
+  const r = await deps.git.run(["status", "--porcelain"], repoPath);
+  if (r.timedOut) return fail(id, "git status timed out");
+  if (r.code !== 0)
+    return fail(id, `git status failed: ${r.stderr.trim().slice(0, 200)}`);
+  const changed = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (changed.length > 0)
+    return fail(
+      id,
+      `${changed.length} uncommitted change(s), first: ${changed[0]}`,
+    );
+  return pass(id, "main checkout is clean");
+}
+
+async function readJson<T>(
+  deps: PreflightDeps,
+  path: string,
+): Promise<T | undefined | null> {
+  if (!(await deps.fs.exists(path))) return undefined;
+  try {
+    return JSON.parse(await deps.fs.readText(path)) as T;
+  } catch {
+    return null;
+  }
+}
+
+export function machineJsonPath(deps: PreflightDeps): string {
+  return join(
+    deps.env["RACHETARI_HOME"] ?? join(deps.os.homedir(), ".rachetari"),
+    "machine.json",
+  );
+}
+
+/**
+ * A slot is free: machine.json's slots minus running agents, and the live CPU
+ * and RAM leave room for one more agent under the ceiling.
+ */
+export async function checkSlots(
+  deps: PreflightDeps,
+  usage: RunUsage,
+  pathOverride?: string,
+): Promise<CheckResult> {
+  const id = "slots";
+  const path = pathOverride ?? machineJsonPath(deps);
+  const machine = await readJson<MachineJson>(deps, path);
+  if (machine === undefined)
+    return fail(id, `${path} is missing; run the baseline first`);
+  if (machine === null || typeof machine.slots !== "number")
+    return fail(id, `${path} is unreadable`);
+  if (machine.version > 1)
+    return fail(id, `${path} is in a newer format (${machine.version})`);
+  const free = machine.slots - usage.runningAgents;
+  if (free < 1)
+    return fail(
+      id,
+      `no free slot: ${usage.runningAgents} running of ${machine.slots}`,
+    );
+  const cpu = await deps.os.cpuPercent();
+  const ram = deps.os.freeRamGb();
+  const limit = machine.limitPercent;
+  if (cpu + machine.agent.cpuPercent > limit)
+    return fail(
+      id,
+      `CPU ${Math.round(cpu)}% plus one agent (${machine.agent.cpuPercent}%) is over ${limit}%`,
+    );
+  if (ram < machine.agent.ramGb)
+    return fail(
+      id,
+      `free RAM ${ram.toFixed(1)} GB is under one agent's ${machine.agent.ramGb} GB`,
+    );
+  return pass(
+    id,
+    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free`,
+  );
+}
+
+/** Review budget remains in rachetari.json's lines and cards per run. */
+export async function checkReviewBudget(
+  deps: PreflightDeps,
+  rachetariJsonPath: string,
+  usage: RunUsage,
+): Promise<CheckResult> {
+  const id = "review-budget";
+  const cfg = await readJson<RachetariJson>(deps, rachetariJsonPath);
+  if (cfg === undefined) return fail(id, `${rachetariJsonPath} is missing`);
+  if (cfg === null || !cfg.reviewBudget)
+    return fail(id, `${rachetariJsonPath} has no reviewBudget`);
+  const { linesPerRun, cardsPerRun } = cfg.reviewBudget;
+  if (usage.cards >= cardsPerRun)
+    return fail(id, `card budget used: ${usage.cards} of ${cardsPerRun}`);
+  if (usage.reviewableLines >= linesPerRun)
+    return fail(
+      id,
+      `line budget used: ${usage.reviewableLines} of ${linesPerRun}`,
+    );
+  return pass(
+    id,
+    `${cardsPerRun - usage.cards} card(s) and ${linesPerRun - usage.reviewableLines} line(s) left`,
+  );
+}
+
+/** The card is valid, approved, and touches no risk path. */
+export async function checkCard(
+  deps: PreflightDeps,
+  rachetariJsonPath: string,
+  cardText: string,
+  validator: CardValidator = defaultCardValidator,
+): Promise<CheckResult> {
+  const id = "card";
+  const v = validator.validate(cardText);
+  if (!v.valid) return fail(id, `card is not valid: ${v.problems.join("; ")}`);
+  if (!v.approved) return fail(id, "card is not approved");
+  const cfg = await readJson<RachetariJson>(deps, rachetariJsonPath);
+  if (!cfg || !cfg.riskPaths)
+    return fail(id, `cannot read risk paths from ${rachetariJsonPath}`);
+  for (const [group, globs] of Object.entries(cfg.riskPaths)) {
+    if (globs.length === 0) continue;
+    const isRisk = picomatch(globs, { dot: true });
+    const hit = v.filesInScope.find((f) => isRisk(f));
+    if (hit)
+      return fail(id, `"${hit}" is in risk path group "${group}"; needs you`);
+  }
+  return pass(id, "card is valid, approved and outside the risk paths");
+}
