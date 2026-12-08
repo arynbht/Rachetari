@@ -1,5 +1,5 @@
 import { invokeAgent, DEFAULT_ROLE_MODELS } from "./agent.js";
-import { failureTail, runChecks } from "./checks.js";
+import { failureTail, runChecks, skippedChecks } from "./checks.js";
 import { syncDevelop } from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
 import type {
@@ -116,6 +116,7 @@ export async function runCard(
       cardId: input.cardId,
       ok: rep.ok,
       failed: rep.runs.filter((x) => !x.ok).map((x) => x.id),
+      ...(skippedChecks(rep).length > 0 ? { skipped: skippedChecks(rep) } : {}),
     });
     return rep;
   };

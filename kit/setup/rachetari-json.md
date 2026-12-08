@@ -50,7 +50,7 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 | `branches.staging`          | boolean                                | `true`                      | Whether the repo uses a `staging` branch between `develop` and `main`.                                                          |
 | `agentPermissions.mode`     | permission mode                        | `acceptEdits`               | The runner's headless permission mode. A bypass mode (`bypassPermissions`, `dangerously-skip-permissions`) is a problem and is refused by the runner. |
 | `agentPermissions.builder`, `agentPermissions.reviewer` | `{ allowedTools, disallowedTools }` (both optional lists) | not written | Extra tool rules per role. `disallowedTools` is added to the runner's built-in denies and can never remove one. Not written by default; add by hand. |
-| `commands`                  | object of argv lists                   | `{}`                        | Overrides for the runner's check commands: any of `lint`, `typecheck`, `tests`, each a non-empty list such as `["pnpm", "run", "lint"]`. Empty means the runner's built-ins. Add by hand. |
+| `commands`                  | object of argv lists                   | `{}`                        | Overrides for the runner's check commands: any of `lint`, `typecheck`, `tests`, each an argv list such as `["pnpm", "run", "lint"]`. A key left out means the runner's built-in command. An explicitly empty list (`"lint": []`) means skipped on purpose: the check counts as passed, its tail reads "skipped (not configured)", and the run output and events list it as skipped. Add by hand. |
 | `userOwned`                 | list of key paths                      | not written until an option is used | Keys set by the options below. A re-run keeps them even when they equal a kit default. |
 | `notes`                     | list of text                           | not written                 | Free notes added with `--note`. The kit never reads them.                                                                      |
 | `riskPaths.custom`          | glob list                              | not written                 | Your own risk paths, added with `--add-risk-path`. Counts as a risk path like the others.                                      |
@@ -119,3 +119,14 @@ writing.
   old generation: a re-run would stop recognising its values and keep them as yours.
 - Raise `version` only when old readers would misread the file (a key renamed or its
   meaning changed), never for an added key.
+
+### `commands` and skipping a check
+
+```json
+"commands": { "lint": [], "tests": ["npm", "test"] }
+```
+
+- A key you leave out keeps the runner's built-in command (`pnpm lint`, `pnpm typecheck`, affected `vitest`).
+- `"lint": []` skips that check on purpose (for a repo with no lint script yet). It is reported as "skipped (not configured)", never silent. Only an empty list skips; a command that cannot be run still fails.
+- On Windows the runner runs `.cmd` tools (`pnpm.cmd`, `npm.cmd`) itself. Arguments containing `& | < > ^ " % !` or a backtick are refused for those.
+- npm repos: the builder allowlist does not name `npm`. Add `agentPermissions.builder.allowedTools`, for example `["Bash(npm run:*)", "Bash(npm test:*)", "Bash(npm ci:*)"]`.

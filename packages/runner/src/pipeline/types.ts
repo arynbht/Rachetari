@@ -92,6 +92,8 @@ export interface CheckRun {
   ok: boolean;
   /** Failures plus the tail only. */
   tail: string;
+  /** True when the repo set this check's command to `[]` (skipped on purpose). */
+  skipped?: boolean;
 }
 
 export interface ChecksReport {
@@ -196,7 +198,14 @@ export type RunEvent =
       kind: AgentKind;
       costUsd: number;
     }
-  | { type: "check-finished"; cardId: string; ok: boolean; failed: string[] }
+  | {
+      type: "check-finished";
+      cardId: string;
+      ok: boolean;
+      failed: string[];
+      /** Checks the repo skipped on purpose (`[]` in rachetari.json); absent when none. */
+      skipped?: string[];
+    }
   | { type: "verdict"; cardId: string; approved: boolean; blocking: number }
   | { type: "merged"; cardId: string; sha: string }
   | { type: "pr-opened"; cardId: string; url: string }

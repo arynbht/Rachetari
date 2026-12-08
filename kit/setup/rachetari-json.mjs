@@ -173,9 +173,9 @@ export function checkConfig(config) {
   want(isObject(cmds), "commands", "an object of argv lists");
   for (const [name, argv] of Object.entries(isObject(cmds) ? cmds : {}))
     want(
-      COMMAND_NAMES.includes(name) && Array.isArray(argv) && argv.length > 0 && argv.every((a) => typeof a === "string"),
+      COMMAND_NAMES.includes(name) && Array.isArray(argv) && argv.every((a) => typeof a === "string"),
       `commands.${name}`,
-      `one of ${COMMAND_NAMES.join(", ")}, as a non-empty list of strings`,
+      `one of ${COMMAND_NAMES.join(", ")}, as a list of strings (empty means skipped)`,
     );
   want(typeof get(config, "ci.policy") === "string", "ci.policy", "a policy name");
   want(typeof get(config, "branches.staging") === "boolean", "branches.staging", "true or false");
