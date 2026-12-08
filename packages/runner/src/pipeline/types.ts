@@ -158,6 +158,8 @@ export interface PipelineDeps {
   prs: PrOpener;
   /** The runner's own environment, to build agent environments from. */
   env: Readonly<Record<string, string | undefined>>;
+  /** Optional event hook; a throwing listener never stops a run. */
+  emit?: (event: RunEvent) => void;
 }
 
 export interface CardRunInput {
@@ -179,3 +181,24 @@ export interface CardRunInput {
   agentTimeoutMs?: number;
   checkTimeoutMs?: number;
 }
+
+/** Typed events the runner emits so a shell or notifier can attach later (4.8, Phase 7). */
+export type RunEvent =
+  | { type: "card-started"; cardId: string }
+  | { type: "agent-started"; cardId: string; role: Role }
+  | {
+      type: "agent-finished";
+      cardId: string;
+      role: Role;
+      kind: AgentKind;
+      costUsd: number;
+    }
+  | { type: "check-finished"; cardId: string; ok: boolean; failed: string[] }
+  | { type: "verdict"; cardId: string; approved: boolean; blocking: number }
+  | { type: "merged"; cardId: string; sha: string }
+  | { type: "pr-opened"; cardId: string; url: string }
+  | { type: "held"; cardId: string; reason: string; detail: string }
+  | { type: "question"; cardId: string; detail: string }
+  | { type: "cleanup"; cardId: string; status: string; detail: string }
+  | { type: "usage-warning"; cardId: string; detail: string }
+  | { type: "run-stopped"; reason: string };
