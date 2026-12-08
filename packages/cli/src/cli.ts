@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { type ReleaseFlags, runReleaseCommand } from "./commands/release.js";
 import { type ReviewFlags, runReview } from "./commands/review.js";
 
 export function buildProgram(): Command {
@@ -35,6 +36,21 @@ export function buildProgram(): Command {
     .option("--json", "output JSON")
     .action(async (path: string, flags: ReviewFlags) => {
       process.exitCode = await runReview(path, flags);
+    });
+
+  program
+    .command("release")
+    .description(
+      "Open a develop -> staging PR with a changelog (dry run unless --open); never merges",
+    )
+    .argument("[path]", "path to the repo", ".")
+    .option("--open", "open the PR (default: print what would be opened)")
+    .option(
+      "--tag",
+      "print the next vYYYY.MM.DD tag and the commands to run after staging -> main; creates nothing",
+    )
+    .action(async (path: string, flags: ReleaseFlags) => {
+      process.exitCode = await runReleaseCommand(path, flags);
     });
 
   return program;
