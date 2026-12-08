@@ -121,6 +121,8 @@ importers:
         specifier: ^5.4.11
         version: 5.4.21(@types/node@24.19.4)
 
+  packages/card: {}
+
   packages/cli:
     dependencies:
       '@arynbht/rivetari-engine':
