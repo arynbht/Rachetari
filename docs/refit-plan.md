@@ -466,6 +466,68 @@ Claude Code login.
 - Zero stale worktrees or branches remain.
 - The report is complete.
 
+#### 4.13 to 4.17: from the WorkStep trial
+
+The first real project (`docs/workstep-trial-findings.md`) showed the runner is safe but
+not what the owner works with: they want several PRs to review at once, and a small review
+finding shouldn't cost a rebuild. On 2026-12-09 the runner was set aside for a foreman
+running builder agents in parallel (run 11, F27). These five packages make the runner do
+what that foreman did by hand. Do them in this order; each is one branch and one PR.
+
+- **4.13 Fix round after a review block (F21).**
+  - On a blocking verdict, a **fresh** builder gets the card, the diff and the reviewer's
+    blocking findings (file:line and the failing command), once. Then a **fresh** reviewer
+    reviews the new commit. A second block holds the card.
+  - The fix builder may change only the card's files in scope. A finding that needs a file
+    outside them holds the card as `stop-and-ask` with the finding as the question.
+  - Report and state: `fixRounds` counts both kinds of round, with the reason for each.
+  - Check: a fake reviewer that blocks once then approves ends `merged` with one review fix
+    round; one that blocks twice ends `held`; an out-of-scope finding ends `stop-and-ask`.
+- **4.14 A held card holds its dependents (F23).**
+  - Cards carry `depends_on: [T-NNNN, …]` in the front matter (card format 5.4; `/plan`
+    already knows the order, see the plan page's "Depends on" column). Missing means none.
+  - The loop skips a card whose dependency is held, not run or skipped, and reports it as
+    `skipped: depends on T-NNNN (held)`. Independent cards still run.
+  - Check: cards A, B (depends on A) and C; A held. B is skipped, C runs.
+  - Stop and ask: this changes the card format (a public type in `packages/card`).
+- **4.15 PR mode for low cards (F27).**
+  - `rachetari.json` gets `deliver: "merge" | "pr"` (default `"merge"`, today's behaviour).
+    With `"pr"`, a `low` card that passes review is pushed and opened as a normal (not
+    draft) PR into `develop`, as `needs-you` cards are now, and the run continues.
+  - The PR body is the card's criteria with evidence, the reviewer's verdict and the
+    reviewed commit, so the owner reviews from the PR alone.
+  - Check: with `"pr"`, a passing low card ends `pr-opened`, `develop` is untouched, and the
+    next card starts.
+  - Stop and ask: a new `rachetari.json` field (the kit's validator and docs change too).
+- **4.16 Lanes (F13).**
+  - Up to `slots` cards at once (machine.json), each in its own worktree with its own
+    agents. Cards whose files in scope overlap never run at the same time.
+  - One lock for anything that writes `develop` (merge, push), one for test runs (the
+    existing `heavy.mjs` lock), one state file per lane under `.rachetari/`, and one report
+    merged at the end.
+  - Each agent gets a dev-server port from the runner, and the runner kills each agent's
+    whole process tree when it finishes (F18, F24).
+  - Check: three independent cards on a scratch repo finish with overlapping time ranges;
+    two cards with an overlapping file never overlap; no process outlives its card.
+  - Stop and ask: `SCOPE.md` rule 3 says one lane by default. Changing that is the owner's
+    call, and it should be settled before this package starts.
+- **4.17 Stacked cards.**
+  - A card whose dependencies are built but not yet merged (`pr-opened`, in PR mode)
+    starts from its parent's card branch, with the parent merged in, never rebased. It is
+    not blocked waiting for the owner.
+  - Its PR targets `develop` (not the parent branch, which isn't deleted on merge in these
+    repos, so a PR into it would never reach `develop`). The body's first line names the
+    parent PR and says to merge after it. When the parent merges, the runner merges
+    `develop` into the child and re-runs its checks.
+  - If the parent is changed by a fix round after the child started, the child is
+    re-based by merging the parent again, and re-checked.
+  - Check: A then B (depends on A) in PR mode: B's branch contains A, B's PR targets
+    `develop`, and after A's PR merges, B's diff against `develop` is only B's files.
+
+**Gate 4b** (on WorkStep, the owner's real project): one `rachetari run --go` over a day's
+approved cards produces a PR per card, with at least two cards building at once, no card
+built on a missing dependency, and a review block fixed in the same run.
+
 ### Phase 5: Planning from a day document
 
 - **5.1 Day doc template, `days/<date>.md`:**
