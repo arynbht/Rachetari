@@ -17,6 +17,8 @@ an open PR), **workaround** (WorkStep carries a local fix), **parked** (in `BACK
 | 5 | T-0010 | **merged**, review approved | $1.13 | about 12 minutes; builder $0.41, reviewer $0.73; cleanup failed on a stray dev server (F11) |
 | 6 | T-0011 to T-0014 | T-0011 held on scope; run stopped | about $0.76 | builder saved screenshot evidence outside Files in scope (F16) |
 | 7 | T-0011 to T-0014 | T-0011 blocked by the reviewer; run stopped | about $1.02 | one real bug found, three findings the card could not satisfy (F16, F17) |
+| 8 | T-0011 to T-0014 | T-0011 **merged**; T-0012 blocked (scope gap in Plan.tsx); T-0013 approved but not pushed because the owner merged a PR mid-run; stopped | about $2.9 | F21, and a merge during a run makes the push guard refuse (correctly) |
+| 9 | T-0012 to T-0014 | T-0012 blocked again (overlay faking a 44px target) | in progress | F22 |
 
 Rachetari PRs from the trial: #123 (4.11) and #124 (4.12). WorkStep PRs: #1 to #9.
 
@@ -44,7 +46,8 @@ Rachetari PRs from the trial: #123 (4.11) and #124 (4.12). WorkStep PRs: #1 to #
 | F18 | Orphaned processes (a builder's `claude` and its Vite server) survive when a run is stopped | Windows process cleanup | note: stop the whole process tree on interrupt |
 | F19 | The shell in dev mode (`electron-vite dev` plus Electron) is heavy for a 13.9 GB laptop; not measured | `apps/desktop` | parked |
 | F20 | WorkStep's own `store.test.ts` fails between 23:00 and 24:00 UTC (the idle-expiry test crosses midnight) | WorkStep | note: not Rachetari; WorkStep BACKLOG |
-
+| F21 | **A review block has no fix round.** A card gets one fix round for failed checks, but when the reviewer blocks, the card is held and must be rebuilt from scratch. In this trial three of four holds after T-0010 were review blocks with small, specific, correct findings (a CSS override, a scope gap, an overlay that fakes a target size). Each cost a full rebuild and an owner merge | `run-card.ts` | **proposal:** on a blocking verdict, give a fresh builder the findings once, then re-review; hold only if it blocks again |
+| F22 | A builder can satisfy a check by gaming it (a `::after` overlay to enlarge the touch area without changing the measured size); only the reviewer running the same check caught it | builder role | note: the reviewer is the guard here, keep it |
 ## What worked on first contact
 
 - A real `claude -p` spawn on Windows, the permission flags, and the `.cmd` fix.
