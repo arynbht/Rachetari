@@ -29,3 +29,25 @@ Answer: the recommended (owner, 2026-12-02): yes, the held part becomes a drafte
 It edits `CLAUDE.md` and `.claude/agents/inspector.md` (agent config), so it needs you. No questions; it waits only for "ready".
 
 Not marked ready (2026-12-02): the line is frozen until Phase 8 of `docs/refit-plan.md`. Its two rules move into refit work package 5.5, which rewrites the same role files.
+
+## Dinner test PR 1 (#128) · runner: outcome classes and recovery
+
+PR 1 of the six in the dinner-test task. A held card no longer stops the run. Every hold has a class: infra, check, review, scope, question or blocked. A real run on a throwaway WorkStep clone passed. Four choices in it are yours; the PR waits for your review.
+
+1. When the main checkout is dirty, the runner stashes the changes under a named entry (`rachetari <run> before <card>`) and retries. Nothing is lost, but if another session works in that checkout, its changes vanish into the stash until popped. Keep it? — Recommended: keep the stash, and list it in the question list so you see it on return. Other options: hold the card as infra without touching the checkout; stash only files the runner itself wrote.
+
+Answer:
+
+2. Evidence and screenshot folders that are always in a card's scope are a fixed list in code (`**/evidence/**`, `**/screenshots/**`, `**/ui-shots/**`, `**/shots/**`). Make it a `rachetari.json` field? — Recommended: keep the fixed list for now and add the field in PR 2 with the kit's validator. Other options: add the field now (schema change); leave it fixed for good.
+
+Answer:
+
+3. A merge conflict with develop is classed as infra: drop the card's work and rebuild from a fresh develop, once. Decided for you. Keep it? — Recommended: keep it; in one lane a conflict means develop moved under the card. Other options: class it as check (a fix round resolves the conflict in place).
+
+Answer:
+
+4. Your rule "no bookkeeping commits" conflicts with refit rule §1's "append one line to metrics/refit.ndjson" at the end of each work package. No line was added for #128. Which wins? — Recommended: no refit line now; PR 5 writes metrics on merge, which replaces it. Other options: add the refit line as the PR's last commit.
+
+Answer:
+
+Also yours, no question: merge #125 (the trial findings), then #127 (the postmortem, the parked lines and this section). Rotate the Turso token if you haven't; it was pasted in chat on 2026-12-09.
