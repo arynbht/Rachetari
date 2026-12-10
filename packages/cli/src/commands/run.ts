@@ -66,6 +66,11 @@ export interface RunEnv {
 
 const MIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const OK_STOPS = new Set(["complete", "card-cap", "time-cap", "review-budget"]);
+/**
+ * Preflight failures that are the same for every card: nothing could run. Anything else
+ * (a refused card, a dirty checkout, low RAM) is the loop's to hold or recover per card.
+ */
+const RUN_LEVEL = new Set(["drive", "review-budget"]);
 
 interface Plan {
   repoPath: string;
@@ -183,6 +188,10 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   for (const role of ["builder", "reviewer"] as const)
     l.push(`  ${role}: ${p.permissions[role].join(" ")}`);
   if (failed) l.push("preflight failed: refusing to run.");
+  else if (p.preflight.some((x) => !x.report.ok))
+    l.push(
+      "preflight: the cards marked fail are held or recovered by the run, one by one.",
+    );
   return `${l.join("\n")}\n`;
 }
 
@@ -423,7 +432,9 @@ export async function runRun(
           validator: cardPackageValidator,
         }),
       });
-    const failed = results.some((r) => !r.report.ok);
+    const failed = results.some((r) =>
+      r.report.results.some((x) => x.status === "fail" && RUN_LEVEL.has(x.id)),
+    );
     const plan: Plan = {
       repoPath: repo,
       base,
