@@ -681,3 +681,39 @@ describe("runLoop outcome classes (dinner test)", () => {
     expect(report).toContain("Cards delivered: 1");
   });
 });
+
+describe("runLoop merge-only retry", () => {
+  it("a reviewed low card whose merge met a dirty checkout is merged again alone, not rebuilt", async () => {
+    let status = " M owner.txt\n";
+    const g = fakeGit([
+      [
+        (a) => a[0] === "status",
+        () => {
+          const s = status;
+          return { stdout: s };
+        },
+      ],
+      [(a) => a[0] === "stash", () => ((status = ""), {})],
+      [(a) => has(a, "rev-parse", "--abbrev-ref"), { stdout: "develop\n" }],
+      [(a) => has(a, "rev-parse"), { stdout: "tip\n" }],
+      [(a) => has(a, "rev-list"), { stdout: "0\n" }],
+      [(a) => has(a, "diff", "--numstat"), { stdout: "3\t1\tsrc/a.ts\n" }],
+    ]);
+    const s = setup(
+      {
+        a: {
+          kind: "held",
+          reason: "develop-not-checked-out",
+          detail: "main checkout has uncommitted changes, first:  M owner.txt",
+        },
+      },
+      { git: g },
+    );
+    const sum = await runLoop(s.deps, input(["a"]));
+    expect(s.ran).toEqual(["a"]);
+    expect(sum.cards[0]?.outcome.kind).toBe("merged");
+    expect(s.git.calls.some((c) => c.args.includes("--no-ff"))).toBe(true);
+    expect(sum.state.cards[0]?.recovered?.join(" ")).toContain("stashed");
+    expect(sum.usage.cards).toBe(1);
+  });
+});

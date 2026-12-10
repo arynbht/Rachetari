@@ -37,6 +37,16 @@ export async function checkDrive(
   return pass(id, `${repoPath} is reachable`);
 }
 
+/**
+ * The changes in `git status --porcelain` output that are someone's work: the runner's
+ * own state folder (run.json, the report, the question list) never counts.
+ */
+export function userChanges(porcelain: string): string[] {
+  return porcelain
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "" && !l.startsWith("?? .rachetari/"));
+}
+
 /** The main checkout has no uncommitted changes (`git status --porcelain`). */
 export async function checkCleanCheckout(
   deps: PreflightDeps,
@@ -47,10 +57,7 @@ export async function checkCleanCheckout(
   if (r.timedOut) return fail(id, "git status timed out");
   if (r.code !== 0)
     return fail(id, `git status failed: ${r.stderr.trim().slice(0, 200)}`);
-  // The runner's own state folder (run.json, run-report.md) is not the user's change.
-  const changed = r.stdout
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== "" && !l.startsWith("?? .rachetari/"));
+  const changed = userChanges(r.stdout);
   if (changed.length > 0)
     return fail(
       id,

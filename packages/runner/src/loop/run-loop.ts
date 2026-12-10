@@ -1,5 +1,5 @@
 import { holdClass } from "../pipeline/hold-class.js";
-import { runCard } from "../pipeline/run-card.js";
+import { mergeLow, runCard } from "../pipeline/run-card.js";
 import type {
   CardRunInput,
   CardRunResult,
@@ -306,7 +306,7 @@ export async function runLoop(
         });
         return { held: true };
       }
-      if (attempt > 0 || (cs.retries ?? 0) > 0) {
+      if (attempt > 0) {
         await holdWithoutRun(cs, { kind: "held", reason: "preflight", detail });
         return { held: true };
       }
@@ -341,8 +341,11 @@ export async function runLoop(
     await save();
     emit({ type: "card-started", cardId });
     let result = await runOnce(cs);
-    if (holdClass(result.outcome) === "infra" && (cs.retries ?? 0) === 0) {
-      announce(cardId, result.outcome);
+    let spent = result.agents.reduce((n, a) => n + a.costUsd, 0);
+    const o = result.outcome;
+    if (holdClass(o) === "infra" && (cs.retries ?? 0) === 0) {
+      announce(cardId, o);
+      cs.retries = 1;
       const b = await inspectCardBranch(
         deps.pipeline.git,
         input.repoPath,
@@ -351,22 +354,39 @@ export async function runLoop(
       );
       if (b.state === "merged") {
         // Merged locally, push failed: the retry is the push, never a rebuild.
-        cs.retries = 1;
         if (await repush(cs, b.sha)) {
           result = { ...result, outcome: { kind: "merged", sha: b.sha } };
           cs.recovered = [...(cs.recovered ?? []), "pushed the local merge"];
         }
+      } else if (
+        o.kind === "held" &&
+        o.reason === "develop-not-checked-out" &&
+        cs.card.gate === "low"
+      ) {
+        // Built, reviewed and integrated; only the merge met trouble: retry the merge alone.
+        await care.recoverMachine(cs, {
+          dirty: await care.mainCheckoutDirty(),
+        });
+        result = {
+          ...result,
+          outcome: await mergeLow(
+            deps.pipeline,
+            input.repoPath,
+            `card/${cardId}`,
+            base,
+          ),
+        };
       } else {
         await care.recoverMachine(cs, {
           dirty: await care.mainCheckoutDirty(),
           dropWork: true,
         });
         result = await runOnce(cs);
+        spent += result.agents.reduce((n, a) => n + a.costUsd, 0);
       }
     }
     cs.outcome = result.outcome;
-    cs.costUsd =
-      (cs.costUsd ?? 0) + result.agents.reduce((n, a) => n + a.costUsd, 0);
+    cs.costUsd = (cs.costUsd ?? 0) + spent;
     cs.fixRounds = result.fixRounds;
     if (result.fixRoundKinds) cs.fixRoundKinds = result.fixRoundKinds;
     if (result.notes) cs.notes = result.notes;

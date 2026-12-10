@@ -55,7 +55,7 @@ export interface CardState {
   /** Non-blocking review findings. */
   notes?: string[];
   lines?: number;
-  /** Infrastructure retries used (at most one). */
+  /** Pipeline retries after infrastructure trouble (at most one; preflight recovers once on its own). */
   retries?: number;
   /** What the loop did to recover from infrastructure trouble, in order. */
   recovered?: string[];

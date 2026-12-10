@@ -1,5 +1,6 @@
 import type { ProcessRunner } from "../pipeline/types.js";
 import { worktreePath } from "../pipeline/worktree.js";
+import { userChanges } from "../preflight/checks.js";
 import { discardCardWork } from "./cleanup.js";
 import { findLeftovers, sweepLeftovers } from "./leftovers.js";
 import type { CardState, LoopDeps, RunState } from "./types.js";
@@ -116,9 +117,7 @@ export function createMachineCare(ctx: {
 
   const mainCheckoutDirty = async (): Promise<boolean> => {
     const s = await deps.pipeline.git.run(["status", "--porcelain"], repoPath);
-    return s.stdout
-      .split(/\r?\n/)
-      .some((l) => l.trim() !== "" && !l.startsWith("?? .rachetari/"));
+    return userChanges(s.stdout).length > 0;
   };
 
   /** Stashes the main checkout's changes under a named entry, so nothing is lost. */
@@ -167,7 +166,6 @@ export function createMachineCare(ctx: {
       );
       did.push("dropped the card's worktree and branch");
     }
-    cs.retries = (cs.retries ?? 0) + 1;
     cs.recovered = [...(cs.recovered ?? []), ...did];
     note(cs.card.cardId, `infra: ${did.join("; ")}; retrying once`);
     await save();

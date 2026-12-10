@@ -18,6 +18,7 @@ import type {
 } from "./types.js";
 import { linkDependencies } from "./link-deps.js";
 import { assertNotProtected, createWorktree } from "./worktree.js";
+import { userChanges } from "../preflight/checks.js";
 
 const DEFAULT_TURNS = { builder: 60, reviewer: 30 };
 const MINUTE = 60_000;
@@ -362,8 +363,9 @@ function prBody(
 /**
  * The low-card merge: a local `merge --no-ff` into develop, then a push. This is not
  * `gh pr merge`. It refuses main and staging, and needs develop checked out and clean.
+ * The loop calls it again, alone, to retry a reviewed card whose merge hit machine trouble.
  */
-async function mergeLow(
+export async function mergeLow(
   deps: PipelineDeps,
   repoPath: string,
   branch: string,
@@ -384,10 +386,12 @@ async function mergeLow(
       `main checkout is on ${cur.stdout.trim()}`,
     );
   const dirty = await deps.git.run(["status", "--porcelain"], repoPath);
-  if (dirty.stdout.trim() !== "")
+  // The runner's own `.rachetari/` state is not a change (the trial's F5, here too).
+  const changed = userChanges(dirty.stdout);
+  if (changed.length > 0)
     return held(
       "develop-not-checked-out",
-      "main checkout has uncommitted changes",
+      `main checkout has uncommitted changes, first: ${changed[0]}`,
     );
   // Fetch, then the repush rule: origin/develop must already be in local develop, so the
   // push below can only be a fast-forward. Otherwise hold, merge nothing, push nothing.
