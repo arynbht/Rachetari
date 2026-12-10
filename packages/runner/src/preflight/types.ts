@@ -61,6 +61,8 @@ export interface RunUsage {
   runningAgents: number;
   reviewableLines: number;
   cards: number;
+  /** The most free RAM one card has used this run, measured; absent until one has run. */
+  agentRamGb?: number;
 }
 
 export interface CardValidation {

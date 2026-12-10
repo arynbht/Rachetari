@@ -109,6 +109,25 @@ describe("parseCard, v2", () => {
       pr: 12,
     });
   });
+  it("reads depends_on from frontmatter, or the header's Depends on line", () => {
+    expect(c.dependsOn).toEqual([]);
+    const text = V2.replace(
+      "held_by: nobody",
+      "held_by: nobody\ndepends_on: [T-0012, T-0013]",
+    );
+    expect(parseCard(text).dependsOn).toEqual(["T-0012", "T-0013"]);
+    expect(
+      checkCard(text).warnings.some((w) => w.code === "frontmatter-unknown"),
+    ).toBe(false);
+    // WorkStep's cards: "Gate: needs you (auth). Depends on: T-0026, T-0028 (merged). ..."
+    const head = parseCard(
+      V2.replace(
+        /(# T-0100 · [^\n]*\n)/,
+        "$1\nGate: needs you (auth). Depends on: T-0026, T-0028 (merged). Estimated change: 350 lines.\n",
+      ),
+    );
+    expect(head.dependsOn).toEqual(["T-0026", "T-0028"]);
+  });
   it("keeps the check and state of a multi-line criterion", () => {
     expect(c.criteria.map((x) => x.id)).toEqual(["A1", "A2", "A3"]);
     expect(c.criteria[1]).toMatchObject({

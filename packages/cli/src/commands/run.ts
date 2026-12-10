@@ -15,6 +15,7 @@ import {
   type PreflightReport,
   type PrOpener,
   type ProcessRunner,
+  type ProcessTable,
   parseRunState,
   permissionArgs,
   resolvePermissions,
@@ -57,6 +58,8 @@ export interface RunEnv {
   platform: string;
   out(text: string): void;
   err(text: string): void;
+  /** Finds and stops what a card left running; without it, no sweep. */
+  procs?: ProcessTable;
   /** Test seams, passed through to the loop. */
   seams?: Pick<LoopDeps, "runCardFn" | "preflightFn">;
 }
@@ -148,6 +151,7 @@ async function discover(
         cardPath: `cards/${file}`,
         cardText: text,
         filesInScope: r.card.filesInScope.map((f) => f.replaceAll("\\", "/")),
+        ...(r.card.dependsOn.length ? { dependsOn: r.card.dependsOn } : {}),
         gate: r.card.risk === "low" ? ("low" as const) : ("needs-you" as const),
       },
     });
@@ -315,6 +319,7 @@ function summaryText(summary: RunSummary, json: boolean | undefined): string {
     `cost $${summary.costUsd.toFixed(2)}; ${summary.usage.cards} card(s), ${summary.usage.reviewableLines} line(s)`,
     ...summary.cards.map((c) => `  ${c.cardId}: ${c.outcome.kind}`),
     "report: .rachetari/run-report.md",
+    "questions: .rachetari/questions.md",
   ].join("\n")}\n`;
 }
 
@@ -339,6 +344,7 @@ async function execute(
     },
     preflight: loop.preflightDeps,
     store: env.store,
+    ...(env.procs ? { procs: env.procs } : {}),
     emit: (e) => {
       if (!flags.json) env.err(`· ${eventLine(e)}\n`);
     },

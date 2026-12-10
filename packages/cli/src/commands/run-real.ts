@@ -13,6 +13,7 @@ import {
   createGhPrOpener,
   createGitRunner,
   createProcessRunner,
+  createProcessTable,
 } from "@arynbht/rachetari-runner";
 
 import type { RunEnv } from "./run.js";
@@ -76,5 +77,6 @@ export function createRealRunEnv(): RunEnv {
     platform: process.platform,
     out: (t) => process.stdout.write(t),
     err: (t) => process.stderr.write(t),
+    procs: createProcessTable(proc),
   };
 }

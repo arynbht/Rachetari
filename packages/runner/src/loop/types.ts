@@ -1,6 +1,7 @@
 import type {
   CardRunInput,
   CardRunResult,
+  FixRoundKind,
   Gate,
   Outcome,
   PipelineDeps,
@@ -13,15 +14,19 @@ import type {
   PreflightReport,
 } from "../preflight/types.js";
 import type { CleanupResult } from "./cleanup.js";
+import type { Leftover, ProcessTable, SweepResult } from "./leftovers.js";
 
+/**
+ * Why a run ended. Only a budget (cards, time, review budget, usage limit) or having no
+ * runnable card ends it; a held card never does.
+ */
 export type StopReason =
   | "complete"
   | "review-budget"
   | "card-cap"
   | "time-cap"
   | "usage-limit"
-  | "infra-holds"
-  /** Resume found a local-only develop merge it may not safely push. */
+  /** Develop diverged from origin, or resume found a merge it may not safely push. */
   | "develop-hold";
 
 /** One approved card, in run order. `cardText` is kept so a resume can re-run preflight. */
@@ -31,6 +36,8 @@ export interface LoopCard {
   cardText: string;
   filesInScope: string[];
   gate: Gate;
+  /** Card ids that must be merged first (card `depends_on`). */
+  dependsOn?: string[];
 }
 
 /** `run` -> `report` (outcome known, report not yet written) -> `cleanup` -> `done`. */
@@ -44,7 +51,17 @@ export interface CardState {
   cleanup?: CleanupResult;
   costUsd?: number;
   fixRounds?: number;
+  fixRoundKinds?: FixRoundKind[];
+  /** Non-blocking review findings. */
+  notes?: string[];
   lines?: number;
+  /** Infrastructure retries used (at most one). */
+  retries?: number;
+  /** What the loop did to recover from infrastructure trouble, in order. */
+  recovered?: string[];
+  /** Processes the card left running, and what the sweep found. */
+  leftovers?: Leftover[];
+  sweep?: SweepResult;
 }
 
 /** The content of `.rachetari/run.json`. */
@@ -56,7 +73,11 @@ export interface RunState {
   stopReason?: StopReason;
   /** Why, when the reason needs more than its name (develop-hold). */
   stopDetail?: string;
-  usage: { cards: number; reviewableLines: number };
+  /**
+   * Cards and lines count only cards delivered (merged or PR opened). `agentRamGb` is the
+   * most free RAM a card has used this run, measured; preflight needs that much free.
+   */
+  usage: { cards: number; reviewableLines: number; agentRamGb?: number };
   cards: CardState[];
 }
 
@@ -93,6 +114,8 @@ export interface LoopInput {
   statePath?: string;
   /** Default `<repo>/.rachetari/run-report.md`. */
   reportPath?: string;
+  /** Default `<repo>/.rachetari/questions.md`: the batched list for the owner. */
+  questionsPath?: string;
   runId?: string;
 }
 
@@ -101,6 +124,10 @@ export interface LoopDeps {
   preflight: PreflightDeps;
   store: StateStore;
   emit?: (event: RunEvent) => void;
+  /** Finds and kills what a card left running; without it, no sweep. */
+  procs?: ProcessTable;
+  /** Default a real timer; tests pass an instant one. */
+  wait?: (ms: number) => Promise<void>;
   /** Test seams: default to the real `runCard` and `runPreflight`. */
   runCardFn?: (
     deps: PipelineDeps,

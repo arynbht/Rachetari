@@ -127,6 +127,7 @@ export async function runChecks(
     ok: runs.every((r) => r.ok) && stopAndAsk.length === 0,
     runs,
     stopAndAsk,
+    outOfScope: findings.filter((f) => f.kind === "out-of-scope"),
   };
 }
 

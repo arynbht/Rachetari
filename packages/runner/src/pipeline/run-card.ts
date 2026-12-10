@@ -7,6 +7,8 @@ import type {
   CardRunInput,
   CardRunResult,
   ChecksReport,
+  Finding,
+  FixRoundKind,
   HeldReason,
   Outcome,
   PipelineDeps,
@@ -36,9 +38,10 @@ const held = (reason: HeldReason, detail: string): Outcome => ({
 
 /**
  * One card, start to outcome (refit 4.2). Every effect is in `deps`. Stages:
- * worktree -> fresh builder -> checks -> (one fix round, fresh builder) -> fresh reviewer
- * bound to the commit -> merge develop in and re-check -> low: merge --no-ff and push,
- * needs-you: open the PR. Never throws for an expected failure; the outcome says why.
+ * worktree -> fresh builder -> checks -> (one check fix round, fresh builder) -> fresh
+ * reviewer bound to the commit -> (on a block, one review fix round, then a fresh
+ * reviewer) -> merge develop in and re-check -> low: merge --no-ff and push, needs-you:
+ * open the PR. Never throws for an expected failure; the outcome says why.
  */
 export async function runCard(
   deps: PipelineDeps,
@@ -49,6 +52,8 @@ export async function runCard(
   const startedAt = deps.now();
   const agents: AgentResult[] = [];
   let fixRounds = 0;
+  const fixRoundKinds: FixRoundKind[] = [];
+  const notes: string[] = [];
   const base = input.base ?? "develop";
   const platform = input.platform ?? process.platform;
 
@@ -57,6 +62,8 @@ export async function runCard(
     outcome,
     agents,
     fixRounds,
+    ...(fixRoundKinds.length > 0 ? { fixRoundKinds } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
     startedAt,
     endedAt: deps.now(),
   });
@@ -147,62 +154,93 @@ export async function runCard(
   // 2. Fresh builder.
   const brief = (extra = "") =>
     `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}${extra}`;
-  let b = await agent("builder", brief());
+  const b = await agent("builder", brief());
   let stop = agentStop(b);
   if (stop) return finish(stop);
   await commitLeftovers(`card ${input.cardId}: builder changes`);
 
-  // 3-4. Checks, then one fix round by a fresh builder.
-  let report = await checks();
-  if (report.stopAndAsk.length > 0) return finish(stopAndAskHold(report));
-  if (!report.ok) {
-    fixRounds = 1;
-    b = await agent(
-      "builder",
-      brief(`\nFix round: the checks failed.\n${failureTail(report)}`),
+  /**
+   * One fix round by a fresh builder, then the checks again. Returns the hold when the
+   * checks still fail or the fix needs the owner; undefined when the card can go on.
+   */
+  const fixRound = async (
+    kind: FixRoundKind,
+    why: string,
+  ): Promise<Outcome | undefined> => {
+    fixRoundKinds.push(kind);
+    fixRounds = fixRoundKinds.length;
+    const fb = await agent("builder", brief(`\nFix round (${kind}): ${why}`));
+    const s = agentStop(fb);
+    if (s) return s;
+    await commitLeftovers(`card ${input.cardId}: ${kind} fix round`);
+    const rep = await checks();
+    return (
+      diffHold(rep) ??
+      (rep.ok
+        ? undefined
+        : held(
+            "checks-failed-twice",
+            `after the ${kind} fix round:\n${failureTail(rep)}`,
+          ))
     );
-    stop = agentStop(b);
-    if (stop) return finish(stop);
-    await commitLeftovers(`card ${input.cardId}: fix round`);
-    report = await checks();
-    if (report.stopAndAsk.length > 0) return finish(stopAndAskHold(report));
-    if (!report.ok)
-      return finish(held("checks-failed-twice", failureTail(report)));
+  };
+
+  // 3-4. Checks; a question or a file out of scope holds, a failure gets one fix round.
+  const report = await checks();
+  const first = diffHold(report);
+  if (first) return finish(first);
+  if (!report.ok) {
+    const o = await fixRound(
+      "check",
+      `the checks failed.\n${failureTail(report)}`,
+    );
+    if (o) return finish(o);
   }
 
-  // 5. Fresh reviewer, verdict bound to the commit.
-  const reviewedSha = await head();
-  const r = await agent(
-    "reviewer",
-    brief(`\nCommit to review: ${reviewedSha}`),
-  );
-  stop = agentStop(r);
-  if (stop) return finish(stop);
-  const verdict: Verdict | undefined = parseVerdict(r.text, reviewedSha);
-  if (!verdict) return finish(held("review-unusable", "no readable verdict"));
-  emit(deps, {
-    type: "verdict",
-    cardId: input.cardId,
-    approved: verdict.approved,
-    blocking: verdict.findings.filter((f) => f.severity === "blocking").length,
-  });
-  if ((await head()) !== reviewedSha)
-    return finish(
-      held(
-        "head-moved-during-review",
-        `verdict is for ${reviewedSha}, branch moved`,
-      ),
+  // 5. Fresh reviewer, verdict bound to the commit. A block gets one fix round, then a
+  // fresh reviewer; a second block holds the card.
+  let reviewedSha: string;
+  for (;;) {
+    reviewedSha = await head();
+    const r = await agent(
+      "reviewer",
+      brief(`\nCommit to review: ${reviewedSha}`),
     );
-  if (!verdict.approved)
-    return finish(
-      held(
-        "review-blocked",
-        verdict.findings
-          .filter((f) => f.severity === "blocking")
-          .map((f) => `${f.where}: ${f.text} (${f.evidence})`)
-          .join("\n"),
-      ),
+    stop = agentStop(r);
+    if (stop) return finish(stop);
+    const verdict: Verdict | undefined = parseVerdict(r.text, reviewedSha);
+    if (!verdict) return finish(held("review-unusable", "no readable verdict"));
+    const blocking = verdict.findings.filter((f) => f.severity === "blocking");
+    emit(deps, {
+      type: "verdict",
+      cardId: input.cardId,
+      approved: verdict.approved,
+      blocking: blocking.length,
+    });
+    if ((await head()) !== reviewedSha)
+      return finish(
+        held(
+          "head-moved-during-review",
+          `verdict is for ${reviewedSha}, branch moved`,
+        ),
+      );
+    notes.splice(
+      0,
+      notes.length,
+      ...verdict.findings
+        .filter((f) => f.severity !== "blocking")
+        .map(describeFinding),
     );
+    if (verdict.approved) break;
+    const findings = blocking.map(describeFinding).join("\n");
+    if (fixRoundKinds.includes("review"))
+      return finish(held("review-blocked", findings));
+    const o = await fixRound(
+      "review",
+      `the reviewer blocked commit ${reviewedSha}. Fix these findings, and only these:\n${findings}`,
+    );
+    if (o) return finish(o);
+  }
 
   // 6. Integration: develop into the card branch, then the checks again.
   const merged = await deps.git.run(["merge", "--no-edit", base], cwd);
@@ -232,8 +270,7 @@ export async function runCard(
         branch,
         base,
         title: `card ${input.cardId}`,
-        body: `Card: ${input.cardPath}
-Reviewed commit: ${reviewedSha}`,
+        body: prBody(input.cardPath, reviewedSha, fixRoundKinds, notes),
       }),
     );
   return finish(await mergeLow(deps, input.repoPath, branch, base));
@@ -269,13 +306,43 @@ async function openPullRequest(
     : held("pr-failed", pr.error);
 }
 
-function stopAndAskHold(report: ChecksReport): Outcome {
-  return held(
-    "stop-and-ask",
-    report.stopAndAsk
-      .map((f) => `${f.kind}: ${f.path} (${f.detail})`)
-      .join("\n"),
-  );
+/** A diff that needs the owner (question) or touches a file out of scope (scope). */
+function diffHold(report: ChecksReport): Outcome | undefined {
+  if (report.stopAndAsk.length > 0)
+    return held(
+      "stop-and-ask",
+      report.stopAndAsk
+        .map((f) => `${f.kind}: ${f.path} (${f.detail})`)
+        .join("\n"),
+    );
+  if (report.outOfScope.length > 0)
+    return held(
+      "out-of-scope",
+      `outside Files in scope: ${report.outOfScope.map((f) => f.path).join(", ")}`,
+    );
+  return undefined;
+}
+
+const describeFinding = (f: Finding): string =>
+  [f.where ? `${f.where}: ` : "", f.text, f.evidence ? ` (${f.evidence})` : ""]
+    .join("")
+    .trim();
+
+function prBody(
+  cardPath: string,
+  sha: string,
+  rounds: FixRoundKind[],
+  notes: string[],
+): string {
+  const lines = [`Card: ${cardPath}`, `Reviewed commit: ${sha}`];
+  if (rounds.length > 0) lines.push(`Fix rounds: ${rounds.join(", ")}`);
+  if (notes.length > 0)
+    lines.push(
+      "",
+      "Notes from review (not blocking):",
+      ...notes.map((n) => `- ${n}`),
+    );
+  return lines.join("\n");
 }
 
 /**

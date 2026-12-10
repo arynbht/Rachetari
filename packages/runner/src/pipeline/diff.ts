@@ -39,6 +39,17 @@ export function inScope(path: string, scope: string[]): boolean {
   });
 }
 
+/**
+ * Evidence and screenshot folders: a builder saves proof of its criteria there, so they
+ * are in every card's scope (trial F16). Risk-path and test detectors still apply.
+ */
+export const EVIDENCE_SCOPE = [
+  "**/evidence/**",
+  "**/screenshots/**",
+  "**/ui-shots/**",
+  "**/shots/**",
+];
+
 const GROUP_KIND: Record<string, DiffFinding["kind"]> = {
   dependencies: "dependency",
   migrations: "migration",
@@ -90,7 +101,11 @@ export function detectDiffFindings(
           detail: "existing test changed",
         });
     }
-    if (norm(f.path) !== card && !inScope(f.path, filesInScope))
+    if (
+      norm(f.path) !== card &&
+      !inScope(f.path, filesInScope) &&
+      !inScope(f.path, EVIDENCE_SCOPE)
+    )
       found.push({
         kind: "out-of-scope",
         path: f.path,
