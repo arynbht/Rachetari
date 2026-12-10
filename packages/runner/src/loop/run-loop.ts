@@ -400,8 +400,13 @@ export async function runLoop(
       await writeReport();
       return { stop: "usage-limit" };
     }
+    // After a merge, base...card is empty: count the merge commit's own change (F12).
+    const range =
+      cs.outcome.kind === "merged"
+        ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
+        : [`${base}...card/${cardId}`];
     const numstat = await deps.pipeline.git.run(
-      ["diff", "--numstat", `${base}...card/${cardId}`],
+      ["diff", "--numstat", ...range],
       input.repoPath,
     );
     cs.lines = numstat.code === 0 ? sumLines(numstat.stdout) : 0;

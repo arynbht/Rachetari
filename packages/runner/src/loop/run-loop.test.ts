@@ -716,4 +716,11 @@ describe("runLoop merge-only retry", () => {
     expect(sum.state.cards[0]?.recovered?.join(" ")).toContain("stashed");
     expect(sum.usage.cards).toBe(1);
   });
+
+  it("counts a merged card's lines from its merge commit, not the emptied base...card range", async () => {
+    const s = setup({});
+    await runLoop(s.deps, input(["a"]));
+    const diff = s.git.calls.find((c) => c.args[1] === "--numstat");
+    expect(diff?.args).toEqual(["diff", "--numstat", "m1^1", "m1"]);
+  });
 });

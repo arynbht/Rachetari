@@ -58,13 +58,13 @@ export function classCounts(state: RunState): Record<HoldClass, number> {
 export function renderReport(state: RunState, questionsPath?: string): string {
   const counts = classCounts(state);
   const notes = state.cards.reduce((n, c) => n + (c.notes?.length ?? 0), 0);
-  const retried = state.cards.filter((c) => (c.retries ?? 0) > 0).length;
+  const recovered = state.cards.filter((c) => c.recovered?.length).length;
   const head = [
     `# Run ${state.runId}`,
     `Status: ${state.status}${state.stopReason ? ` (${state.stopReason})` : ""}${state.stopDetail ? `: ${state.stopDetail}` : ""}`,
     `Cards delivered: ${state.usage.cards}; lines changed: ${state.usage.reviewableLines}`,
     `Holds by class: ${HOLD_CLASSES.map((k) => `${k} ${counts[k]}`).join(" · ")}`,
-    `Infra retries: ${retried}; notes (not blocking): ${notes}`,
+    `Infra recoveries: ${recovered}; notes (not blocking): ${notes}`,
     ...(questionsPath ? [`Questions: ${questionsPath}`] : []),
   ].join("\n");
   const body = state.cards
