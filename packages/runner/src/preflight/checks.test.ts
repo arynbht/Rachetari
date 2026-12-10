@@ -195,6 +195,21 @@ describe("checkSlots", () => {
       (await checkSlots(fakeDeps({ files, freeRamGb: 2 }), usage, MJ)).reason,
     ).toContain("RAM");
   });
+  it("RAM is measured, never machine.json's assumed figure (trial F10)", async () => {
+    // machine.json assumes 3 GB per agent; 2.4 GB free refused the trial's first card.
+    const at = (free: number, agentRamGb?: number) =>
+      checkSlots(
+        fakeDeps({ files, freeRamGb: free }),
+        { ...usage, ...(agentRamGb !== undefined ? { agentRamGb } : {}) },
+        MJ,
+      );
+    expect((await at(2.4)).status).toBe("pass");
+    expect((await at(1.9)).reason).toContain("under 2.0 GB (the floor)");
+    expect((await at(2.4, 2.6)).reason).toContain(
+      "under 2.6 GB (the most one card used this run)",
+    );
+    expect((await at(3, 2.6)).status).toBe("pass");
+  });
 });
 
 describe("checkReviewBudget", () => {

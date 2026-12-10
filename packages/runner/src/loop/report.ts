@@ -1,4 +1,5 @@
-import type { Outcome } from "../pipeline/types.js";
+import { HOLD_CLASSES, holdClass } from "../pipeline/hold-class.js";
+import type { HoldClass, Outcome } from "../pipeline/types.js";
 import type { CardState, RunState } from "./types.js";
 
 const describe = (o: Outcome | undefined): string => {
@@ -9,7 +10,7 @@ const describe = (o: Outcome | undefined): string => {
     case "pr-opened":
       return `PR opened: ${o.url}`;
     case "held":
-      return `HELD (${o.reason}): ${o.detail}`;
+      return `HELD [${holdClass(o)}] (${o.reason}): ${o.detail}`;
     case "stopped":
       return `STOPPED (${o.reason}): ${o.detail}`;
   }
@@ -17,23 +18,102 @@ const describe = (o: Outcome | undefined): string => {
 
 function section(c: CardState): string {
   const lines = [`## ${c.card.cardId}`, `- Outcome: ${describe(c.outcome)}`];
-  if (c.fixRounds !== undefined) lines.push(`- Fix rounds: ${c.fixRounds}`);
+  if (c.fixRounds !== undefined)
+    lines.push(
+      `- Fix rounds: ${c.fixRounds}${c.fixRoundKinds?.length ? ` (${c.fixRoundKinds.join(", ")})` : ""}`,
+    );
   if (c.costUsd !== undefined) lines.push(`- Cost: $${c.costUsd.toFixed(2)}`);
   if (c.lines !== undefined) lines.push(`- Lines changed: ${c.lines}`);
+  if (c.recovered?.length)
+    lines.push(`- Infra recovery: ${c.recovered.join("; ")}`);
+  if (c.leftovers?.length)
+    lines.push(
+      `- Left running, stopped: ${c.leftovers.map((l) => `${l.pid}${l.ports.length ? ` (port ${l.ports.join(", ")})` : ""}`).join(", ")}${
+        c.sweep && (c.sweep.stillRunning.length || c.sweep.busyPorts.length)
+          ? `; still running: ${c.sweep.stillRunning.join(", ") || "none"}, ports busy: ${c.sweep.busyPorts.join(", ") || "none"}`
+          : ""
+      }`,
+    );
+  if (c.notes?.length)
+    lines.push("- Notes (not blocking):", ...c.notes.map((n) => `  - ${n}`));
   if (c.cleanup)
     lines.push(`- Cleanup: ${c.cleanup.status} - ${c.cleanup.detail}`);
   return lines.join("\n");
 }
 
+/** Held cards per class, every class listed so a zero is visible. */
+export function classCounts(state: RunState): Record<HoldClass, number> {
+  const counts = Object.fromEntries(HOLD_CLASSES.map((k) => [k, 0])) as Record<
+    HoldClass,
+    number
+  >;
+  for (const c of state.cards) {
+    const k = c.outcome && holdClass(c.outcome);
+    if (k) counts[k] += 1;
+  }
+  return counts;
+}
+
 /** The whole run report, rebuilt from the state so a restart never loses a section. */
-export function renderReport(state: RunState): string {
+export function renderReport(state: RunState, questionsPath?: string): string {
+  const counts = classCounts(state);
+  const notes = state.cards.reduce((n, c) => n + (c.notes?.length ?? 0), 0);
+  const recovered = state.cards.filter((c) => c.recovered?.length).length;
   const head = [
     `# Run ${state.runId}`,
     `Status: ${state.status}${state.stopReason ? ` (${state.stopReason})` : ""}${state.stopDetail ? `: ${state.stopDetail}` : ""}`,
-    `Cards run: ${state.usage.cards}; lines changed: ${state.usage.reviewableLines}`,
+    `Cards delivered: ${state.usage.cards}; lines changed: ${state.usage.reviewableLines}`,
+    `Holds by class: ${HOLD_CLASSES.map((k) => `${k} ${counts[k]}`).join(" · ")}`,
+    `Infra recoveries: ${recovered}; notes (not blocking): ${notes}`,
+    ...(questionsPath ? [`Questions: ${questionsPath}`] : []),
   ].join("\n");
   const body = state.cards
     .filter((c) => c.outcome !== undefined || c.status !== "pending")
     .map(section);
   return `${[head, ...body].join("\n\n")}\n`;
+}
+
+/** Cards that wait on `id`, directly or through another card, in run order. */
+function dependents(state: RunState, id: string): string[] {
+  const out: string[] = [];
+  const want = new Set([id]);
+  for (const c of state.cards)
+    if (c.card.dependsOn?.some((d) => want.has(d))) {
+      want.add(c.card.cardId);
+      out.push(c.card.cardId);
+    }
+  return out;
+}
+
+/**
+ * The one list the owner reads on return: every card held on a question (or a file
+ * outside its scope), what is asked, and what an answer unblocks.
+ */
+export function renderQuestions(state: RunState): string {
+  const entries = state.cards.flatMap((c) => {
+    const o = c.outcome;
+    const k = o && holdClass(o);
+    if (!o || o.kind !== "held" || (k !== "question" && k !== "scope"))
+      return [];
+    const waiting = dependents(state, c.card.cardId);
+    return [
+      [
+        `## ${c.card.cardId} · ${k === "scope" ? "scope" : o.reason}`,
+        "",
+        k === "scope"
+          ? `Question: may this card change these files? ${o.detail}`
+          : `Question: ${o.detail}`,
+        "",
+        `Unblocks: ${[c.card.cardId, ...waiting].join(", ")}`,
+        "",
+        "Answer:",
+      ].join("\n"),
+    ];
+  });
+  const head = `# Questions from run ${state.runId}\n\n${
+    entries.length === 0
+      ? "None. Nothing is waiting for you."
+      : `${entries.length} question(s). Answer under each; the cards listed under Unblocks run once you do.`
+  }`;
+  return `${[head, ...entries].join("\n\n")}\n`;
 }

@@ -15,6 +15,7 @@ import {
   type PreflightReport,
   type PrOpener,
   type ProcessRunner,
+  type ProcessTable,
   parseRunState,
   permissionArgs,
   resolvePermissions,
@@ -57,12 +58,19 @@ export interface RunEnv {
   platform: string;
   out(text: string): void;
   err(text: string): void;
+  /** Finds and stops what a card left running; without it, no sweep. */
+  procs?: ProcessTable;
   /** Test seams, passed through to the loop. */
   seams?: Pick<LoopDeps, "runCardFn" | "preflightFn">;
 }
 
 const MIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const OK_STOPS = new Set(["complete", "card-cap", "time-cap", "review-budget"]);
+/**
+ * Preflight failures that are the same for every card: nothing could run. Anything else
+ * (a refused card, a dirty checkout, low RAM) is the loop's to hold or recover per card.
+ */
+const RUN_LEVEL = new Set(["drive", "review-budget"]);
 
 interface Plan {
   repoPath: string;
@@ -148,6 +156,7 @@ async function discover(
         cardPath: `cards/${file}`,
         cardText: text,
         filesInScope: r.card.filesInScope.map((f) => f.replaceAll("\\", "/")),
+        ...(r.card.dependsOn.length ? { dependsOn: r.card.dependsOn } : {}),
         gate: r.card.risk === "low" ? ("low" as const) : ("needs-you" as const),
       },
     });
@@ -179,6 +188,10 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   for (const role of ["builder", "reviewer"] as const)
     l.push(`  ${role}: ${p.permissions[role].join(" ")}`);
   if (failed) l.push("preflight failed: refusing to run.");
+  else if (p.preflight.some((x) => !x.report.ok))
+    l.push(
+      "preflight: the cards marked fail are held or recovered by the run, one by one.",
+    );
   return `${l.join("\n")}\n`;
 }
 
@@ -315,6 +328,7 @@ function summaryText(summary: RunSummary, json: boolean | undefined): string {
     `cost $${summary.costUsd.toFixed(2)}; ${summary.usage.cards} card(s), ${summary.usage.reviewableLines} line(s)`,
     ...summary.cards.map((c) => `  ${c.cardId}: ${c.outcome.kind}`),
     "report: .rachetari/run-report.md",
+    "questions: .rachetari/questions.md",
   ].join("\n")}\n`;
 }
 
@@ -339,6 +353,7 @@ async function execute(
     },
     preflight: loop.preflightDeps,
     store: env.store,
+    ...(env.procs ? { procs: env.procs } : {}),
     emit: (e) => {
       if (!flags.json) env.err(`· ${eventLine(e)}\n`);
     },
@@ -417,7 +432,9 @@ export async function runRun(
           validator: cardPackageValidator,
         }),
       });
-    const failed = results.some((r) => !r.report.ok);
+    const failed = results.some((r) =>
+      r.report.results.some((x) => x.status === "fail" && RUN_LEVEL.has(x.id)),
+    );
     const plan: Plan = {
       repoPath: repo,
       base,

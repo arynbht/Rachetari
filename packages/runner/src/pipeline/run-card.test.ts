@@ -258,3 +258,139 @@ describe("runCard", () => {
     expect(sub(s.calls, "commit").length).toBeGreaterThan(0);
   });
 });
+
+describe("runCard outcome classes (dinner test)", () => {
+  it("a review block gets one fix round by a fresh builder with the findings, then a fresh review", async () => {
+    let reviews = 0;
+    const s = scenario({
+      claude: (x) =>
+        isReviewer(x)
+          ? {
+              stdout: claudeJson({
+                result: (reviews += 1) === 1 ? reject : approve,
+              }),
+            }
+          : undefined,
+    });
+    const r = await s.run();
+    expect(r.outcome.kind).toBe("merged");
+    expect(r.fixRounds).toBe(1);
+    expect(r.fixRoundKinds).toEqual(["review"]);
+    expect(r.agents.map((a) => a.role)).toEqual([
+      "builder",
+      "reviewer",
+      "builder",
+      "reviewer",
+    ]);
+    const fix = s.specs.filter((x) => x.bin === "claude")[2]?.input ?? "";
+    expect(fix).toContain("Fix round (review)");
+    expect(fix).toContain("src/a.ts:1: bug (vitest a fails)");
+  });
+
+  it("a second review block holds the card", async () => {
+    const s = scenario({ reviewer: reject });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "review-blocked" });
+    expect(r.fixRoundKinds).toEqual(["review"]);
+    expect(r.agents.filter((a) => a.role === "reviewer")).toHaveLength(2);
+  });
+
+  it("a check fix round and a review fix round are separate, one each", async () => {
+    let reviews = 0;
+    const s = scenario({
+      checkFails: [1],
+      claude: (x) =>
+        isReviewer(x)
+          ? {
+              stdout: claudeJson({
+                result: (reviews += 1) === 1 ? reject : approve,
+              }),
+            }
+          : undefined,
+    });
+    const r = await s.run();
+    expect(r.outcome.kind).toBe("merged");
+    expect(r.fixRoundKinds).toEqual(["check", "review"]);
+  });
+
+  it("a file outside Files in scope holds at once, naming the path, with no fix round", async () => {
+    const s = scenario({ git: gitRules("M\tsrc/a.ts\nM\tdocs/other.md") });
+    const r = await s.run();
+    expect(r.outcome).toEqual({
+      kind: "held",
+      reason: "out-of-scope",
+      detail: "outside Files in scope: docs/other.md",
+    });
+    expect(r.agents).toHaveLength(1);
+  });
+
+  it("evidence and screenshot folders are always in scope", async () => {
+    const s = scenario({
+      git: gitRules(
+        "M\tsrc/a.ts\nA\tdocs/ui-shots/c1/today-after.png\nA\te2e/screenshots/x.png",
+      ),
+    });
+    expect((await s.run()).outcome.kind).toBe("merged");
+  });
+
+  it("non-blocking findings never hold; they go in the PR body as notes", async () => {
+    const withNote = JSON.stringify({
+      approved: true,
+      findings: [
+        {
+          severity: "note",
+          where: "src/a.ts:3",
+          text: "name could be clearer",
+        },
+      ],
+    });
+    const { git } = fakeGit(gitRules());
+    const { proc } = fakeProc((x) =>
+      x.bin === "claude"
+        ? { stdout: claudeJson({ result: isReviewer(x) ? withNote : "built" }) }
+        : {},
+    );
+    const bodies: string[] = [];
+    const r = await runCard(
+      fakePipelineDeps(git, proc, {
+        prs: {
+          open: (a) => {
+            bodies.push(a.body);
+            return Promise.resolve({ ok: true as const, url: "u" });
+          },
+        },
+      }),
+      { ...input, gate: "needs-you" },
+    );
+    expect(r.outcome).toEqual({ kind: "pr-opened", url: "u" });
+    expect(r.notes).toEqual(["src/a.ts:3: name could be clearer"]);
+    expect(bodies[0]).toContain("Notes from review (not blocking):");
+    expect(bodies[0]).toContain("- src/a.ts:3: name could be clearer");
+  });
+});
+
+describe("runCard builder questions", () => {
+  it("a builder that stops to ask holds the card as a question, before checks or review", async () => {
+    const s = scenario({
+      claude: (x) =>
+        isReviewer(x)
+          ? undefined
+          : {
+              stdout: claudeJson({
+                result:
+                  "A1 UNTESTED\nSTOPPED: the card needs date-fns, a new dependency",
+              }),
+            },
+    });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({
+      kind: "held",
+      reason: "builder-question",
+    });
+    expect((r.outcome as { detail: string }).detail).toContain(
+      "the card needs date-fns, a new dependency",
+    );
+    expect(r.agents.map((a) => a.role)).toEqual(["builder"]);
+    expect(s.specs.filter((x) => x.bin !== "claude")).toHaveLength(0);
+  });
+});

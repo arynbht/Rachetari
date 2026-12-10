@@ -156,6 +156,17 @@ describe("rachetari run, dry run", () => {
     expect(text(t.out)).toContain("E: is not mounted");
     expect(text(t.out)).toContain("refusing to run");
   });
+  it("a card-level preflight failure does not refuse the run; the loop holds that card", async () => {
+    const t = setup();
+    t.env.seams!.preflightFn = () =>
+      Promise.resolve({
+        ok: false,
+        results: [{ id: "card", status: "fail", reason: "not approved" }],
+      });
+    expect(await t.run()).toBe(0);
+    expect(text(t.out)).not.toContain("refusing to run");
+    expect(text(t.out)).toContain("held or recovered by the run");
+  });
   it("rejects bad numbers and a missing rachetari.json", async () => {
     expect(await setup().run({ maxCards: "0" })).toBe(1);
     expect(await setup().run({ maxMinutes: "x" })).toBe(1);

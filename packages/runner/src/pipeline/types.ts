@@ -18,6 +18,8 @@ export interface ProcessSpec {
   /** Written to the child's stdin, then closed. */
   input?: string;
   timeoutMs: number;
+  /** Told the child's pid once it starts, so the loop can find what it left running. */
+  onSpawn?: (pid: number) => void;
 }
 
 export interface ProcessRunner {
@@ -102,6 +104,8 @@ export interface ChecksReport {
   runs: CheckRun[];
   /** Diff detectors that mean stop and ask (everything but out-of-scope). */
   stopAndAsk: DiffFinding[];
+  /** Changed files outside Files in scope (evidence folders never count). */
+  outOfScope: DiffFinding[];
 }
 
 /** Check commands as argv; each may be overridden from rachetari.json. */
@@ -115,9 +119,12 @@ export type Gate = "low" | "needs-you";
 
 export type HeldReason =
   | "preflight"
+  | "card-refused"
   | "worktree-failed"
   | "builder-failed"
   | "stop-and-ask"
+  | "builder-question"
+  | "out-of-scope"
   | "checks-failed-twice"
   | "review-blocked"
   | "review-unusable"
@@ -126,7 +133,20 @@ export type HeldReason =
   | "integration-checks-failed"
   | "develop-not-checked-out"
   | "push-failed"
-  | "pr-failed";
+  | "pr-failed"
+  | "parent-held";
+
+/**
+ * What kind of problem held a card. Each class has its own handling:
+ * - `infra`: the machine or remote, never the card. Clean up, retry once, then hold the card.
+ * - `check`, `review`: the builder's. One fix round each, then hold the card.
+ * - `scope`: a file outside Files in scope. Holds with the path named.
+ * - `question`: a decision for the owner. Holds the card and its dependents.
+ * - `blocked`: a card it depends on is held. Never built without it.
+ * A non-blocking review finding is not a hold: it rides along as a note.
+ */
+export type HoldClass =
+  "infra" | "check" | "review" | "scope" | "question" | "blocked";
 
 export type Outcome =
   | { kind: "merged"; sha: string }
@@ -134,11 +154,17 @@ export type Outcome =
   | { kind: "held"; reason: HeldReason; detail: string }
   | { kind: "stopped"; reason: "usage-limit" | "timeout"; detail: string };
 
+export type FixRoundKind = "check" | "review";
+
 export interface CardRunResult {
   cardId: string;
   outcome: Outcome;
   agents: AgentResult[];
   fixRounds: number;
+  /** Why each fix round ran, in order. */
+  fixRoundKinds?: FixRoundKind[];
+  /** Non-blocking review findings: they go in the PR body, never hold the card. */
+  notes?: string[];
   startedAt: number;
   endedAt: number;
 }

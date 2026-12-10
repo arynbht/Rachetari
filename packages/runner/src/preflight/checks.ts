@@ -37,6 +37,16 @@ export async function checkDrive(
   return pass(id, `${repoPath} is reachable`);
 }
 
+/**
+ * The changes in `git status --porcelain` output that are someone's work: the runner's
+ * own state folder (run.json, the report, the question list) never counts.
+ */
+export function userChanges(porcelain: string): string[] {
+  return porcelain
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "" && !l.startsWith("?? .rachetari/"));
+}
+
 /** The main checkout has no uncommitted changes (`git status --porcelain`). */
 export async function checkCleanCheckout(
   deps: PreflightDeps,
@@ -47,10 +57,7 @@ export async function checkCleanCheckout(
   if (r.timedOut) return fail(id, "git status timed out");
   if (r.code !== 0)
     return fail(id, `git status failed: ${r.stderr.trim().slice(0, 200)}`);
-  // The runner's own state folder (run.json, run-report.md) is not the user's change.
-  const changed = r.stdout
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== "" && !l.startsWith("?? .rachetari/"));
+  const changed = userChanges(r.stdout);
   if (changed.length > 0)
     return fail(
       id,
@@ -78,9 +85,13 @@ export function machineJsonPath(deps: PreflightDeps): string {
   );
 }
 
+/** No card starts under this much free RAM (`.claude/rules/memory-limits.md`). */
+export const RAM_FLOOR_GB = 2;
+
 /**
- * A slot is free: machine.json's slots minus running agents, and the live CPU
- * and RAM leave room for one more agent under the ceiling.
+ * A slot is free: machine.json's slots minus running agents, and the live CPU and RAM
+ * leave room for one more agent. RAM is measured, never assumed: free RAM must cover the
+ * most a card has used this run, and never drop under the floor.
  */
 export async function checkSlots(
   deps: PreflightDeps,
@@ -110,10 +121,15 @@ export async function checkSlots(
       id,
       `CPU ${Math.round(cpu)}% plus one agent (${machine.agent.cpuPercent}%) is over ${limit}%`,
     );
-  if (ram < machine.agent.ramGb)
+  const need = Math.max(RAM_FLOOR_GB, usage.agentRamGb ?? 0);
+  if (ram < need)
     return fail(
       id,
-      `free RAM ${ram.toFixed(1)} GB is under one agent's ${machine.agent.ramGb} GB`,
+      `free RAM ${ram.toFixed(1)} GB is under ${need.toFixed(1)} GB (${
+        usage.agentRamGb === undefined || usage.agentRamGb < RAM_FLOOR_GB
+          ? "the floor"
+          : "the most one card used this run"
+      })`,
     );
   return pass(
     id,

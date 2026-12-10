@@ -102,6 +102,7 @@ function setup(
       Promise.resolve(
         opts.pf?.(++pfCalls, i.cardText) ?? { ok: true, results: [] },
       ),
+    wait: () => Promise.resolve(),
   };
   return { deps, mem, events, ran, git: g };
 }
@@ -175,25 +176,37 @@ describe("runLoop", () => {
     expect(sum.state.cards[0]?.status).toBe("running");
   });
 
-  it("stops after two infrastructure holds in a row, not after one", async () => {
-    const s = setup({ a: held("push-failed"), b: held("push-failed") });
+  it("infrastructure holds never stop the run: each card is retried once, then held alone", async () => {
+    const s = setup({
+      a: [held("push-failed"), held("push-failed")],
+      b: [held("worktree-failed"), merged],
+    });
     const sum = await runLoop(s.deps, input(["a", "b", "c"]));
-    expect(sum.stopReason).toBe("infra-holds");
-    expect(s.ran).toEqual(["a", "b"]);
+    expect(sum.stopReason).toBe("complete");
+    expect(s.ran).toEqual(["a", "a", "b", "b", "c"]);
+    expect(sum.cards.map((c) => c.outcome.kind)).toEqual([
+      "held",
+      "merged",
+      "merged",
+    ]);
+    expect(sum.state.cards[0]?.retries).toBe(1);
+    expect(sum.state.cards[0]?.recovered).toContain(
+      "dropped the card's worktree and branch",
+    );
   });
 
-  it("a card-level hold or a merge in between resets the infrastructure count", async () => {
+  it("only infrastructure holds are retried; card-level holds are not", async () => {
     const s = setup({
-      a: held("push-failed"),
-      b: held("review-blocked"),
-      c: held("push-failed"),
+      a: held("review-blocked"),
+      b: held("checks-failed-twice"),
+      c: held("stop-and-ask"),
     });
     const sum = await runLoop(s.deps, input(["a", "b", "c"]));
     expect(sum.stopReason).toBe("complete");
     expect(s.ran).toEqual(["a", "b", "c"]);
   });
 
-  it("holds a card whose own preflight fails and goes on; two machine failures stop", async () => {
+  it("a refused card is a question; machine preflight trouble is recovered once, then holds only its card", async () => {
     const s = setup(
       {},
       { pf: (n) => (n === 1 ? fail("card") : { ok: true, results: [] }) },
@@ -202,12 +215,23 @@ describe("runLoop", () => {
     expect(s.ran).toEqual(["b"]);
     expect(sum.cards[0]?.outcome).toMatchObject({
       kind: "held",
-      reason: "preflight",
+      reason: "card-refused",
     });
-    const t = setup({}, { pf: () => fail("drive") });
+    let calls = 0;
+    const t = setup(
+      {},
+      {
+        pf: () => {
+          calls += 1;
+          return fail("drive");
+        },
+      },
+    );
     const sum2 = await runLoop(t.deps, input(["a", "b", "c"]));
-    expect(sum2.stopReason).toBe("infra-holds");
+    expect(sum2.stopReason).toBe("complete");
     expect(t.ran).toEqual([]);
+    expect(calls).toBe(6);
+    expect(sum2.cards.every((c) => c.outcome.kind === "held")).toBe(true);
   });
 
   it("emits question for stop-and-ask and does not clean up a PR card", async () => {
@@ -476,5 +500,227 @@ describe("resume re-pushes a local-only develop merge (4.9)", () => {
     const sum = await resume(s.deps, inp, state());
     expect(sum.stopReason).toBe("develop-hold");
     expect(g.calls.some((x) => x.args[0] === "push")).toBe(false);
+  });
+});
+
+describe("runLoop outcome classes (dinner test)", () => {
+  const dep = (id: string, ...on: string[]): LoopCard => ({
+    ...card(id),
+    dependsOn: on,
+  });
+  const run = (s: ReturnType<typeof setup>, cards: LoopCard[], over = {}) =>
+    runLoop(s.deps, { ...input([]), cards, ...over });
+
+  it("a question holds its card and every card under it; independent cards still run", async () => {
+    const s = setup({ a: held("stop-and-ask") });
+    const sum = await run(s, [
+      card("a"),
+      dep("b", "a"),
+      dep("c", "b"),
+      card("d"),
+    ]);
+    expect(s.ran).toEqual(["a", "d"]);
+    expect(sum.cards.map((c) => c.outcome)).toMatchObject([
+      { reason: "stop-and-ask" },
+      {
+        reason: "parent-held",
+        detail: "depends on a, which is held (question)",
+      },
+      { reason: "parent-held" },
+      { kind: "merged" },
+    ]);
+    const q = s.mem.files.get("/r/app/.rachetari/questions.md") ?? "";
+    expect(q).toContain("## a · stop-and-ask");
+    expect(q).toContain("Unblocks: a, b, c");
+    expect(q).not.toContain("## d");
+  });
+
+  it("runs a card after the cards it depends on, whatever the given order", async () => {
+    const s = setup({});
+    await run(s, [dep("b", "a"), card("a")]);
+    expect(s.ran).toEqual(["a", "b"]);
+  });
+
+  it("a PR-opened parent is not merged: the child waits", async () => {
+    const s = setup({ a: { kind: "pr-opened", url: "u" } });
+    const sum = await run(s, [card("a"), dep("b", "a")]);
+    expect(s.ran).toEqual(["a"]);
+    expect(sum.cards[1]?.outcome).toMatchObject({
+      reason: "parent-held",
+      detail: "depends on a, which has a PR open, not merged",
+    });
+  });
+
+  it("a dependency outside the run must already be merged into the base", async () => {
+    const notMerged = fakeGit([
+      [(a) => a[0] === "cat-file", { code: 1 }],
+      [(a) => has(a, "rev-parse"), { stdout: "tip\n" }],
+      [(a) => has(a, "rev-list"), { stdout: "0\n" }],
+    ]);
+    const s = setup({}, { git: notMerged });
+    const sum = await run(s, [dep("b", "T-0001")]);
+    expect(s.ran).toEqual([]);
+    expect(sum.cards[0]?.outcome).toMatchObject({ reason: "parent-held" });
+    const merged1 = fakeGit([
+      [
+        (a) => a[0] === "log" && a.some((x) => x.includes("card/T-0001")),
+        { stdout: "abc\n" },
+      ],
+      [(a) => has(a, "rev-parse"), { stdout: "tip\n" }],
+      [(a) => has(a, "rev-list"), { stdout: "0\n" }],
+    ]);
+    const t = setup({}, { git: merged1 });
+    await run(t, [dep("b", "T-0001")]);
+    expect(t.ran).toEqual(["b"]);
+  });
+
+  it("only delivered cards count against the card budget", async () => {
+    const s = setup({ a: held("review-blocked"), b: held("stop-and-ask") });
+    const sum = await runLoop(
+      s.deps,
+      input(["a", "b", "c", "d"], { limits: { maxCards: 1 } }),
+    );
+    expect(s.ran).toEqual(["a", "b", "c"]);
+    expect(sum.stopReason).toBe("card-cap");
+    expect(sum.usage.cards).toBe(1);
+    expect(sum.usage.reviewableLines).toBe(4);
+  });
+
+  it("a dirty main checkout is stashed under a named entry, then the card runs", async () => {
+    const s = setup(
+      {},
+      {
+        pf: (n) =>
+          n === 1 ? fail("clean-checkout") : { ok: true, results: [] },
+      },
+    );
+    const sum = await runLoop(s.deps, input(["a"]));
+    expect(s.ran).toEqual(["a"]);
+    const stash = s.git.calls.find((c) => c.args[0] === "stash");
+    expect(stash?.args).toContain(`rachetari ${sum.state.runId} before a`);
+    expect(stash?.args).toContain(":(exclude).rachetari");
+    expect(sum.state.cards[0]?.recovered?.join(" ")).toContain("stashed");
+  });
+
+  it("stops what a card left running, by pid, and checks its port is free", async () => {
+    const wt = worktreePath(repo, "a");
+    let live = [
+      { pid: 1, ppid: 0, cmd: "explorer.exe" },
+      { pid: 2, ppid: 1, cmd: "node owner-server.js" },
+    ];
+    const killed: number[] = [];
+    const procs = {
+      processes: () => Promise.resolve(live),
+      listeners: () =>
+        Promise.resolve(
+          live.some((p) => p.pid === 60)
+            ? [
+                { pid: 60, port: 5173 },
+                { pid: 2, port: 3000 },
+              ]
+            : [{ pid: 2, port: 3000 }],
+        ),
+      killTree: (pid: number) => {
+        killed.push(pid);
+        live = live.filter((p) => p.pid !== pid);
+        return Promise.resolve();
+      },
+    };
+    const s = setup({});
+    s.deps.procs = procs;
+    const inner = s.deps.runCardFn!;
+    s.deps.runCardFn = (d, i) => {
+      // The card starts a dev server from its worktree and a stray from the owner's.
+      live = [
+        ...live,
+        { pid: 60, ppid: 59, cmd: `node ${wt}/node_modules/vite/bin/vite.js` },
+        { pid: 70, ppid: 1, cmd: "node unrelated.js" },
+      ];
+      return inner(d, i);
+    };
+    const sum = await runLoop(s.deps, input(["a"]));
+    expect(killed).toEqual([60]);
+    expect(sum.state.cards[0]?.leftovers).toEqual([
+      {
+        pid: 60,
+        ports: [5173],
+        cmd: expect.stringContaining("vite") as string,
+      },
+    ]);
+    expect(sum.state.cards[0]?.sweep).toEqual({
+      killed: 1,
+      stillRunning: [],
+      busyPorts: [],
+    });
+    expect(live.map((p) => p.pid)).toEqual([1, 2, 70]);
+  });
+
+  it("measures free RAM while a card runs and makes the next preflight need that much", async () => {
+    const seen: Array<number | undefined> = [];
+    let free = 9;
+    const s = setup({});
+    s.deps.preflight = {
+      os: { freeRamGb: () => (free -= 1.5) },
+    } as unknown as LoopDeps["preflight"];
+    s.deps.preflightFn = (i) => {
+      seen.push(i.usage.agentRamGb);
+      return Promise.resolve({ ok: true, results: [] });
+    };
+    await runLoop(s.deps, input(["a", "b"]));
+    expect(seen[0]).toBeUndefined();
+    expect(seen[1]).toBeCloseTo(1.5);
+  });
+
+  it("the report counts holds by class, zeros included", async () => {
+    const s = setup({ a: held("stop-and-ask"), b: held("review-blocked") });
+    await run(s, [card("a"), dep("x", "a"), card("b"), card("c")]);
+    const report = s.mem.files.get("/r/app/.rachetari/run-report.md") ?? "";
+    expect(report).toContain(
+      "Holds by class: infra 0 · check 0 · review 1 · scope 0 · question 1 · blocked 1",
+    );
+    expect(report).toContain("Cards delivered: 1");
+  });
+});
+
+describe("runLoop merge-only retry", () => {
+  it("a reviewed low card whose merge met a dirty checkout is merged again alone, not rebuilt", async () => {
+    let status = " M owner.txt\n";
+    const g = fakeGit([
+      [
+        (a) => a[0] === "status",
+        () => {
+          const s = status;
+          return { stdout: s };
+        },
+      ],
+      [(a) => a[0] === "stash", () => ((status = ""), {})],
+      [(a) => has(a, "rev-parse", "--abbrev-ref"), { stdout: "develop\n" }],
+      [(a) => has(a, "rev-parse"), { stdout: "tip\n" }],
+      [(a) => has(a, "rev-list"), { stdout: "0\n" }],
+      [(a) => has(a, "diff", "--numstat"), { stdout: "3\t1\tsrc/a.ts\n" }],
+    ]);
+    const s = setup(
+      {
+        a: {
+          kind: "held",
+          reason: "develop-not-checked-out",
+          detail: "main checkout has uncommitted changes, first:  M owner.txt",
+        },
+      },
+      { git: g },
+    );
+    const sum = await runLoop(s.deps, input(["a"]));
+    expect(s.ran).toEqual(["a"]);
+    expect(sum.cards[0]?.outcome.kind).toBe("merged");
+    expect(s.git.calls.some((c) => c.args.includes("--no-ff"))).toBe(true);
+    expect(sum.state.cards[0]?.recovered?.join(" ")).toContain("stashed");
+    expect(sum.usage.cards).toBe(1);
+  });
+
+  it("counts a merged card's lines from its merge commit, not the emptied base...card range", async () => {
+    const s = setup({});
+    await runLoop(s.deps, input(["a"]));
+    const diff = s.git.calls.find((c) => c.args[1] === "--numstat");
+    expect(diff?.args).toEqual(["diff", "--numstat", "m1^1", "m1"]);
   });
 });

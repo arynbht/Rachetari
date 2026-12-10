@@ -135,6 +135,7 @@ export function createProcessRunner(): ProcessRunner {
           windowsVerbatimArguments: plan.verbatim,
           stdio: ["pipe", "pipe", "pipe"],
         });
+        if (child.pid !== undefined) spec.onSpawn?.(child.pid);
         const timer = setTimeout(() => {
           timedOut = true;
           killTree(child.pid, () => child.kill());

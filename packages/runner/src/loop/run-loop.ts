@@ -1,4 +1,5 @@
-import { runCard } from "../pipeline/run-card.js";
+import { holdClass } from "../pipeline/hold-class.js";
+import { mergeLow, runCard } from "../pipeline/run-card.js";
 import type {
   CardRunInput,
   CardRunResult,
@@ -12,7 +13,9 @@ import {
   discardCardWork,
   inspectCardBranch,
 } from "./cleanup.js";
-import { renderReport } from "./report.js";
+import { dependencyProblem, orderByDependencies } from "./dependencies.js";
+import { createMachineCare } from "./recovery.js";
+import { renderQuestions, renderReport } from "./report.js";
 import { repushDevelop, REPUSH_BRANCH, syncDevelop } from "./repush.js";
 import type {
   CardState,
@@ -27,15 +30,6 @@ const MINUTE = 60_000;
 
 /** What resume did with a card left running: finished it, held the run, or restarts it. */
 type Recovery = "finished" | "hold" | "restart";
-/** Holds that say the machine or remote is the problem, not the card. */
-const INFRA_HOLDS = new Set([
-  "preflight",
-  "worktree-failed",
-  "develop-not-checked-out",
-  "push-failed",
-  "pr-failed",
-]);
-const MAX_INFRA_IN_A_ROW = 2;
 
 const sumLines = (numstat: string): number =>
   numstat.split("\n").reduce(
@@ -48,6 +42,9 @@ const sumLines = (numstat: string): number =>
     0,
   );
 
+const delivered = (o: Outcome | undefined): boolean =>
+  o?.kind === "merged" || o?.kind === "pr-opened";
+
 function announceOutcome(
   emit: (e: RunEvent) => void,
   cardId: string,
@@ -58,7 +55,8 @@ function announceOutcome(
     emit({ type: "pr-opened", cardId, url: o.url });
   else if (o.kind === "held") {
     emit({ type: "held", cardId, reason: o.reason, detail: o.detail });
-    if (o.reason === "stop-and-ask")
+    const c = holdClass(o);
+    if (c === "question" || c === "scope")
       emit({ type: "question", cardId, detail: o.detail });
   } else if (o.reason === "usage-limit")
     emit({ type: "usage-warning", cardId, detail: o.detail });
@@ -91,6 +89,9 @@ function preflightInput(
       runningAgents: 0,
       reviewableLines: state.usage.reviewableLines,
       cards: state.usage.cards,
+      ...(state.usage.agentRamGb !== undefined
+        ? { agentRamGb: state.usage.agentRamGb }
+        : {}),
     },
     ...(input.validator ? { validator: input.validator } : {}),
     ...(input.machineJsonPath
@@ -99,15 +100,41 @@ function preflightInput(
   };
 }
 
-const isInfra = (o: Outcome): boolean =>
-  (o.kind === "held" && INFRA_HOLDS.has(o.reason)) ||
-  (o.kind === "stopped" && o.reason === "timeout");
+/** Where the loop writes, with the defaults under `<repo>/.rachetari/`. */
+function loopPaths(input: LoopInput) {
+  const dir = `${input.repoPath}/.rachetari`;
+  return {
+    statePath: input.statePath ?? `${dir}/run.json`,
+    reportPath: input.reportPath ?? `${dir}/run-report.md`,
+    questionsPath: input.questionsPath ?? `${dir}/questions.md`,
+  };
+}
+
+/** A fresh run's state: every card pending, each after the cards it depends on. */
+function freshState(input: LoopInput, startedAt: number): RunState {
+  return {
+    v: 1,
+    runId: input.runId ?? `run-${startedAt}`,
+    startedAt,
+    status: "running",
+    usage: { cards: 0, reviewableLines: 0 },
+    cards: orderByDependencies(input.cards).map((card) => ({
+      card,
+      status: "pending",
+    })),
+  };
+}
+
+const realWait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
- * The run loop (refit 4.3): approved cards, one at a time (one lane). Preflight runs
- * before each card. Stops cleanly on the review budget, the card cap, the time cap, a
- * usage limit (never retried), or two infrastructure holds in a row. State goes to disk
- * before and after each step (4.5), so `resume` can pick up after a crash.
+ * The run loop (refit 4.3, outcome classes from the dinner test). Approved cards, one at a
+ * time (one lane), each after the cards it depends on. A held card never stops the run:
+ * infrastructure trouble is cleaned up and retried once, then holds only that card; a
+ * question or a scope hold also holds the cards that depend on it. The run stops only on
+ * a budget (cards, time, review budget, usage limit) or when no card is left to run.
+ * State goes to disk before and after each step (4.5), so `resume` can pick up after a
+ * crash. At the end it writes the report and one batched question list.
  */
 export async function runLoop(
   deps: LoopDeps,
@@ -115,19 +142,11 @@ export async function runLoop(
   resumeState?: RunState,
 ): Promise<RunSummary> {
   const now = deps.pipeline.now;
+  const wait = deps.wait ?? realWait;
   const base = input.base ?? "develop";
   const sessionStart = now();
-  const statePath = input.statePath ?? `${input.repoPath}/.rachetari/run.json`;
-  const reportPath =
-    input.reportPath ?? `${input.repoPath}/.rachetari/run-report.md`;
-  const state: RunState = resumeState ?? {
-    v: 1,
-    runId: input.runId ?? `run-${sessionStart}`,
-    startedAt: sessionStart,
-    status: "running",
-    usage: { cards: 0, reviewableLines: 0 },
-    cards: input.cards.map((card) => ({ card, status: "pending" })),
-  };
+  const { statePath, reportPath, questionsPath } = loopPaths(input);
+  const state: RunState = resumeState ?? freshState(input, sessionStart);
   state.status = "running";
   delete state.stopReason;
   delete state.stopDetail;
@@ -140,11 +159,22 @@ export async function runLoop(
       // a listener must never break a run
     }
   };
-  const pipeline = { ...deps.pipeline, emit };
+  const note = (cardId: string, detail: string): void =>
+    emit({ type: "note", cardId, detail });
+
   const save = (): Promise<void> =>
     deps.store.writeAtomic(statePath, `${JSON.stringify(state, null, 2)}\n`);
   const writeReport = (): Promise<void> =>
-    deps.store.writeAtomic(reportPath, renderReport(state));
+    deps.store.writeAtomic(reportPath, renderReport(state, questionsPath));
+  const care = createMachineCare({
+    deps,
+    repoPath: input.repoPath,
+    state,
+    wait,
+    note,
+    save,
+  });
+  const pipeline = { ...deps.pipeline, proc: care.proc, emit };
   const preflight =
     deps.preflightFn ??
     ((i: PreflightInput) => runPreflight(deps.preflight, i));
@@ -153,7 +183,7 @@ export async function runLoop(
     i: CardRunInput,
   ) => Promise<CardRunResult> = deps.runCardFn ?? runCard;
 
-  /** Merged card: report, then cleanup, each saved before the next. */
+  /** Report, then cleanup for a merge, each saved before the next. */
   const finishCard = async (cs: CardState): Promise<void> => {
     cs.step = "report";
     await save();
@@ -180,6 +210,14 @@ export async function runLoop(
     await writeReport();
   };
 
+  /** Records a hold that ran no agent (blocked, refused, preflight) and finishes the card. */
+  const holdWithoutRun = async (cs: CardState, o: Outcome): Promise<void> => {
+    cs.outcome = o;
+    announce(cs.card.cardId, o);
+    cs.status = "done";
+    await finishCard(cs);
+  };
+
   /**
    * On resume, a merge made locally but never pushed is pushed (develop only, fast-forward
    * only, see repush.ts). A hold leaves the card at step `cleanup` and stops the run.
@@ -204,6 +242,11 @@ export async function runLoop(
     return false;
   };
 
+  const countDelivered = (cs: CardState): void => {
+    state.usage.cards += 1;
+    state.usage.reviewableLines += cs.lines ?? 0;
+  };
+
   /** On resume: a card left `running` is finished, or restarted from a fresh builder. */
   const recover = async (cs: CardState): Promise<Recovery> => {
     if (cs.step === "report" || cs.step === "cleanup") {
@@ -221,7 +264,7 @@ export async function runLoop(
     if (b.state === "merged") {
       cs.outcome = { kind: "merged", sha: b.sha };
       if (!(await repush(cs, b.sha))) return "hold";
-      state.usage.cards += 1;
+      countDelivered(cs);
       announce(cs.card.cardId, cs.outcome);
       await finishCard(cs);
       return "finished";
@@ -240,51 +283,113 @@ export async function runLoop(
     return "restart";
   };
 
-  /** Preflight for one card: a stop, or a hold recorded on the card (`infra` says whose fault). */
+  /**
+   * Preflight for one card. The review budget stops the run; a refused card is a question;
+   * machine trouble is recovered once, then holds only this card.
+   */
   const preflightCard = async (
     cs: CardState,
-  ): Promise<{ stop?: StopReason; infra?: boolean } | undefined> => {
-    const pf = await preflight(preflightInput(input, state, cs));
-    if (pf.ok) return undefined;
-    const failed = pf.results.filter((r) => r.status === "fail");
-    if (failed.some((r) => r.id === "review-budget"))
-      return { stop: "review-budget" };
-    cs.outcome = {
-      kind: "held",
-      reason: "preflight",
-      detail: failed.map((r) => `${r.id}: ${r.reason}`).join("; "),
-    };
-    announce(cs.card.cardId, cs.outcome);
-    cs.status = "done";
-    cs.step = "report";
-    await save();
-    await writeReport();
-    // A bad card is the card's problem; anything else failing is the machine's.
-    return { infra: !failed.every((r) => r.id === "card") };
+  ): Promise<{ stop?: StopReason; held?: boolean } | undefined> => {
+    for (let attempt = 0; ; attempt++) {
+      const pf = await preflight(preflightInput(input, state, cs));
+      if (pf.ok) return undefined;
+      const failed = pf.results.filter((r) => r.status === "fail");
+      if (failed.some((r) => r.id === "review-budget"))
+        return { stop: "review-budget" };
+      const detail = failed.map((r) => `${r.id}: ${r.reason}`).join("; ");
+      const card = failed.find((r) => r.id === "card");
+      if (card) {
+        await holdWithoutRun(cs, {
+          kind: "held",
+          reason: "card-refused",
+          detail: `${card.id}: ${card.reason}`,
+        });
+        return { held: true };
+      }
+      if (attempt > 0) {
+        await holdWithoutRun(cs, { kind: "held", reason: "preflight", detail });
+        return { held: true };
+      }
+      note(cs.card.cardId, `preflight: ${detail}`);
+      await care.recoverMachine(cs, {
+        dirty: failed.some((r) => r.id === "clean-checkout"),
+        lowRam: failed.some((r) => r.id === "slots"),
+      });
+    }
   };
 
-  /** Runs one card through the pipeline and records it. */
-  const execCard = async (
-    cs: CardState,
-  ): Promise<{ stop?: StopReason; infra: boolean }> => {
+  /** One pass through the pipeline, with the card's leftovers found and RAM measured. */
+  const runOnce = (cs: CardState): Promise<CardRunResult> =>
+    care.watch(cs, () =>
+      runCardFn(pipeline, {
+        repoPath: input.repoPath,
+        cardId: cs.card.cardId,
+        cardPath: cs.card.cardPath,
+        filesInScope: cs.card.filesInScope,
+        gate: cs.card.gate,
+        config: input.config,
+        base,
+        ...(input.platform ? { platform: input.platform } : {}),
+      }),
+    );
+
+  /** Runs one card through the pipeline, retrying once after infrastructure trouble. */
+  const execCard = async (cs: CardState): Promise<{ stop?: StopReason }> => {
     const { cardId } = cs.card;
     cs.status = "running";
     cs.step = "run";
     await save();
     emit({ type: "card-started", cardId });
-    const result = await runCardFn(pipeline, {
-      repoPath: input.repoPath,
-      cardId,
-      cardPath: cs.card.cardPath,
-      filesInScope: cs.card.filesInScope,
-      gate: cs.card.gate,
-      config: input.config,
-      base,
-      ...(input.platform ? { platform: input.platform } : {}),
-    });
+    let result = await runOnce(cs);
+    let spent = result.agents.reduce((n, a) => n + a.costUsd, 0);
+    const o = result.outcome;
+    if (holdClass(o) === "infra" && (cs.retries ?? 0) === 0) {
+      announce(cardId, o);
+      cs.retries = 1;
+      const b = await inspectCardBranch(
+        deps.pipeline.git,
+        input.repoPath,
+        cardId,
+        base,
+      );
+      if (b.state === "merged") {
+        // Merged locally, push failed: the retry is the push, never a rebuild.
+        if (await repush(cs, b.sha)) {
+          result = { ...result, outcome: { kind: "merged", sha: b.sha } };
+          cs.recovered = [...(cs.recovered ?? []), "pushed the local merge"];
+        }
+      } else if (
+        o.kind === "held" &&
+        o.reason === "develop-not-checked-out" &&
+        cs.card.gate === "low"
+      ) {
+        // Built, reviewed and integrated; only the merge met trouble: retry the merge alone.
+        await care.recoverMachine(cs, {
+          dirty: await care.mainCheckoutDirty(),
+        });
+        result = {
+          ...result,
+          outcome: await mergeLow(
+            deps.pipeline,
+            input.repoPath,
+            `card/${cardId}`,
+            base,
+          ),
+        };
+      } else {
+        await care.recoverMachine(cs, {
+          dirty: await care.mainCheckoutDirty(),
+          dropWork: true,
+        });
+        result = await runOnce(cs);
+        spent += result.agents.reduce((n, a) => n + a.costUsd, 0);
+      }
+    }
     cs.outcome = result.outcome;
-    cs.costUsd = result.agents.reduce((n, a) => n + a.costUsd, 0);
+    cs.costUsd = (cs.costUsd ?? 0) + spent;
     cs.fixRounds = result.fixRounds;
+    if (result.fixRoundKinds) cs.fixRoundKinds = result.fixRoundKinds;
+    if (result.notes) cs.notes = result.notes;
     announce(cardId, result.outcome);
     if (
       result.outcome.kind === "stopped" &&
@@ -293,17 +398,21 @@ export async function runLoop(
       // Left `running` at step `run`: a resume restarts it from a fresh builder.
       await save();
       await writeReport();
-      return { stop: "usage-limit", infra: false };
+      return { stop: "usage-limit" };
     }
+    // After a merge, base...card is empty: count the merge commit's own change (F12).
+    const range =
+      cs.outcome.kind === "merged"
+        ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
+        : [`${base}...card/${cardId}`];
     const numstat = await deps.pipeline.git.run(
-      ["diff", "--numstat", `${base}...card/${cardId}`],
+      ["diff", "--numstat", ...range],
       input.repoPath,
     );
     cs.lines = numstat.code === 0 ? sumLines(numstat.stdout) : 0;
-    state.usage.cards += 1;
-    state.usage.reviewableLines += cs.lines;
+    if (delivered(cs.outcome)) countDelivered(cs);
     await finishCard(cs);
-    return { infra: isInfra(result.outcome) };
+    return {};
   };
 
   /**
@@ -332,7 +441,6 @@ export async function runLoop(
         (await syncBase()));
   await save();
   let stop: StopReason | undefined;
-  let infraInARow = 0;
   for (const cs of state.cards) {
     if (cs.status === "done") continue;
     const rec: Recovery =
@@ -340,15 +448,29 @@ export async function runLoop(
     if (rec === "finished") continue;
     stop = await beforeCard(rec);
     if (stop) break;
+    await care.sweepEarlier();
+    const blocked = await dependencyProblem(
+      deps.pipeline.git,
+      { repoPath: input.repoPath, base, cards: state.cards },
+      cs,
+    );
+    if (blocked) {
+      await holdWithoutRun(cs, {
+        kind: "held",
+        reason: "parent-held",
+        detail: blocked,
+      });
+      continue;
+    }
     const pf = await preflightCard(cs);
-    const step = pf ?? (await execCard(cs));
-    if (step.stop) {
-      stop = step.stop;
+    if (pf?.stop) {
+      stop = pf.stop;
       break;
     }
-    infraInARow = step.infra ? infraInARow + 1 : 0;
-    if (infraInARow >= MAX_INFRA_IN_A_ROW) {
-      stop = "infra-holds";
+    if (pf?.held) continue;
+    const step = await execCard(cs);
+    if (step.stop) {
+      stop = step.stop;
       break;
     }
   }
@@ -357,6 +479,7 @@ export async function runLoop(
   if (stop) state.stopReason = stop;
   await save();
   await writeReport();
+  await deps.store.writeAtomic(questionsPath, renderQuestions(state));
   const reason: StopReason = stop ?? "complete";
   emit({ type: "run-stopped", reason });
   return {
