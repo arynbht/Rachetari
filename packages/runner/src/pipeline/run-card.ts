@@ -109,8 +109,17 @@ export async function runCard(
     });
     return r;
   };
-  /** A non-ok agent ends the card: usage-limit and timeout stop the run, the rest hold. */
+  /**
+   * A non-ok agent ends the card: usage-limit and timeout stop the run, the rest hold. A
+   * builder that stopped to ask (its report has a `STOPPED:` line) holds on its question.
+   */
   const agentStop = (r: AgentResult): Outcome | undefined => {
+    const asked = r.role === "builder" ? stoppedLine(r.text) : undefined;
+    if (r.kind === "ok" && asked)
+      return held(
+        "builder-question",
+        `${asked} (the question is under "Questions for me" in ${input.cardPath} on card/${input.cardId})`,
+      );
     if (r.kind === "ok") return undefined;
     const detail = `${r.role}: ${r.error ?? r.kind}`;
     if (r.kind === "usage-limit")
@@ -304,6 +313,11 @@ async function openPullRequest(
   return pr.ok
     ? { kind: "pr-opened", url: pr.url }
     : held("pr-failed", pr.error);
+}
+
+/** The builder's `STOPPED: ...` line (its role file's way to stop and ask), if any. */
+function stoppedLine(text: string): string | undefined {
+  return /^\s*STOPPED:\s*(.+)$/m.exec(text)?.[1]?.trim();
 }
 
 /** A diff that needs the owner (question) or touches a file out of scope (scope). */

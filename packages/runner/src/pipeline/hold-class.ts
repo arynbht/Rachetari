@@ -24,6 +24,7 @@ const CLASS_OF: Record<HeldReason, HoldClass> = {
   "review-blocked": "review",
   "out-of-scope": "scope",
   "stop-and-ask": "question",
+  "builder-question": "question",
   "card-refused": "question",
   "parent-held": "blocked",
 };

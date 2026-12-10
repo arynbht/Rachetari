@@ -123,6 +123,7 @@ export type HeldReason =
   | "worktree-failed"
   | "builder-failed"
   | "stop-and-ask"
+  | "builder-question"
   | "out-of-scope"
   | "checks-failed-twice"
   | "review-blocked"

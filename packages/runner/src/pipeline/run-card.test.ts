@@ -368,3 +368,29 @@ describe("runCard outcome classes (dinner test)", () => {
     expect(bodies[0]).toContain("- src/a.ts:3: name could be clearer");
   });
 });
+
+describe("runCard builder questions", () => {
+  it("a builder that stops to ask holds the card as a question, before checks or review", async () => {
+    const s = scenario({
+      claude: (x) =>
+        isReviewer(x)
+          ? undefined
+          : {
+              stdout: claudeJson({
+                result:
+                  "A1 UNTESTED\nSTOPPED: the card needs date-fns, a new dependency",
+              }),
+            },
+    });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({
+      kind: "held",
+      reason: "builder-question",
+    });
+    expect((r.outcome as { detail: string }).detail).toContain(
+      "the card needs date-fns, a new dependency",
+    );
+    expect(r.agents.map((a) => a.role)).toEqual(["builder"]);
+    expect(s.specs.filter((x) => x.bin !== "claude")).toHaveLength(0);
+  });
+});
