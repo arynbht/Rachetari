@@ -27,7 +27,11 @@ Day doc: $ARGUMENTS
    check, a `BACKLOG.md` line, a number. When there is none, add the question "Keep
    <card>? It fixes no measured problem" with the recommended answer "drop", unless the
    doc marks it Must. Agreeing is not the default: say when an idea doesn't earn its
-   place.
+   place. Name at most three skills per card, and check each exists as
+   `skills/<name>/SKILL.md` or `.claude/skills/<name>/SKILL.md`. For one that doesn't,
+   add the question "Install <name> for <card>?" (recommended: yes, copied unchanged with
+   its license from Rachetari's `skills/` folder) or drop it from the card. The runner's
+   preflight refuses a card whose skills are missing.
 4. Write the cards to a JSON file and run the helper. It does the arithmetic, so don't
    do it by hand:
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards to the
