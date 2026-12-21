@@ -15,8 +15,9 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
   - the runner fixes from the postmortem;
   - refit 4.15 (PR mode) and 4.18 (judge at the end of a run);
   - packages 4.19 to 4.23 written.
-- Checks on 2026-12-21: typecheck passes, eslint is clean, vitest gives 583 passed and
-  3 skipped. The desktop app's tests and e2e were not run (UNTESTED).
+- Checks on 2026-12-21, after the last commit: typecheck passes, eslint and prettier
+  are clean, and the whole vitest suite gives 92 files, 740 passed, 3 skipped (desktop
+  unit tests included). Desktop e2e was not run (UNTESTED).
 - A real `rachetari run` with the end-of-run judge has never been done (UNTESTED).
 - **Blocked:** GitHub refuses pushes from cloud sessions (Claude GitHub App not
   connected). Until the owner reconnects, this branch exists only in that container.
@@ -27,14 +28,15 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 - [open PR #127] Pilots postmortem.
 - [open PR #128] Dinner-test PR 1, runner outcome classes.
 - [in flight claude/hopeful-lovelace-mqxzmi] Refit 4.15 and 4.18: built, unit-tested.
-- [planned, not started] Kit fixes for any project:
-  - neutral builder and reviewer roles (F6, F28);
+- [in flight claude/hopeful-lovelace-mqxzmi] Kit fixes for any project, done and
+  unit-tested:
+  - neutral builder and reviewer role files, with the check commands in the brief (F6,
+    F28);
   - `.rachetari/` added to `.gitignore` (F7);
-  - preflight refuses a card whose skills are missing (F25);
-  - eslint ignores `.claude/**`;
-  - Rivetari names left over.
-- [planned, not started] Mark F4, F14, F15 and the npm ci risk in
-  `docs/workstep-trial-findings.md`.
+  - preflight refuses a card whose skills are missing (F25, first half);
+  - eslint, vitest and prettier ignore `.claude/worktrees/`;
+  - trial findings marked.
+- [planned, not started] F25 second half: `/plan` installs the skills a card names.
 - [planned, not started] Refit 4.19 to 4.23 (records, `rachetari status`, queue and
   workers, Open Design trial, SEO and Coolify checklist lines).
 - [planned, blocked on push] Remote cleanup:
@@ -48,6 +50,15 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 - Wire `NOW.md` into the process: a line in `CLAUDE.md`, `/handoff` for sessions without
   a card, and a new `/pickup` skill. This is agent config, so it needs a yes.
 - Which items from `docs/pstack-lessons.md` §2 "Take now" to build.
+- The Rivetari rename that's left is all contract: the npm package names, the `rivetari`
+  bin, the `.rivetari/` paths, the judge's PR-comment markers and `refs/rivetari/*`
+  (refit 1.7, "needs you"). Rename them as one package, still reading the old markers,
+  or keep them.
+- This repo's own `.claude/agents/builder.md` is the manual line's, and there is no
+  `reviewer.md`. Before `rachetari run` drives this repo, the manual line's files need
+  new names, or the runner needs its own role path (BACKLOG, Parked).
+- `eslint.config.js` and `vitest.config.ts` now ignore `.claude/worktrees/` (a lint and
+  test config change, made under "fix everything noted"). Revert it if you disagree.
 - Rotate the Turso token pasted in chat on 2026-12-09 (not confirmed done).
 
 ## Owner's rulings this session, word for word
@@ -63,5 +74,6 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 
 ## Next move
 
-Push this branch once GitHub is reconnected. Then work through the kit fixes above, one
-commit each, starting with the neutral role files.
+Push this branch once GitHub is reconnected, and open one draft PR for it. Then the owner
+picks from the open calls; with no answer, start F25's second half (`/plan` installs
+named skills) or refit 4.19 (records and budgets).
