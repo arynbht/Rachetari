@@ -12,12 +12,19 @@ Note from me: $ARGUMENTS
    point.
 2. Find the resume point.
    - On a card branch (`card/<id>`), or when my note names a card: the card is the resume
-     point. Follow rule 1 of "How work is done here" in `CLAUDE.md` and stop reading this
-     skill.
+     point. Run the branch check below, then follow rule 1 of "How work is done here" in
+     `CLAUDE.md` and stop reading this skill.
    - Otherwise run `node ${CLAUDE_SKILL_DIR}/latest-now.mjs`. It lists the branches whose
      `NOW.md` changed, newest first. Take the newest, unless my note names a branch. If it
      isn't the current branch, check it out (fast-forward only) before you go on. If no
      branch has a `NOW.md`, say so and ask me what to work on.
+
+   Branch check, once you are on the branch you will work on: run
+   `node "${CLAUDE_SKILL_DIR}/branch-age.mjs"`. Exit 1 means it printed a `WARNING` line:
+   the branch is more than a day old or about 10 commits ahead of the integration branch,
+   with no open PR. Tell me that line first, word for word, and suggest a draft PR before
+   more work goes on the branch. Exit 2 or a missing script: say the check didn't run, and
+   why. Neither stops the pickup.
 3. Read `NOW.md` in full. Read only the files it points to, and only when the next move
    needs them.
 4. Check each claim against the real state before you build on it:
@@ -30,6 +37,7 @@ Note from me: $ARGUMENTS
 
    A claim that doesn't hold gets fixed in `NOW.md` now, with what you found.
 5. Tell me, in this order:
+   - the branch check's `WARNING` line, if it printed one;
    - where the last session stopped (branch, last commit, date);
    - what you inherited and checked, and anything you found wrong;
    - the owner's open calls from `NOW.md`, word for word;

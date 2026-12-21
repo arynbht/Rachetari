@@ -50,6 +50,13 @@ Day doc: $ARGUMENTS
    add the question "Install <name> for <card>?" (recommended: yes, copied unchanged with
    its license from Rachetari's `skills/` folder) or drop it from the card. The runner's
    preflight refuses a card whose skills are missing.
+
+   Ideas: read the "## Ideas" section of `BACKLOG.md` and any `[idea]` line under
+   "## Parked" (`/park --idea` writes them). Turn an idea into a card only when it fixes
+   a measured problem or serves the day doc's outcome, and treat it like any other new
+   thing in this step. In step 6, list each idea once: the card it became, "kept" (not
+   this time), or "drop?" with one line of why. Do not edit `BACKLOG.md`.
+
 4. Write the cards to `days/<date>-plan.json` (never `floorplan/plan.json`, which is
    floorplan's) and run the helper. It does the arithmetic, so don't
    do it by hand:
