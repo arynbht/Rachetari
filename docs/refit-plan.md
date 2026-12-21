@@ -557,6 +557,61 @@ what that foreman did by hand. Do them in this order; each is one branch and one
 approved cards produces a PR per card, with at least two cards building at once, no card
 built on a missing dependency, and a review block fixed in the same run.
 
+### Phase 4c: Patterns taken from other tools (owner, 2026-12-21)
+
+The owner looked at Claude SEO, Archify, Open Design, Coolify, Paperclip, cmux and
+cmux-team. Each pattern below is taken as an idea, never as code or a dependency, and
+only because it answers a failing the postmortem measured. Order: 4.19 and 4.20 first
+(cheap, and they produce the data), then 4.16 as 4.21's queue, then 4.22 and 4.23.
+
+- **4.19 Records and budgets** (from Paperclip's per-agent budgets and audit log;
+  postmortem failing 7, "nothing was measured").
+  - The runner appends every `RunEvent` to `.rachetari/events.ndjson` (local, not
+    committed), with a timestamp. This is the audit log and Phase 7's feed (7.1).
+  - On every delivered card (merged or PR opened) the runner appends the card's line to
+    `metrics/cards.ndjson` through `scripts/metrics.mjs`'s format: cost and tokens per
+    agent, fix rounds, verdict, lines. `mine` stays null. This is dinner-test PR 5.
+  - `rachetari.json` `budget.cardUsd`: when a card's agents pass it, the card holds
+    (`check` class) and the run goes on.
+  - Check: a fake run of two cards writes two metrics lines and an events file whose
+    lines parse; a card whose fake agents cost more than `cardUsd` ends held.
+- **4.20 Status and notifications** (from cmux's sidebar and needs-input ring; replaces
+  most of the shell's job; plan 4.8 and Phase 7, without new views).
+  - `rachetari status`: one line per card of the current or last run, from `run.json`
+    and `events.ndjson`: id, step, branch, PR, last event, cost. `--watch` redraws on
+    change.
+  - A notifier reads the events: held, question, run finished or stopped. On Windows a
+    toast (PowerShell, no dependency); elsewhere `notify-send` or `osascript` when
+    present; optionally a phone push to a private topic URL from `rachetari.json`.
+  - Interactive sessions: a Claude Code `Notification` hook calls the same notifier.
+  - Check: a fake event stream gives the expected status lines; each event kind reaches
+    the notifier once; no notifier present means no error.
+  - Then the Electron shell is frozen. After two weeks of runs with `rachetari status`,
+    it moves to an archive branch if it wasn't opened.
+- **4.21 Work queue and workers** (from cmux-team's idle conductors pulling work; this is
+  how 4.16 lanes is built).
+  - Cards form a queue. Up to `slots` workers (`machine.json`, at most 3) each take the
+    next card whose dependencies are met and whose files in scope don't overlap a running
+    card. Builds and reviews run in workers; merges and pushes take one `develop` lock.
+  - Prerequisite (see 4.16): machine care tracks roots and leftovers per card.
+  - Check: as 4.16.
+- **4.22 A design direction before UI cards** (from Open Design; postmortem failing 1).
+  - First a trial: Open Design on WorkStep's next UI card, unchanged, outside the runner.
+    If it gives a direction the owner keeps, it is the design step and nothing is built.
+  - Otherwise: for a day doc with UI work, `/plan` writes two or three static direction
+    prototypes under `design/directions/`, using the design skills as text (D-20). The
+    owner's pick becomes `DESIGN.md`; UI cards name it under "Skills" and preflight
+    refuses a card whose named skill or design file is missing (postmortem rec 2, F25).
+  - Check: the owner keeps the direction, and the UI cards built on it pass review
+    without a "generic" note.
+- **4.23 Checklist lines per kind of repo** (from Claude SEO and Coolify; postmortem
+  failing 8).
+  - `/setup` adds SEO and AI-search lines to `CHECKLIST.md` for repos that serve a
+    website, and offers the Claude SEO plugin there. It writes nothing for other repos.
+  - The CD template (3.5) gains a Coolify target only when a repo deploys to one.
+  - Check: `/setup`'s smoke test on a web scratch repo adds the lines; on a library
+    scratch repo it adds none.
+
 ### Phase 5: Planning from a day document
 
 - **5.1 Day doc template, `days/<date>.md`:**
