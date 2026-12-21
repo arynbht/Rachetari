@@ -251,3 +251,12 @@ beside it", "still fails a deleted comment swapped for an unrelated one"), becau
 call `diffRules` and `parseAddedLines`, which stay behind.
 
 New, not copied: `kit/setup/comment-report.test.ts`.
+
+## 2026-12-21 · unslop
+
+Not from Rivetari: `plugins/pstack/skills/unslop/SKILL.md` from michael-denyer/pstack-claude
+at `ef14a979d2c0769e98d11ec2d45ac0a41ceaea6c`, read from a clone and copied unchanged to
+`skills/docs/unslop/SKILL.md`. One file, blob `8758ce00d4369e719712c397cbdeb6b84bc77254`,
+2,349 bytes, MIT. The repo's `LICENSE` is copied beside it, and `NOTICE.md` names both
+copyright holders (Lauren Tan for pstack, Michael Denyer for the port). Taken under
+`docs/pstack-lessons.md` §3, item 9.

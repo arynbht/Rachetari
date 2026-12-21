@@ -194,12 +194,13 @@ Each line is one commit or a few. Status is kept here as the work goes.
    one sentence on what waits, then one bullet per call with the pick, evidence and risk.
    Status: planned.
 9. **`unslop` as a taken skill.** `skills/docs/unslop/` with its notice, listed in
-   `skills/INDEX.md`. Status: planned.
+   `skills/INDEX.md`. Status: done 2026-12-21.
 10. **`/plan` restates the goal and judges ideas.** A first step: restate the owner's goal
     in your own words; for each idea, name the measured problem it fixes or say "none".
     Status: planned.
 11. **Glossary.** `docs/glossary.md`. Status: planned.
-12. **Secret scan.** Owner call (CI dependency). Status: waiting on the owner.
+12. **Secret scan.** Status: already there: CI's `ci` job runs gitleaks (pinned) before
+    lint.
 
 Deferred to their packages: one state file per card (4.21), CI-state test fixtures for PR
 watching (4.20, 4.21), measurement checks (4.19), a verify skill for web repos (5.x),
