@@ -36,8 +36,6 @@ import {
   NowRepoRequest,
   NowSelectRequest,
   NowState,
-  PingRequest,
-  type PingResponse,
   RepoFetchRequest,
   RepoList,
   RepoRemoveRequest,
@@ -460,15 +458,6 @@ async function registered(asked: string): Promise<string> {
 }
 
 function registerIpcHandlers(): void {
-  ipcMain.handle(IpcChannel.Ping, (_event, raw: unknown) => {
-    const request = PingRequest.parse(raw); // re-validate the renderer's request
-    const response: PingResponse = {
-      reply: `pong: ${request.message}`,
-      version: app.getVersion(),
-    };
-    return response;
-  });
-
   ipcMain.handle(IpcChannel.ReposList, async () =>
     RepoList.parse(await listRepos()),
   );

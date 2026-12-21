@@ -7,7 +7,6 @@ import { z } from "zod";
 
 /** Allow-listed channel names. The preload exposes exactly these. */
 export const IpcChannel = {
-  Ping: "app:ping",
   ReposList: "repos:list",
   ReposAdd: "repos:add",
   ReposRemove: "repos:remove",
@@ -58,16 +57,6 @@ export const IpcChannel = {
 } as const;
 
 export type IpcChannelName = (typeof IpcChannel)[keyof typeof IpcChannel];
-
-// app:ping — a smoke round-trip proving the typed, validated bridge works.
-export const PingResponse = z.object({
-  reply: z.string(),
-  version: z.string(),
-});
-export type PingResponse = z.infer<typeof PingResponse>;
-
-export const PingRequest = z.object({ message: z.string().min(1).max(200) });
-export type PingRequest = z.infer<typeof PingRequest>;
 
 // Repos — local repo folders the user has added (persisted in userData).
 export const RepoEntry = z.object({
