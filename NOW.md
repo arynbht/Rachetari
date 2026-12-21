@@ -49,7 +49,6 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
   GitHub App on the repo). Every push depends on it.
 - Wire `NOW.md` into the process: a line in `CLAUDE.md`, `/handoff` for sessions without
   a card, and a new `/pickup` skill. This is agent config, so it needs a yes.
-- Which items from `docs/pstack-lessons.md` §2 "Take now" to build.
 - The Rivetari rename that's left is all contract: the npm package names, the `rivetari`
   bin, the `.rivetari/` paths, the judge's PR-comment markers and `refs/rivetari/*`
   (refit 1.7, "needs you"). Rename them as one package, still reading the old markers,

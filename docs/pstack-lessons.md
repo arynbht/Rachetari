@@ -1,8 +1,9 @@
 # Project memory across machines, and what to take from pstack
 
 Written 2026-12-21. Source read: `michael-denyer/pstack-claude` at its main branch (the
-Claude Code port of Lauren Tan's pstack, MIT). About 75 skills, 22 playbooks, 25
-principles. Install: `/plugin marketplace add michael-denyer/pstack-claude`. This note
+Claude Code port of Lauren Tan's pstack, MIT). 74 skills (25 of them principles), 22 playbooks, 4
+agents. Install: `/plugin marketplace add michael-denyer/pstack-claude`. §2 lists all of it; §3 is
+the ordered work list for this repo. This note
 takes ideas and short text, not the plugin.
 
 ## 1. Owning project memory without Claude's memory
@@ -57,139 +58,151 @@ Rules that make it hold:
 Wiring it into `CLAUDE.md`, `/handoff` and a new `/pickup` skill is agent config. That
 change waits for the owner's yes (CLAUDE.md rule 4).
 
-## 2. pstack's lessons, ranked for Rachetari
+## 2. Everything in pstack, and whether it helps
 
-pstack's core idea: **when an agent repeats a mistake, change the repo so the mistake
-can't happen. Writing another instruction doesn't count.** The skills and principles
-apply that idea. Each line below names the pstack source, the Rachetari failing it
-answers, and the change.
+Read 2026-12-21 from `michael-denyer/pstack-claude`: 74 skills (25 of them principles),
+22 playbooks, 4 agents, and the repo's own tooling. "Helps" means it helps a solo
+developer working with Claude Code, whatever the project. "Here" says how it stands in
+Rachetari: **take** (in §3), **have** (Rachetari already does it), **later** (with a
+planned package), or **no**.
 
-### Take now (text or a small script, no new dependency)
+### Code quality and review
 
-1. **Rule table: each rule paired with what enforces it.** (`correct`,
-   `principle-encode-lessons-in-structure`.) Most of Rachetari's rules are prose. The
-   2026-11-25 incidents became three rule files (`.claude/rules/search.md`,
-   `memory-limits.md`, `test-runs.md`). Nothing enforces them, so they are a symptom.
-   Change: add a table to `CLAUDE.md` pairing each rule with its enforcer, or "nothing
-   yet". Then move enforceable rules into code:
-   - `guard-commands.mjs` refuses `grep -r` and `{m,n}` with three-digit counts.
-   - A test wrapper refuses to start while another vitest is running.
+| Item                                               | What it does                                                                                                                                                                                                                                                                             | Helps       | Here                                                                                                    |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------- |
+| `no-comments` + `comment-sicko` agent              | A fresh agent deletes narration, banners, dead code and excuse comments. It keeps license headers, rules set by a dependency or platform, public API docs and issue links. It flags a suppression that hides a real bug. Excuse comments get a `MUST KILL` mark on the code they excuse. | yes         | take (§3, 4)                                                                                            |
+| `deslop`                                           | Removes AI slop from a diff: extra comments, odd defensive checks, `any` casts, deep nesting.                                                                                                                                                                                            | yes         | have (`skills/quality/deslop`)                                                                          |
+| `unslop`                                           | 33 numbered rules for AI-free prose (no em dashes, no "leverage", one hedge at most).                                                                                                                                                                                                    | yes         | take (§3, 9)                                                                                            |
+| `thermo-nuclear-code-quality-review`               | Strict structure review: no file over 1,000 lines, no stray conditionals, no pass-through wrappers.                                                                                                                                                                                      | yes         | have (lint: 500 lines, complexity 20); its "no stray conditionals" goes in the reviewer role (§3, 6)    |
+| `thermo-nuclear-review`, `thermos`                 | Deep bug and security audit, and both reviews in parallel.                                                                                                                                                                                                                               | yes, costly | no (one reviewer per card; parallel reviewers break the memory limits)                                  |
+| `interrogate`                                      | Several models try to break a change.                                                                                                                                                                                                                                                    | yes, costly | no                                                                                                      |
+| `blast-radius`                                     | Finds what a change breaks elsewhere, and proves the one fact it's safe because of by running code.                                                                                                                                                                                      | yes         | take as a reviewer rule (§3, 6)                                                                         |
+| `typescript-best-practices`                        | Unions over optional-field bags, brands, no `as`, `never` exhaustiveness, parse at the boundary.                                                                                                                                                                                         | yes         | have (strict TS, 1 `any` in source); exhaustiveness lint needs type-aware lint, later                   |
+| `make-pr-easy-to-review`                           | Regroups commits and rewrites the PR body; checks the tree is unchanged after a history rewrite.                                                                                                                                                                                         | yes         | later (the runner writes PR bodies)                                                                     |
+| `get-pr-comments`, `fix-ci`, `fix-merge-conflicts` | Summarise review comments; fix failing checks one at a time; resolve conflicts and rebuild.                                                                                                                                                                                              | yes         | no (Claude Code's own PR tools cover them)                                                              |
+| `babysit`                                          | Drives an open PR to mergeable.                                                                                                                                                                                                                                                          | yes         | no (the runner owns its PRs; you merge)                                                                 |
+| `bugbot-triage` reference                          | Each bot comment is fix, dismiss (with a reason) or ask. Learned skip patterns are kept with a confidence.                                                                                                                                                                               | yes         | take as a reviewer rule (§3, 6)                                                                         |
+| `tdd`                                              | Failing test first, and quote the failure itself, not the assertion line. Skip the test when it would be bad.                                                                                                                                                                            | yes         | have (`testing/test-driven-development`); the "quote the failure" rule goes in the builder role (§3, 7) |
 
-   A rule stays prose only when it needs judgment.
+### Planning and understanding
 
-2. **One source for copied files.** (pstack's generator: facts stamped from one source,
-   CI fails on a stale copy.) Measured 2026-12-21: `.claude/skills/{card,done,handoff,park}`
-   differ from `kit/setup/templates/skills/` by 5, 52, 6 and 13 lines. The repo runs older
-   copies of its own kit. Change: one source, plus a check (a test, or the `/setup` smoke
-   test) that fails when the copies differ.
-3. **Owner rulings, word for word.** (`recall` step 5, `session-pickup` step 2: "An agent
-   summary is not the original ruling, and copies of one summary in several notes are
-   one evidence chain.") Rachetari records rulings as summaries ("the recommended (owner,
-   2026-12-21)"). Change: quote the owner's sentence next to the summary in
-   `open-questions.md` and `DECISIONS.md`.
-4. **Pause and pickup for sessions without a card.** (`pause-safely`, `session-pickup`.)
-   See section 1. The useful parts of their checklist:
-   - Stop at a safe point.
-   - Make no irreversible move to pause.
-   - Commit as `wip:`, saying in one line if the tree is broken.
-   - The note says what was verified and what wasn't.
-   - On pickup, redo nothing that is already done, and verify claims before building
-     on them.
-5. **Attack the premise after two failures.** (`principle-attack-the-premise`.) If two
-   fixes that share one premise fail the same check, write the premise down and test it
-   before trying a third fix. The runner already allows one fix round per stage. Change:
-   when a card is held after a failed fix round, the question in `questions.md` names the
-   premise both attempts shared, not just the failing output. One line in the fixer
-   prompt and in the report.
-6. **Lead with what waits on the owner.** (`ketchup`'s reply contract.) Change for the run
-   report and `questions.md`:
-   - Open with one sentence naming what waits on the owner, or saying nothing does.
-   - Give each call its own bullet: the call, the agent's pick, what it changes, the
-     evidence and the risk.
-   - Never put a count where the list should be.
+| Item                                                       | What it does                                                                                       | Helps       | Here                                                       |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------- |
+| `architect`                                                | Sketch two shapes (types, signatures, modules) before code; pick the one with one owner per state. | yes         | have (`/plan`, `spec-driven-development`)                  |
+| `arena`, `swarm`                                           | N parallel attempts merged; N parallel workers.                                                    | yes, costly | no                                                         |
+| `how`, `why`, `teach`                                      | Code walkthrough; design history with citations; both woven into an explanation.                   | yes         | no (floorplan answers "how"; `DECISIONS.md` answers "why") |
+| `figure-it-out`                                            | An auditable plan for big migrations, with a hypothesis loop.                                      | yes         | no (the refit plan does this)                              |
+| `in-your-own-words`                                        | Restate the user's goal before acting.                                                             | yes         | take into `/plan` (§3, 10)                                 |
+| `sharpen`, `reframe`                                       | Make a task deeper, not bigger; teach the expert words for it.                                     | some        | no (personal commands; install user-level if wanted)       |
+| `bro`                                                      | Say the last message plainly.                                                                      | some        | no                                                         |
+| `benchmark-checklist`, `explain-the-number`                | Vet a measurement before reporting it.                                                             | yes         | later (with metrics, 4.19)                                 |
+| `create-verification-skill`, `maintain-verification-skill` | Generate a skill that drives your app like a user, with a feature map, and keep it current.        | yes         | later (a kit package for web repos)                        |
+| `create-formal-verification-skill`, `statechart`           | TLA+ or Lean proofs of the riskiest property.                                                      | niche       | no                                                         |
 
-   This is the format for 4.20 `rachetari status`.
+### Memory and handoffs
 
-7. **A glossary.** (`CONTEXT.md`: names for the concepts design discussions keep reaching
-   for.) Rachetari's names drift: Rivetari or Rachetari; card, lane, worker, foreman,
-   army mode; judge or reviewer. Agents and portfolio readers both pay for that. Change:
-   `docs/glossary.md`, one line per term, used by reviews.
-8. **Candor over agreement.** (poteto-mode, Autonomy: "No is an acceptable answer ... A
-   recommendation is a judgment, not a validation.") This answers the snowballing the
-   owner described. Change: one line in the planning skill (`/plan`): when an idea is
-   offered, say whether it earns its place, with the measured failing it fixes or "none".
-   Pair it with `in-your-own-words` (restate the owner's goal before acting) as an
-   optional `/plan` step.
+| Item                                       | What it does                                                                                            | Helps             | Here                                                   |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------ |
+| `pause-safely`, `session-pickup` playbooks | Stop at a safe point and leave a note a cold start can resume from; on pickup, verify and redo nothing. | yes               | take (§3, 1)                                           |
+| `resume.mjs` storage                       | Resume notes under `.git/`, so they stay on one machine.                                                | no for 4 machines | no (use `NOW.md` in git)                               |
+| `recall`                                   | Rebuilds recent context from chats and the shared record; status tags per thread.                       | yes               | take the tags (§3, 1)                                  |
+| `ketchup`                                  | Catch-up that opens with what waits on you; each item has a pick, evidence and risk.                    | yes               | take for run reports (§3, 8)                           |
+| `show-me-your-work`                        | Append-only decision log, evidence as pointers.                                                         | yes               | have, in part (`DECISIONS.md`); runner records in 4.19 |
+| `reflect`                                  | Mine a session for lessons and route each to a skill edit.                                              | yes               | later (run it by hand at session end)                  |
+| `automate-me`                              | Turn your habits into a personal `-mode` skill.                                                         | yes               | no (user-level, outside the repo)                      |
+| `what-did-i-get-done`                      | Summary of your commits over a date range.                                                              | yes               | no (`git log`; `rachetari status` later)               |
 
-### Take with the package already planned
+### Making rules stick
 
-9. **Give each lane its own state.** (`principle-separate-before-serializing-shared-state`:
-   "Two workers writing their own field into one `state.json` is still shared
-   mutation.") Lanes are now the default (up to 3). Two pieces of shared state are still
-   unsafe:
-   - The single `roots` set in machine care.
-   - The one `.rachetari/run.json`.
+| Item                                            | What it does                                                                                                                            | Helps | Here                                              |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------- |
+| `correct`                                       | Find mistakes agents repeat and make each impossible: architecture, then types, then a lint, then a test, docs last. Keep a rule table. | yes   | take (§3, 3)                                      |
+| `no-prose`                                      | Replace enforceable prose rules with checks; prune the rest by blinded ablation.                                                        | yes   | take the first half (§3, 3); ablation no          |
+| Generator with `--check` (`tools/generate.mjs`) | One source per fact, stamped into copies; CI fails on a stale copy.                                                                     | yes   | take (§3, 2)                                      |
+| `CONTEXT.md` glossary                           | One line per concept the design discussions use.                                                                                        | yes   | take (§3, 11)                                     |
+| `changes/` fragments                            | Each change writes its own changelog file; a release folds them. No conflicts between branches.                                         | yes   | have (parked lines live in each card)             |
+| `setup-pstack`, `models.json`                   | Model and effort per role.                                                                                                              | yes   | have (`models.roles` in `rachetari.json`)         |
+| `poteto-mode` router + SessionStart hook        | Routes every task to a playbook; always on.                                                                                             | no    | no (19 KB every session; fights the card process) |
+| `poteto-help`                                   | Help for pstack itself.                                                                                                                 | no    | no                                                |
 
-   For 4.21 (queue and workers): one state file per card (`.rachetari/cards/<id>.json`)
-   and one leftovers record per lane, merged only when read. The kit already moved
-   parked lines into each card's `CARD.md` for the same reason. The repo's own
-   `/handoff` hasn't caught up (item 2).
+### Principles (25)
 
-10. **Idempotent steps that recognize stale leftovers.** (`principle-make-operations-idempotent`:
-    work out each step from the state that exists, and let the next run recognize
-    anything the last run left behind as stale.) The runner mostly does this: the sweep,
-    `attachCard` checking the branch, and F15 tags. For 4.21: a claimed queue item
-    carries its machine and process id, so a crashed worker's claim is visibly stale.
-    Write each file to a temporary path, then rename it into place.
-11. **Models and effort per role.** (`setup-pstack`, `models.json`: verification runs on
-    the cheap model, judgment one step lower, the strongest model only when two xhigh
-    runs failed.) Refit 3.1 already plans this, citing pstack. Change: `rachetari.json`
-    `models: { builder, reviewer, fixer }` with effort. The reviewer and check fixer
-    default to a cheaper model than the builder.
-12. **CI-state edge cases for PR mode.** (`watch-pr` replay fixtures: a cancelled check
-    next to green ones, an approval-gated run, a PR with no checks.) `deliver: "pr"` now
-    opens PRs. When 4.20 or 4.21 starts watching their CI, these three cases are its first
-    tests. Each of them fooled a "wait until green" loop.
-13. **Decision trail for unattended runs.** (`show-me-your-work`.) This is 4.19's
-    `events.ndjson`. Take the rules:
-    - Append only; a wrong call gets a new row that supersedes it.
-    - Evidence is a pointer, never a paragraph.
-    - One row per decision, not per action.
-    - Rows that start with `= + - @` are escaped.
-14. **A project `verify` skill.** (`create-verification-skill`: generates a skill that
-    drives the app the way a user does, with a feature map.) Useful for portfolio repos
-    (web apps): the reviewer runs it instead of trusting a self-report. Fits a later kit
-    package (5.x).
-15. **A fresh agent per fix round, and a closed gate when no reviewer can run.**
-    (poteto-mode, Subagents.) This confirms what Rachetari already does: a fresh
-    reviewer, a verdict bound to a sha, one fix round. Keep it. The one rule to check: if
-    the reviewer can't run (quota, crash), the card must hold as `infra`, never pass. The
-    end-of-run judge (4.18) keeps this. Make sure 4.21 workers keep it too.
+All are short. Most are already Rachetari rules under other names.
 
-### Leave out
+| Principle                                                                                      | Here                                                          |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Laziness protocol, subtract before you add, minimize reader load                               | have (deslop, code-simplification, lint limits)               |
+| Foundational thinking, model the domain, type-system discipline, boundary discipline           | have (typed packages, parse at the edge)                      |
+| Redesign from first principles, outcome-oriented execution, migrate callers then delete legacy | have (refit plan)                                             |
+| Exhaust the design space, experience first                                                     | have (`/plan` design directions, 4.22)                        |
+| Build the lever                                                                                | have (scripts in `kit/`, `scripts/`)                          |
+| Encode lessons in structure                                                                    | take (§3, 3)                                                  |
+| Attack the premise                                                                             | have since today (builder role, fix rounds)                   |
+| Fix root causes                                                                                | have (one fix round, then hold)                               |
+| Prove it works, test behavior not implementation, sequence verifiable units                    | have (evidence rule, criteria checks)                         |
+| Explain the number                                                                             | later (4.19)                                                  |
+| Make operations idempotent                                                                     | have (sweep, attach checks, F15 tags); 4.21 adds stale claims |
+| Separate before serializing shared state                                                       | later (4.21: one state file per card)                         |
+| Guard the context window                                                                       | have (subagents, bounded searches rule)                       |
+| Never block on the human                                                                       | no, by choice (stop-and-ask list stays)                       |
 
-- **The poteto-mode router and its SessionStart hook.** A 19 KB skill loaded on every
-  session, plus a hook. It fights the card process and costs context. On 2026-12-21 the
-  owner chose skills as text without their hooks (D-20).
-- **`arena`, `swarm`, `thermos`, `interrogate` panels.** N parallel candidates or reviewers
-  on mixed models. Too costly for one person, and against the free-memory limits. One
-  idea is worth keeping for high-gate cards: a second opinion should come from a
-  different model family, not a rerun.
-- **Formal verification** (`statechart`, Lean, TLA+). Real value for concurrency proofs.
-  Nothing in Rachetari needs it yet.
-- **The multi-harness installer** (Codex, Pi, Copilot, Muse and others), `ketchup-video`,
-  `autopilot-full`, `hillclimb`.
-- **`no-prose`'s blinded ablation eval** (three conditions × three replicates, graded by a
-  judge from another vendor). Do the cheap half now: delete prose that restates code,
-  and move enforceable rules into checks (item 1). Run the ablation only if always-on
-  text grows past a few hundred lines.
-- **"Never block on the human" taken whole.** pstack proceeds on any reversible work.
-  Rachetari's stop-and-ask list (dependencies, schemas and contracts, auth, tests, CI
-  config) is already the set of changes that are expensive to undo or easy to game.
-  Keep it. The waiting the owner felt came from the judge running after every card,
-  which 4.18 fixed. It didn't come from the stop-and-ask list.
+### Playbooks (22)
 
-### Security note
+| Playbook                                                                                                        | Here                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Bug fix, feature, refactoring, opening a PR, shipping                                                           | have (card process; runner delivery). Take two rules: the refactoring "pin the behaviour first" and the PR body headings (§3, 7)       |
+| Pause safely, session pickup                                                                                    | take (§3, 1)                                                                                                                           |
+| Autonomous run, autopilot full and stack, hillclimb, eval                                                       | have, in part (`rachetari run`); the rest no                                                                                           |
+| Babysit, worktree cleanup                                                                                       | have (`scripts/gc.mjs`, the sweep). Rule worth checking in the sweep: count uncommitted and untracked files before deleting a worktree |
+| Investigation, runtime and trace forensics, perf, visual parity, prototype, multi-phase plan, authoring a skill | no (one-off; read them when the need comes)                                                                                            |
+
+### Repo tooling
+
+| Item                                                                       | Here                                                                                                         |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| gitleaks secret scan (pre-commit and CI)                                   | owner call: a secret was pasted in chat on 2026-12-09; a scan is cheap, but it adds a CI dependency (§3, 12) |
+| OpenSSF Scorecard, dependency review, Renovate                             | no (later, if the repo goes public for the portfolio)                                                        |
+| markdownlint                                                               | no (prettier formats the docs)                                                                               |
+| Script contracts in hooks (allow a script only with known argument shapes) | have, in spirit (`guard-commands.mjs`)                                                                       |
+
+## 3. The refined list for Rachetari, in order
+
+Each line is one commit or a few. Status is kept here as the work goes.
+
+1. **Project memory.** `NOW.md` rewritten at every session end. `/handoff` works without a
+   card. A new `/pickup` reads and verifies it. A `CLAUDE.md` line. Status: in progress.
+2. **One source for the command skills.** The repo's own `.claude/skills/` match
+   `kit/setup/templates/skills/`, plus a test that fails on drift. Status: planned.
+3. **Rule table and enforcement.** `CLAUDE.md` pairs each rule with what enforces it.
+   `guard-commands.mjs` refuses `grep -r` and three-digit `{m,n}` repeats, and a second
+   vitest run while one is going. Status: planned.
+4. **Comments.** A `/no-comments` command (comment-sicko's keep list, report only), a
+   `/done` step that runs it on the card's diff, and eslint `reportUnusedDisableDirectives`.
+   Then a sweep of this session's own diff first. Status: planned.
+5. **Rulings word for word.** `DECISIONS.md` and `open-questions.md` entries for owner
+   rulings quote the owner. Status: done for 2026-12-21 (`NOW.md`); the rule goes in item 3.
+6. **Reviewer role rules.** Name the one fact the change is safe because of. Flag stray
+   conditionals added to unrelated paths. Classify bot comments fix, dismiss or ask.
+   Status: planned.
+7. **Builder role rules.** Quote the failing output, not the assertion. Pin behaviour
+   before a refactor moves code. PR body headings: Why, What changed, Scope, Blast
+   radius, Verification. Status: planned.
+8. **Run report leads with what waits on you.** `questions.md` and the report open with
+   one sentence on what waits, then one bullet per call with the pick, evidence and risk.
+   Status: planned.
+9. **`unslop` as a taken skill.** `skills/docs/unslop/` with its notice, listed in
+   `skills/INDEX.md`. Status: planned.
+10. **`/plan` restates the goal and judges ideas.** A first step: restate the owner's goal
+    in your own words; for each idea, name the measured problem it fixes or say "none".
+    Status: planned.
+11. **Glossary.** `docs/glossary.md`. Status: planned.
+12. **Secret scan.** Owner call (CI dependency). Status: waiting on the owner.
+
+Deferred to their packages: one state file per card (4.21), CI-state test fixtures for PR
+watching (4.20, 4.21), measurement checks (4.19), a verify skill for web repos (5.x),
+exhaustiveness lint (needs type-aware lint).
+
+## 4. Security note
 
 A third-party scan flagged a dangerous command in one pstack skill file. Copy text by
 hand, reading what is copied. Don't install the plugin into a repo the runner drives. All
