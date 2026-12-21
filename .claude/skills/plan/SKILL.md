@@ -43,7 +43,8 @@ Day doc: $ARGUMENTS
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`: writes the plan page.
    Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
 5. Write the page to `days/<date>-plan.md`. Write each kept card in format v2 (the
-   helper's `renderCard`), and run `checkCard` on it; fix a card that has errors.
+   helper's `renderCard`), and check it with `rachetari check-card <path>`; fix a card
+   that has errors.
    Do not create branches: the runner does.
 6. Show me the plan page. If it has questions, stop there and ask them together. When
    I answer, reply in the one-approval form: `go`, or `go except T-3; T-5: <answer>`.

@@ -1,12 +1,25 @@
-# T-0000 · <title, as a conventional commit subject>
+---
+format: 2
+id: T-0000
+status: draft # draft | ready | in progress | blocked | done
+risk: low # low | needs-you
+branch: card/T-0000
+held_by: nobody # the holding machine's hostname, or nobody
+created: YYYY-MM-DD
+source: prompt # spec section, issue, or prompt
+---
 
-Status: draft <!-- draft | ready | in progress | blocked | done -->
-Branch: card/T-0000 · Held by: <machine name, or nobody>
-Created: YYYY-MM-DD · Source: <spec section, issue, or "prompt">
+# T-0000 · <title, as a conventional commit subject>
 
 ## Why
 
 <Two or three sentences. What is wrong or missing today, and for whom.>
+
+## Assumptions
+
+What this card takes as given; a wrong one is a reason to stop and ask.
+
+- none
 
 ## Acceptance criteria
 

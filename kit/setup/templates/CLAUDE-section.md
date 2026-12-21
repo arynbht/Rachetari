@@ -2,10 +2,11 @@
 
 1. **Pull, then read `CARD.md`.** Fetch and fast-forward the card's branch first. The card
    is the whole job for this session. If there is no card, its status is `draft`, or
-   `Held by:` names another machine, stop and say so, unless the owner asked for work
+   `held_by:` names another machine, stop and say so, unless the owner asked for work
    without a card (refit, planning). That work starts with `/pickup`, which reads
-   `NOW.md`. Otherwise set `Held by:` to this machine, push, and start from the "Next
-   step" line.
+   `NOW.md`. Otherwise set `held_by:` to this machine's hostname and `status:` to
+   `in progress`, push, and start from the "Next step" line. (A v1 card has `Status:`
+   and `Held by:` lines instead.)
 2. **Edit only the card's "Files in scope".** If the work needs another file, stop and ask,
    naming the file and why.
    Read the skills the card names under "Skills" from `skills/`, and no others.

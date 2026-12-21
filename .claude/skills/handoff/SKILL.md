@@ -18,7 +18,7 @@ a session with no card), follow "Without a card".
    with. Add anything decided to "Decisions" and anything unresolved to "Questions for me".
 2. Under "Evidence", note anything that is half-done or failing right now, with the
    failing output. Do not tidy it up to look finished.
-3. Set `Held by:` to `nobody`.
+3. Set `held_by:` to `nobody` (a v1 card: its `Held by:` line).
 4. Commit everything on the card's branch, including unfinished work, with a message
    starting `wip(handoff):`. Push the branch. If the push fails, say so and stop; the
    handoff has not happened.

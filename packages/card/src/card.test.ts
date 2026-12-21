@@ -266,7 +266,7 @@ describe("v1 fixtures from the repo", () => {
   it("reports the unfilled templates as invalid", () => {
     for (const p of ["cards/TEMPLATE.md", "kit/setup/templates/CARD.md"]) {
       const r = checkCard(repoFile(p));
-      expect(r.format).toBe(1);
+      expect(r.format).toBe(2);
       expect(r.ok, p).toBe(false);
       expect(codes(r)).toEqual(
         expect.arrayContaining(["criteria-placeholder", "files-empty"]),

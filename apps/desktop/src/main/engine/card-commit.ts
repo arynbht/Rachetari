@@ -39,16 +39,16 @@ export type CardApplied =
   | { ok: true; commit: string; where: "worktree" | "branch"; pushed: boolean }
   | Refused;
 
-/** Mark ready: Status draft to ready, nothing else. */
+/** Mark ready: the status (v1 `Status:` line or v2 frontmatter `status:`) draft to ready, nothing else. */
 export const markReady: CardEdit = {
   message: "docs(card): mark ready",
   edit(text) {
-    const status = /^Status:\s*(\S+)/m.exec(text)?.[1];
+    const status = /^[Ss]tatus:\s*(\S+)/m.exec(text)?.[1];
     if (status !== "draft")
       return {
         refuse: `the card's status is ${status ?? "missing"}, not draft`,
       };
-    return text.replace(/^(Status:[ \t]*)draft\b/m, "$1ready");
+    return text.replace(/^([Ss]tatus:[ \t]*)draft\b/m, "$1ready");
   },
 };
 

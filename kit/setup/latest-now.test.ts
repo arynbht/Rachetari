@@ -14,12 +14,12 @@ afterEach(() => {
 const git = (cwd: string, ...a: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8" });
 
-function commit(cwd: string, file: string, text: string, msg: string, date: string): void {
+function commit(cwd: string, file: string, text: string, msg: string, date: string, committed = date): void {
   writeFileSync(join(cwd, file), text);
   git(cwd, "add", file);
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", msg], {
     cwd,
-    env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+    env: { ...process.env, GIT_COMMITTER_DATE: committed, GIT_AUTHOR_DATE: date },
   });
 }
 
@@ -44,5 +44,23 @@ describe("latest-now (pickup)", () => {
     expect(rows.map((r) => r.ref)).toEqual(["origin/refit/two", "origin/refit/one"]);
     expect(rows[0]?.subject).toBe("wip(handoff): two");
     expect(rows[0]?.date.startsWith("2026-12-20")).toBe(true);
+  });
+
+  it("dates by author time, so a rebased old branch doesn't sort first", () => {
+    const root = mkdtempSync(join(tmpdir(), "now-"));
+    dirs.push(root);
+    const origin = join(root, "origin");
+    git(root, "init", "-q", "-b", "main", origin);
+    commit(origin, "a.txt", "a", "start", "2026-12-01T10:00:00Z");
+    git(origin, "checkout", "-q", "-b", "refit/rebased");
+    commit(origin, "NOW.md", "# Now\nold", "old, rebased today", "2026-12-05T10:00:00Z", "2026-12-21T09:00:00Z");
+    git(origin, "checkout", "-q", "main");
+    git(origin, "checkout", "-q", "-b", "refit/fresh");
+    commit(origin, "NOW.md", "# Now\nnew", "fresh", "2026-12-20T10:00:00+05:00");
+    git(origin, "checkout", "-q", "main");
+    const clone = join(root, "clone");
+    git(root, "clone", "-q", origin, clone);
+
+    expect(latestNow(clone).map((r) => r.ref)).toEqual(["origin/refit/fresh", "origin/refit/rebased"]);
   });
 });

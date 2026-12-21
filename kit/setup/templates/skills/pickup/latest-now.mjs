@@ -19,12 +19,15 @@ export function remoteBranches(cwd, remote = "origin") {
     .filter((l) => l && l !== `${remote}/HEAD` && l !== remote);
 }
 
-/** The last commit on `ref` that touched NOW.md, or undefined. */
+/**
+ * The last commit on `ref` that touched NOW.md, or undefined. Dated by author time, which
+ * a rebase keeps, so a rebased old branch doesn't look like the newest resume point.
+ */
 export function lastNowCommit(cwd, ref) {
-  const out = git(cwd, ["log", "-1", "--format=%cI%x09%h%x09%s", ref, "--", "NOW.md"]).trim();
+  const out = git(cwd, ["log", "-1", "--format=%at%x09%aI%x09%h%x09%s", ref, "--", "NOW.md"]).trim();
   if (!out) return undefined;
-  const [date = "", sha = "", ...subject] = out.split("\t");
-  return { ref, date, sha, subject: subject.join("\t") };
+  const [at = "0", date = "", sha = "", ...subject] = out.split("\t");
+  return { ref, at: Number(at), date, sha, subject: subject.join("\t") };
 }
 
 /** Every branch's last NOW.md commit, newest first. */
@@ -32,7 +35,7 @@ export function latestNow(cwd, remote = "origin") {
   return remoteBranches(cwd, remote)
     .map((ref) => lastNowCommit(cwd, ref))
     .filter((x) => x !== undefined)
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    .sort((a, b) => b.at - a.at);
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;

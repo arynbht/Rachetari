@@ -74,9 +74,8 @@ Notes from me: $ARGUMENTS
   `templates/skills/plan/` (`SKILL.md`, `plan.mjs`), into `.claude/skills/plan/`. Same
   rule as the other templates: missing is written, identical is left, different is kept
   with the kit's version beside it as `<name>.kit.<ext>` (`DAY.kit.md`, `SKILL.kit.md`,
-  `plan.kit.mjs`). Note for me in the report: an installed `/plan` runs `checkCard` through
-  `rachetari check-card`, which arrives in WP 4.10; until it exists, check each card's
-  headings by eye against format v2.
+  `plan.kit.mjs`). An installed `/plan` checks each card with
+  `rachetari check-card`; if that command isn't on the path, say so in the report.
 - `rachetari.json`: from the repo root, run `node ${CLAUDE_SKILL_DIR}/rachetari-json.mjs`.
   It writes the kit's defaults when the file is missing. On a re-run it replaces only the
   defaults it recognises and keeps every value I changed and every key it doesn't know
