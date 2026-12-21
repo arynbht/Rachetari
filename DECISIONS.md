@@ -284,3 +284,22 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
   unchanged.
 - **Reverse:** point `readRoleFile` (`packages/runner/src/pipeline/run-card.ts`) and
   `kit/install.mjs` back at `<role>.md`.
+
+## D-24 · owner, 2026-12-21 · The lint, test and format config changes stay
+
+- **Question:** This branch changed lint, test and format config, which the rules say
+  needs the owner: worktree ignores in eslint, vitest and prettier; eslint
+  `reportUnusedDisableDirectives: "error"`; vitest including `.claude/hooks/*.test.ts`;
+  `.prettierignore` skipping the kit's byte copies.
+- **Chose:** keep all four. The owner: "Do what you think best on config changes."
+  - Worktree ignores: `.claude/worktrees/` holds whole copies of the repo; without the
+    ignore, lint and tests run each file once per worktree. The kit asks target repos
+    for the same lines.
+  - Unused disable directives fail lint: a suppression that silences nothing is a
+    stale excuse (`/no-comments`). Lint was clean when it landed.
+  - The hook tests run with the suite; `.claude/rules/enforcement.md` relies on them.
+  - The kit copies (`.claude/skills/**`, `.claude/agents/rachetari-*.md`, `CLAUDE.md`)
+    must stay byte-identical to `kit/**`, which prettier already skips; rewrapping
+    them would fail `kit/repo-sync.test.ts`.
+- **Reverse:** remove the lines from `eslint.config.js`, `vitest.config.ts` and
+  `.prettierignore`.

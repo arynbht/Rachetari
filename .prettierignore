@@ -22,6 +22,7 @@ kit/**
 # This repo's own commands and CLAUDE.md are copies of the kit's, byte for byte
 # (kit/repo-sync.test.ts).
 .claude/skills/**
+.claude/agents/rachetari-*.md
 CLAUDE.md
 
 # Area skills, kept exactly as upstream wrote them.
