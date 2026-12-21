@@ -158,12 +158,12 @@ All are short. Most are already Rachetari rules under other names.
 
 ### Repo tooling
 
-| Item                                                                       | Here                                                                                                         |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| gitleaks secret scan (pre-commit and CI)                                   | owner call: a secret was pasted in chat on 2026-12-09; a scan is cheap, but it adds a CI dependency (§3, 12) |
-| OpenSSF Scorecard, dependency review, Renovate                             | no (later, if the repo goes public for the portfolio)                                                        |
-| markdownlint                                                               | no (prettier formats the docs)                                                                               |
-| Script contracts in hooks (allow a script only with known argument shapes) | have, in spirit (`guard-commands.mjs`)                                                                       |
+| Item                                                                       | Here                                                  |
+| -------------------------------------------------------------------------- | ----------------------------------------------------- |
+| gitleaks secret scan (pre-commit and CI)                                   | have (CI's `ci` job runs gitleaks before lint)        |
+| OpenSSF Scorecard, dependency review, Renovate                             | no (later, if the repo goes public for the portfolio) |
+| markdownlint                                                               | no (prettier formats the docs)                        |
+| Script contracts in hooks (allow a script only with known argument shapes) | have, in spirit (`guard-commands.mjs`)                |
 
 ## 3. The refined list for Rachetari, in order
 
