@@ -118,7 +118,9 @@ get a review packet per card and a digest.
 - Only cards from a plan I approved, each with runnable checks for every criterion, files
   in scope, out of scope, its assumptions, and no open question.
 - A card that touches a risk path (auth, personal data, migrations, contracts, CI or agent
-  config, dependencies) is `needs-you`. It never runs unattended.
+  config, dependencies) is `needs-you`. It never merges unattended. A migration the card
+  names is written and the card ends as a PR for me; the other risk paths stop the card
+  for my answer (evaluation 2026-12-21, change 3).
 - For a fix or feature card, the card names the new tests, and they must fail on the base.
 
 **Per card**

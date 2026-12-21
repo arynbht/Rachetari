@@ -25,7 +25,8 @@ Request: $ARGUMENTS
    "Out of scope" with the two or three adjacent things most likely to tempt a session.
    Under "Skills", propose at most three from `skills/INDEX.md` that match the files and
    the criteria, each with a reason. Propose none if nothing clearly fits.
-6. If the work needs more than about five files or five criteria, propose splitting it and
-   put the remainder in "Next up".
+6. A card may be a vertical slice (a migration, schema, route, component and their
+   tests). If the work needs more than about ten files, five criteria or 300 lines,
+   propose splitting it and put the remainder in "Next up".
 7. Leave `status: draft` and `held_by: nobody`, commit and push the card, and
    show it to me. I change it to `ready`.
