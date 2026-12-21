@@ -26,8 +26,9 @@ a session with no card), follow "Without a card".
    appends them to `BACKLOG.md` on the integration branch (`develop` or its like; the
    default branch when there is none). Do not push to the integration branch or the
    default branch.
-6. Tell me the branch name and the "Next step" line. On the other machine:
-   `git fetch`, check out the branch, start a session.
+6. Run the branch check (below). Tell me its `WARNING` line if it printed one, then the
+   branch name and the "Next step" line. On the other machine: `git fetch`, check out
+   the branch, start a session.
 
 List anything that will not travel: untracked files that are git-ignored, local env
 files, running servers, and installed dependencies.
@@ -56,7 +57,18 @@ state.
 3. Commit everything on the current branch, unfinished work included, with a message
    starting `wip(handoff):`. Push the branch. If the push fails, say so and stop: nothing
    reached the other machines, and the handoff has not happened.
-4. Tell me the branch name and the "Next move" line. On the other machine: start a
-   session and type `/pickup`.
+4. Run the branch check (below). Tell me its `WARNING` line if it printed one, then the
+   branch name and the "Next move" line. On the other machine: start a session and type
+   `/pickup`.
 
 List anything that will not travel, as above.
+
+## Branch check
+
+After the push, run `node "${CLAUDE_SKILL_DIR}/../pickup/branch-age.mjs"` (the helper
+ships with `/pickup`). Exit 1 means it printed a `WARNING` line: the branch is more than
+a day old or about 10 commits ahead of the integration branch (`rachetari.json`
+`integration`, else `develop`, else the default branch), with no open PR. Pass the line
+on word for word and suggest opening a draft PR now, so the work merges small. Exit 2 or
+a missing script: say the check didn't run, and why. The check never undoes or blocks
+the handoff.
