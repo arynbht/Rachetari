@@ -180,7 +180,8 @@ Each line is one commit or a few. Status is kept here as the work goes.
    hook tests in `.claude/hooks/guard-commands.test.ts`).
 4. **Comments.** A `/no-comments` command (comment-sicko's keep list, report only), a
    `/done` step that runs it on the card's diff, and eslint `reportUnusedDisableDirectives`.
-   Then a sweep of this session's own diff first. Status: planned.
+   Then a pilot sweep of the runner package. Status: command, deslop keep list and lint
+   done 2026-12-21; pilot sweep in progress.
 5. **Rulings word for word.** `DECISIONS.md` and `open-questions.md` entries for owner
    rulings quote the owner. Status: done for 2026-12-21 (`NOW.md`); the rule goes in item 3.
 6. **Reviewer role rules.** Name the one fact the change is safe because of. Flag stray

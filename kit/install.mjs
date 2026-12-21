@@ -3,7 +3,7 @@
 // machine's copy of the setup kit and stamps it with `.kit-version`.
 // The target defaults to ~/.claude; override with --target <dir> or RACHETARI_KIT_TARGET.
 // The copy goes to <target>/skills/setup. Test files are not copied.
-// The command skills (card, park, done, handoff, pickup, plan) are also copied, each to
+// The command skills (card, park, done, handoff, pickup, no-comments, plan) are also copied, each to
 // <target>/skills/<name>/ and stamped the same way, so a repo that gitignores
 // `.claude/skills/` can still use them (WP 3.12). A folder there that the kit did not
 // stamp is somebody else's: it is left alone and reported as "foreign".
@@ -52,7 +52,7 @@ export const FILE_TEMPLATES = [
 ];
 
 /** The command skills that are also installed at user level, from templates/skills/<name>. */
-export const COMMANDS = ["card", "park", "done", "handoff", "pickup", "plan"];
+export const COMMANDS = ["card", "park", "done", "handoff", "pickup", "no-comments", "plan"];
 
 /** "BACKLOG.md" -> "BACKLOG.kit.md": the kit copy goes beside the file as name.kit.ext. */
 export const kitName = (rel) => rel.replace(/(\.[^./]+)$/, ".kit$1");

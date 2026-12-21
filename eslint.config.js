@@ -27,6 +27,10 @@ export default tseslint.config(
       ".claude/worktrees/**",
     ],
   },
+  {
+    // A disable comment that no longer silences anything is a stale excuse: fail on it.
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+  },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {

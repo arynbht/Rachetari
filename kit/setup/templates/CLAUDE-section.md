@@ -31,4 +31,5 @@
 
 Commands: `/card <request>` drafts a card, `/park <note>` parks a line, `/done` runs the
 done check, `/handoff` saves and releases the card (or `NOW.md`) for another machine, and
-`/pickup` starts from the last resume point on any machine.
+`/pickup` starts from the last resume point on any machine. `/no-comments <files>` sweeps
+out comments that narrate or excuse code.
