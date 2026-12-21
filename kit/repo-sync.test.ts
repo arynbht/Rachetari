@@ -28,7 +28,10 @@ describe("the repo runs the kit's own copies", () => {
     expect(read(root, ".claude", "agents", `rachetari-${role}.md`)).toBe(read(templates, "agents", `${role}.md`));
   });
 
-  it("CLAUDE.md is the kit's CLAUDE section", () => {
-    expect(read(root, "CLAUDE.md")).toBe(read(templates, "CLAUDE-section.md"));
+  it("CLAUDE.md starts with the kit's CLAUDE section, then only this repo's own sections", () => {
+    const kit = read(templates, "CLAUDE-section.md");
+    const text = read(root, "CLAUDE.md");
+    expect(text.slice(0, kit.length)).toBe(kit);
+    expect(text.slice(kit.length)).toMatch(/^(\n## [^\n]*\(this repo only\)\n[\s\S]*)?$/);
   });
 });

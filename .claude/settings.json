@@ -1,6 +1,5 @@
 {
   "permissions": {
-    "allow": ["Bash(git push origin develop)"],
     "deny": ["Bash(gh pr merge *)", "Bash(gh pr ready *)"]
   },
   "hooks": {

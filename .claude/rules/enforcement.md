@@ -11,7 +11,7 @@ once its mistake can't happen. (Taken from pstack's `correct` and
 | --- | --- |
 | Never merge, never mark a PR ready (CLAUDE.md 7) | `settings.json` deny rules and `hooks/guard-commands.mjs` |
 | Never push to `main` or `staging` (CLAUDE.md 7) | `hooks/guard-commands.mjs` |
-| Never push to the integration branch from a card (CLAUDE.md 7) | nothing for sessions; the runner merges low cards itself |
+| Never push to the integration branch from a card (CLAUDE.md 7) | no allow rule, so a session's push to `develop` asks the owner first; the runner merges low cards itself |
 | Edit only the card's "Files in scope" (CLAUDE.md 2) | the runner's scope check holds the card (`runner/src/pipeline/checks.ts`); `/done` lists files out of scope |
 | Stop and ask list (CLAUDE.md 4) | the runner's diff detectors (dependencies, tests, lint and CI config, migrations, risk paths) hold the card; nothing in a manual session |
 | Done means shown (CLAUDE.md 5) | `/done` runs each criterion's check; the runner's reviewer needs `file:line` plus evidence for a blocking finding |

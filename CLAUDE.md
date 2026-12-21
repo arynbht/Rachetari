@@ -34,3 +34,20 @@ Commands: `/card <request>` drafts a card, `/park <note>` parks a line, `/done` 
 done check, `/handoff` saves and releases the card (or `NOW.md`) for another machine, and
 `/pickup` starts from the last resume point on any machine. `/no-comments <files>` sweeps
 out comments that narrate or excuse code.
+
+## Work without a card (this repo only)
+
+Refit and planning work the owner asks for follows "How work is done here", with these
+changes. It replaces the old session prompt in `docs/refit-plan.md` §1.
+
+- Start with `/pickup`. The resume point is `NOW.md`, not a card, and `/handoff` rewrites it.
+- Branch from `origin/develop`, one piece of work per branch, one draft PR into `develop`.
+  The owner marks it ready and merges it. (The runner opens its PRs ready, because it has
+  reviewed them and CI runs only on ready PRs; a session's PR is always a draft.)
+- The owner's request is the scope. Anything outside it gets one line under "Parked" in
+  `BACKLOG.md` (append only; never edit "Next up"), not in the PR body.
+- The stop-and-ask list still applies. A test the requested change has to change is named,
+  with why, in the commit message.
+- Evidence (commands and results) goes in the commit messages and the PR body.
+- No bookkeeping commits: no `metrics/refit.ndjson` line (the owner, 2026-12-21: metrics
+  are written on merge instead).

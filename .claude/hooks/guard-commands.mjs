@@ -245,7 +245,7 @@ function main() {
   const rule = owner ? "" : ruleVerdict(command);
   if (!owner && !rule) return;
   const reason = owner
-    ? `guard-commands hook: ${owner} is the owner's step. Open a ready PR into develop and leave merging, marking ready and pushes to main or staging to the owner.`
+    ? `guard-commands hook: ${owner} is the owner's step. Open a draft PR into develop and leave merging, marking ready and pushes to main or staging to the owner.`
     : `guard-commands hook: refused ${rule}.`;
   process.stdout.write(
     JSON.stringify({

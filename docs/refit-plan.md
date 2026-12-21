@@ -50,33 +50,15 @@ follow it.
 
 ---
 
-## 1. Rules for refit sessions (paste at the top of every refit session)
+## 1. Rules for refit sessions
 
-`CLAUDE.md` in this repo binds a session to a card, and stops it when there's none. Refit
-sessions need an explicit override:
-
-```text
-This session is refit work package <WP id> from docs/refit-plan.md in E:\Projects\Rachetari.
-This repo's card process does not apply to this session: no CARD.md, no "Held by", no
-/card, /done, /park or /handoff, and do not use the drafter, builder or inspector agents.
-Instead:
-- Read docs/refit-plan.md section <WP id> and only the files it points to.
-- Branch refit/<wp-id>-<slug> from origin/develop. One work package, one branch, one PR
-  into develop. I merge it; you never merge, never push to develop, staging or main.
-- Change only what the work package lists. Anything else you notice: one line under
-  "Parked" in the PR body. Don't fix it.
-- Stop and ask before anything the work package doesn't already approve: a dependency,
-  CI config, agent config (.claude/**, CLAUDE.md, ~/.claude), deleting or weakening a test.
-- Open the PR ready for review, not as a draft, so CI runs on it.
-- Done means shown: paste each check's command and result in the PR body. Anything not run
-  is UNTESTED. No local desktop e2e.
-- Keep test output short (failing tests and the tail only).
-- At the end, append one line to metrics/refit.ndjson (once 2.1 exists): wp, start, end,
-  cost from /cost or the session summary, files, lines, checks run.
-```
-
-**Why log refit work packages:** they are plain-session work of a known size. That makes
-them the "without the kit" half of the comparison done test (8.4) at no extra cost.
+These live in `CLAUDE.md`, under "Work without a card (this repo only)": start with
+`/pickup`, one branch and one draft PR into `develop` per piece of work, park in
+`BACKLOG.md`, evidence in the commits and the PR body. No per-package line in
+`metrics/refit.ndjson`: metrics are written on merge (owner, 2026-12-21), and they still
+give the "without the kit" half of the comparison done test (8.4). The session prompt
+that used to be pasted here contradicted `CLAUDE.md` (ready PRs, no `/handoff`, parking
+in the PR body) and is gone.
 
 ---
 
