@@ -6,6 +6,7 @@
 //
 // Usage: node plan.mjs size|tier|render <plan.json>
 //        node plan.mjs approve <plan.json> "<reply>"
+//        node plan.mjs map [<repo dir>]   whether floorplan/ has a map, and how stale
 //
 // plan.json:
 //   { "date": "2026-12-09",
@@ -19,8 +20,9 @@
 //     "questions": [{ "card": "T-0101", "text": "...", "recommended": "..." }] }
 // Exit: 0 ok; 1 the plan needs attention (a card over its limits, a must cut) or the
 // reply is not understood; 2 bad arguments.
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const LIMITS = { files: 5, criteria: 5, lines: 300 };
@@ -353,10 +355,50 @@ export function renderPlan(plan) {
   ].join("\n");
 }
 
+/**
+ * What the floorplan plugin has drawn in `repo/floorplan/`:
+ * - `none`: no map and no blueprint;
+ * - `blueprint`: only `plan.json`, floorplan's draft of the parts from a product doc;
+ * - `fresh`: a map (`architecture.json`, else `index.html`) with no commit after it;
+ * - `stale`: a map with `commitsSince` commits after it (null when git can't say).
+ * The map's time is its file's mtime: floorplan ignores its folder in git.
+ */
+export function mapStatus(repo) {
+  const dir = join(repo, "floorplan");
+  const mapFile = ["architecture.json", "index.html"]
+    .map((f) => join(dir, f))
+    .find((f) => existsSync(f));
+  if (!mapFile) {
+    const state = existsSync(join(dir, "plan.json")) ? "blueprint" : "none";
+    return { state, drawnAt: null, commitsSince: null };
+  }
+  const drawn = statSync(mapFile).mtime;
+  let commitsSince = null;
+  try {
+    const out = execFileSync(
+      "git",
+      ["rev-list", "--count", `--since=@${Math.floor(drawn.getTime() / 1000)}`, "HEAD"],
+      { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    );
+    commitsSince = Number(out.trim());
+  } catch {
+    commitsSince = null;
+  }
+  return {
+    state: commitsSince === 0 ? "fresh" : "stale",
+    drawnAt: drawn.toISOString(),
+    commitsSince,
+  };
+}
+
 function main(argv) {
   const [cmd, file, reply] = argv;
+  if (cmd === "map") {
+    console.log(JSON.stringify(mapStatus(resolve(file ?? ".")), null, 2));
+    return 0;
+  }
   if (!["size", "tier", "render", "approve"].includes(cmd) || !file) {
-    console.error('usage: node plan.mjs size|tier|render <plan.json> | approve <plan.json> "<reply>"');
+    console.error('usage: node plan.mjs size|tier|render <plan.json> | approve <plan.json> "<reply>" | map [<repo dir>]');
     return 2;
   }
   const plan = JSON.parse(readFileSync(resolve(file), "utf8"));

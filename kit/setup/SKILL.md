@@ -117,7 +117,9 @@ Notes from me: $ARGUMENTS
 
 ## 3. Draft the fit files
 
-Only if they're missing, with one exception: the `## Slop` section below. Read the code
+Only if they're missing, with one exception: the `## Slop` section below. If step 2 drew
+a floorplan map, start from `node floorplan/query.mjs overview` (its parts, flows and
+file descriptions) and read the code only to confirm what the map says. Read the code
 and write down what it already does, not what it should do: `DESIGN.md` (tokens,
 components, layout and naming patterns) and `CONSTRAINTS.md` (dependencies policy, error
 handling, test style, what must not change). Mark each one you write `Status: draft,

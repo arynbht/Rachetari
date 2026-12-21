@@ -52,6 +52,7 @@ Each entry: what, why, the options, what I'd recommend, the placeholder, and the
 - **Recommend:** (a). The Map tab only displays `floorplan/index.html` when one exists.
 - **Placeholder:** A row in `skills/INDEX.md` marked shelved; no folder.
 - **Issue:** [#9](https://github.com/arynbht/Rachetari/issues/9)
+- **Partly settled:** 2026-12-21 by the owner (D-25): `/plan` and `/setup` use the floorplan plugin when it is installed on the machine. It is still not vendored into `skills/`.
 
 ## S-06 · T-0005 · Skill terraform-skill (scan needed allowed lines; license unclear)
 

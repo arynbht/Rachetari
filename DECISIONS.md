@@ -303,3 +303,22 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
     them would fail `kit/repo-sync.test.ts`.
 - **Reverse:** remove the lines from `eslint.config.js`, `vitest.config.ts` and
   `.prettierignore`.
+
+## D-25 · owner, 2026-12-21 · /plan starts from a floorplan map; the shell keeps it, drops the extras
+
+- **Question:** The floorplan plugin was shelved (S-05), and the review called the
+  shell's extras overbearing. The owner: "We can remove the desktop extras, but I would
+  still like to have a place to see Floorplan" and "in the plan command, is it possible
+  to first run Floorplan to create a picture in a currently in-progress repo, and so set
+  up everything from that understanding?"
+- **Chose:**
+  - `/plan` step 0 runs `plan.mjs map`: no map in a repo with code, it offers to build
+    one with `/floorplan`; a stale map is refreshed; a fresh one is used; a blueprint
+    outlines the cards. Cards are then named from `floorplan/query.mjs`, one part each
+    where possible. `/setup` drafts the fit files from the map when it drew one.
+  - The plugin stays outside the repo (not vendored); without it, both skills say so and
+    work from the code as before.
+  - The shell keeps the Map tab (the floorplan view) and drops the live dev shell,
+    Mermaid and the Settings page; the theme is a sidebar button.
+- **Reverse:** drop step 0 from `kit/setup/templates/skills/plan/SKILL.md` and the
+  `map` subcommand from `plan.mjs`; revert the desktop commit.
