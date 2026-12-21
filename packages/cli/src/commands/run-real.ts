@@ -7,6 +7,7 @@ import {
   readFile,
   symlink,
   unlink,
+  writeFile,
 } from "node:fs/promises";
 import { cpus, freemem, homedir } from "node:os";
 import { dirname } from "node:path";
@@ -52,6 +53,10 @@ export function createRealRunEnv(): RunEnv {
           () => false,
         ),
       readText: (p) => readFile(p, "utf8"),
+      writeText: async (p, text) => {
+        await mkdir(dirname(p), { recursive: true });
+        await writeFile(p, text, "utf8");
+      },
       symlink: (target, path, type) => symlink(target, path, type),
       isLink: (p) =>
         lstat(p).then(

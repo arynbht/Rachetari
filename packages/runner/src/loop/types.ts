@@ -39,6 +39,8 @@ export interface LoopCard {
   gate: Gate;
   /** Card ids that must be merged first (card `depends_on`). */
   dependsOn?: string[];
+  /** Written by the fast lane, not committed anywhere yet (see CardRunInput.fast). */
+  fast?: true;
 }
 
 /**

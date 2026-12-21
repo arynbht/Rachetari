@@ -181,6 +181,13 @@ drafted card:
 - Then build, checks, a short review, merge.
 - If the change turns out bigger, or hits a risk path, it stops and becomes a normal card.
 
+Built as `rachetari fast "<request>" [--files a,b] [--go]` (dry run without `--go`). The
+card takes the next free id and is committed as the card branch's first commit. With no
+`--files`, any file is in scope and the size limit does the fencing. Past 50 lines or 2
+files it is still reviewed, but goes to me as a PR instead of merging. A risk path holds
+it like any card. Any diff of 50 lines or fewer gets a lighter reviewer (`sonnet`, medium
+effort), unless `rachetari.json` `models.roles.reviewer` names one.
+
 ## More than one machine
 
 Everything the kit knows is a file in the repo, so git is the transport. No server, no

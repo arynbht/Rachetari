@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { CardRunInput, GitResult } from "@arynbht/rachetari-runner";
 
+import { parseCard, validateCard } from "@arynbht/rachetari-card";
+
+import { fastCard, runFast } from "./fast.js";
 import { card } from "./fixtures.js";
 import { type RunEnv, type RunFlags, runRun } from "./run.js";
 
@@ -386,6 +389,58 @@ describe("rachetari run --resume", () => {
     });
     expect(await t.run({ resume: true })).toBe(0);
     expect(text(t.out)).toContain("resuming");
+    expect(t.ran).toEqual([]);
+  });
+});
+
+describe("rachetari fast (the fast lane)", () => {
+  it("writes a valid, approved low card with the request as its title", () => {
+    const c = fastCard(
+      "T-0042",
+      "fix the typo in the footer",
+      [],
+      new Date(Date.UTC(2026, 11, 21, 9, 5, 7)),
+    );
+    expect(c).toMatchObject({
+      cardId: "T-0042",
+      cardPath: "cards/T-0042.md",
+      filesInScope: ["**"],
+      gate: "low",
+      fast: true,
+    });
+    const r = validateCard(parseCard(c.cardText));
+    expect(r.errors).toEqual([]);
+    expect(r.ok && r.approved).toBe(true);
+    expect(c.cardText).toContain("# T-0042 · fix the typo in the footer");
+  });
+
+  it("plans only the fast card, ignoring cards/, and runs it with --go", async () => {
+    const t = setup();
+    expect(
+      await runFast(
+        REPO,
+        "fix the footer typo",
+        { files: "src/footer.tsx" },
+        t.env,
+      ),
+    ).toBe(0);
+    // cards/ holds T-0001 to T-0003, so the fast card is T-0004, and only it is planned.
+    expect(text(t.out)).toContain("T-0004");
+    expect(text(t.out)).not.toContain("T-0001.md");
+    expect(t.ran).toEqual([]);
+    expect(
+      await runFast(REPO, "fix the footer typo", { go: true }, t.env),
+    ).toBe(0);
+    expect(
+      t.ran.map((i) => i.fast?.cardText.includes("fix the footer typo")),
+    ).toEqual([true]);
+  });
+
+  it("refuses an empty request and more files than the fast lane takes", async () => {
+    const t = setup();
+    expect(await runFast(REPO, "  ", {}, t.env)).toBe(1);
+    expect(await runFast(REPO, "x", { files: "a,b,c" }, t.env)).toBe(1);
+    expect(text(t.err)).toContain("past the fast lane");
     expect(t.ran).toEqual([]);
   });
 });

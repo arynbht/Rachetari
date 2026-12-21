@@ -256,6 +256,7 @@ export async function runLoop(
     filesInScope: cs.card.filesInScope,
     gate: cs.card.gate,
     ...(cs.costUsd ? { spentUsd: cs.costUsd } : {}),
+    ...(cs.card.fast ? { fast: { cardText: cs.card.cardText } } : {}),
     config: input.config,
     base,
     ...(input.config.deliver ? { deliver: input.config.deliver } : {}),

@@ -1,6 +1,7 @@
 import { Command } from "commander";
 
 import { type CheckCardFlags, runCheckCard } from "./commands/check-card.js";
+import { type FastFlags, runFast } from "./commands/fast.js";
 import { type ReleaseFlags, runReleaseCommand } from "./commands/release.js";
 import { type ReviewFlags, runReview } from "./commands/review.js";
 import { type RunFlags, runRun } from "./commands/run.js";
@@ -82,6 +83,25 @@ export function buildProgram(): Command {
     .option("--json", "output JSON")
     .action(async (path: string, flags: RunFlags) => {
       process.exitCode = await runRun(path, flags, createRealRunEnv());
+    });
+
+  program
+    .command("fast")
+    .description(
+      "The fast lane: one small change from a one-line request (dry run unless --go). Past 50 lines or 2 files it becomes a PR for you",
+    )
+    .argument("<request>", 'what to change, e.g. "fix the typo in the footer"')
+    .argument("[path]", "path to the repo", ".")
+    .option("--files <paths>", "the files it may touch (a,b); default any")
+    .option("--go", "actually run (default: print the plan)")
+    .option("--json", "output JSON")
+    .action(async (request: string, path: string, flags: FastFlags) => {
+      process.exitCode = await runFast(
+        path,
+        request,
+        flags,
+        createRealRunEnv(),
+      );
     });
 
   return program;

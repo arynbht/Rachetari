@@ -31,6 +31,8 @@ import {
 
 export interface RunFlags {
   resume?: boolean;
+  /** The fast lane's one card (`rachetari fast`), instead of the cards in cards/. */
+  fastCard?: LoopCard;
   /** Comma-separated card ids, run in that order. */
   cards?: string;
   maxCards?: string;
@@ -48,6 +50,8 @@ export interface RunEnv {
     Partial<Pick<LinkFs, "symlink" | "isLink" | "unlink" | "appendText">> & {
       /** File names (not paths) in a folder; empty when it does not exist. */
       listDir(path: string): Promise<string[]>;
+      /** Writes a whole file, creating its folder (the fast lane's card). */
+      writeText?(path: string, text: string): Promise<void>;
     };
   git: GitRunner;
   proc: ProcessRunner;
@@ -338,8 +342,9 @@ async function selectCards(
       throw new Refusal(
         ".rachetari/run.json says a run is still going or crashed: use --resume (or delete the file)",
       );
-    const { all } = await discover(env, repo);
-    if (flags.cards) cards = pickNamed(all, flags.cards);
+    const { all } = flags.fastCard ? { all: [] } : await discover(env, repo);
+    if (flags.fastCard) cards = [flags.fastCard];
+    else if (flags.cards) cards = pickNamed(all, flags.cards);
     else
       for (const c of all) {
         if (!c.ok)

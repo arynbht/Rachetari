@@ -183,7 +183,11 @@ export interface PrOpener {
 export interface PipelineDeps {
   git: GitRunner;
   proc: ProcessRunner;
-  fs: { readText(path: string): Promise<string> } & Partial<LinkFs>;
+  fs: {
+    readText(path: string): Promise<string>;
+    /** Writes a whole file, creating its folder (the fast lane's card). */
+    writeText?(path: string, text: string): Promise<void>;
+  } & Partial<LinkFs>;
   /** Milliseconds since the epoch. */
   now(): number;
   prs: PrOpener;
@@ -202,6 +206,12 @@ export interface CardRunInput {
   gate: Gate;
   /** What this card's agents already cost in this run (a build before the judge), for the budget. */
   spentUsd?: number;
+  /**
+   * The fast lane (SCOPE.md): the runner wrote this card itself. Its text is committed as
+   * the card branch's first commit, and a diff past the fast-lane size goes to the owner
+   * as a PR instead of merging.
+   */
+  fast?: { cardText: string };
   config: Pick<RachetariJson, "riskPaths"> & {
     models?: { roles?: Partial<Record<Role, RoleModel>> };
     /** rachetari.json `budget`: a card whose agents cost more than `cardUsd` holds. */

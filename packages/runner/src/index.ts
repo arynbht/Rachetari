@@ -71,6 +71,7 @@ export { HOLD_CLASSES, holdClass } from "./pipeline/hold-class.js";
 export { createProcessRunner } from "./pipeline/process.js";
 export { normalizeFinding, parseVerdict } from "./pipeline/review.js";
 export { runCard } from "./pipeline/run-card.js";
+export { FAST_LANE, SMALL_DIFF_LINES } from "./pipeline/fast-lane.js";
 export {
   assertNotProtected,
   createWorktree,

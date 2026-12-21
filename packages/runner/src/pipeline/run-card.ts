@@ -13,16 +13,24 @@ import type {
   CardRunInput,
   CardRunResult,
   ChecksReport,
-  Finding,
   FixRoundKind,
   HeldReason,
   Outcome,
   PipelineDeps,
   Role,
+  RoleModel,
   RunEvent,
   Verdict,
 } from "./types.js";
+import {
+  diffSize,
+  fastLaneGate,
+  LEFT_FAST_LANE,
+  seedFastCard,
+  sizedReviewer,
+} from "./fast-lane.js";
 import { excludeLinkedDeps, linkDependencies } from "./link-deps.js";
+import { describeFinding, prBody } from "./pr-body.js";
 import {
   assertNotProtected,
   createWorktree,
@@ -139,6 +147,8 @@ export async function buildCard(
     input.base ?? "develop",
   );
   if (!wt.ok) return early(held("worktree-failed", wt.error));
+  const seeded = await seedFastCard(deps, input, wt.path);
+  if (seeded) return early(held("worktree-failed", seeded));
   const platform = input.platform ?? process.platform;
   await linkIntoWorktree(deps, input, wt.path, platform);
   return openSession(deps, input, readRole, wt, startedAt).build();
@@ -191,9 +201,13 @@ function openSession(
     endedAt: deps.now(),
   });
 
-  const agent = async (role: Role, brief: string): Promise<AgentResult> => {
+  const agent = async (
+    role: Role,
+    brief: string,
+    sized?: RoleModel,
+  ): Promise<AgentResult> => {
     const roleModel =
-      input.config.models?.roles?.[role] ?? DEFAULT_ROLE_MODELS[role];
+      input.config.models?.roles?.[role] ?? sized ?? DEFAULT_ROLE_MODELS[role];
     emit(deps, { type: "agent-started", cardId: input.cardId, role });
     const r = await invokeAgent({
       role,
@@ -334,10 +348,20 @@ function openSession(
     return { stage: "pre-checked", session };
   };
 
+  let gate = input.gate;
   const judge = async (): Promise<{ sha: string } | { outcome: Outcome }> => {
+    const size = await diffSize(deps.git, cwd, base, input.cardPath);
+    const fastGate = fastLaneGate({ fast: input.fast, gate }, size);
+    gate = fastGate.gate;
+    if (fastGate.note) notes.push(fastGate.note);
+    const sized = sizedReviewer(size);
     for (;;) {
       const sha = await head();
-      const r = await agent("reviewer", brief(`\nCommit to review: ${sha}`));
+      const r = await agent(
+        "reviewer",
+        brief(`\nCommit to review: ${sha}`),
+        sized,
+      );
       const stop = agentStop(r);
       if (stop) return { outcome: stop };
       const verdict: Verdict | undefined = parseVerdict(r.text, sha);
@@ -359,9 +383,11 @@ function openSession(
             `verdict is for ${sha}, branch moved`,
           ),
         };
+      const kept = notes.filter((n) => n.startsWith(LEFT_FAST_LANE));
       notes.splice(
         0,
         notes.length,
+        ...kept,
         ...verdict.findings
           .filter((f) => f.severity !== "blocking")
           .map(describeFinding),
@@ -397,13 +423,18 @@ function openSession(
           .filter(Boolean)
           .join("\n"),
       );
-    if (input.gate === "needs-you" || input.deliver === "pr")
+    if (gate === "needs-you" || input.deliver === "pr")
       return openPullRequest(deps, {
         cwd,
         branch,
         base,
         title: `card ${input.cardId}`,
-        body: prBody(input, reviewedSha, fixRoundKinds, notes),
+        body: prBody(
+          { cardPath: input.cardPath, gate },
+          reviewedSha,
+          fixRoundKinds,
+          notes,
+        ),
       });
     return mergeLow(deps, input.repoPath, branch, base);
   };
@@ -469,36 +500,6 @@ function diffHold(report: ChecksReport): Outcome | undefined {
       `outside Files in scope: ${report.outOfScope.map((f) => f.path).join(", ")}`,
     );
   return undefined;
-}
-
-const describeFinding = (f: Finding): string =>
-  [f.where ? `${f.where}: ` : "", f.text, f.evidence ? ` (${f.evidence})` : ""]
-    .join("")
-    .trim();
-
-function prBody(
-  input: Pick<CardRunInput, "cardPath" | "gate">,
-  sha: string,
-  rounds: FixRoundKind[],
-  notes: string[],
-): string {
-  const lines = [
-    `Card: ${input.cardPath}`,
-    `Gate: ${input.gate}`,
-    `Reviewed commit: ${sha} (a fresh reviewer approved it; the runner's checks passed after develop was merged in)`,
-  ];
-  if (rounds.length > 0) lines.push(`Fix rounds: ${rounds.join(", ")}`);
-  if (notes.length > 0)
-    lines.push(
-      "",
-      "Notes from review (not blocking):",
-      ...notes.map((n) => `- ${n}`),
-    );
-  lines.push(
-    "",
-    "The criteria and their evidence are in the card file on this branch.",
-  );
-  return lines.join("\n");
 }
 
 /**

@@ -438,3 +438,64 @@ describe("runCard budget.cardUsd (refit 4.19)", () => {
     expect(r.outcome).toEqual({ kind: "merged", sha: "sha1" });
   });
 });
+
+describe("runCard on a fast-lane card, and a review sized to the diff", () => {
+  const numstat = (text: string): Rule => [
+    (a) => a[0] === "diff" && a[1] === "--numstat",
+    ok(text),
+  ];
+  const fastScenario = (stat: string) => {
+    const { git, calls } = fakeGit(gitRules("M\tsrc/a.ts", [numstat(stat)]));
+    const { proc, specs } = fakeProc((s) =>
+      s.bin === "claude"
+        ? { stdout: claudeJson({ result: isReviewer(s) ? approve : "built" }) }
+        : {},
+    );
+    const written: string[] = [];
+    const deps = fakePipelineDeps(git, proc);
+    deps.fs = {
+      ...deps.fs,
+      writeText: (p) => {
+        written.push(p);
+        return Promise.resolve();
+      },
+    };
+    const run = () =>
+      runCard(deps, {
+        ...input,
+        cardId: "F-1",
+        cardPath: "cards/F-1.md",
+        filesInScope: ["**"],
+        fast: { cardText: "the card" },
+      });
+    const reviewerModel = () => {
+      const r = specs.find(isReviewer);
+      return r?.args[(r?.args.indexOf("--model") ?? -2) + 1];
+    };
+    return { run, calls, written, reviewerModel };
+  };
+
+  it("commits the card first, then merges a small change reviewed by the lighter model", async () => {
+    const s = fastScenario("4\t1\tsrc/a.ts\n60\t0\tcards/F-1.md\n");
+    const r = await s.run();
+    expect(s.written[0]).toMatch(/cards[\\/]F-1\.md$/);
+    expect(
+      s.calls.some(
+        (c) => c.args.join(" ") === "commit -m card F-1: fast-lane card",
+      ),
+    ).toBe(true);
+    expect(r.outcome).toEqual({ kind: "merged", sha: "sha1" });
+    expect(s.reviewerModel()).toBe("sonnet");
+  });
+
+  it("sends a change past the fast lane to the owner as a PR, saying why", async () => {
+    const s = fastScenario("70\t5\tsrc/a.ts\n");
+    const r = await s.run();
+    expect(r.outcome).toEqual({
+      kind: "pr-opened",
+      url: "https://example.test/pr/1",
+    });
+    expect(r.notes?.[0]).toContain("left the fast lane: 75 lines in 1 files");
+    expect(s.reviewerModel()).toBe("opus");
+  });
+});
