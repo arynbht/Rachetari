@@ -1,20 +1,31 @@
 import type { Finding, FindingSeverity, Verdict } from "./types.js";
 
-const WHERE = /^[^\s:]+:\d+$/;
+const WHERE = /^[^\s:]+:\d+(?:-\d+)?$/;
 
-function extractJson(text: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-  const candidate =
-    fenced?.[1] ?? text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+const parse = (text: string): unknown => {
   try {
-    return JSON.parse(candidate);
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
+};
+
+/**
+ * The verdict is the last fenced block that parses as JSON (a reviewer may quote
+ * command output in other blocks first), else the text between the first `{` and the
+ * last `}`.
+ */
+function extractJson(text: string): unknown {
+  const blocks = [...text.matchAll(/```[a-z]*\s*([\s\S]*?)```/g)];
+  for (const b of blocks.reverse()) {
+    const json = parse(b[1] ?? "");
+    if (json && typeof json === "object") return json;
+  }
+  return parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
 }
 
 /**
- * A blocking finding needs `file:line` and a failing test or command; without both it
+ * A blocking finding needs `file:line` (or `file:12-20`) and a failing test or command; without both it
  * is downgraded to a note. Returns the finding and whether it was downgraded.
  */
 export function normalizeFinding(

@@ -22,6 +22,7 @@ function setup(
     preflightOk?: boolean;
   } = {},
 ) {
+  const mergedIds = new Set<string>();
   const files = new Map<string, string>(
     Object.entries({
       "/r/app/rachetari.json": JSON.stringify(o.rj ?? RJ),
@@ -56,9 +57,15 @@ function setup(
     git: {
       run: (a) => {
         gitCalls.push(a.join(" "));
-        return Promise.resolve(
-          a[0] === "rev-parse" ? { ...ok, stdout: "develop\n" } : ok,
-        );
+        if (a[0] === "rev-parse")
+          return Promise.resolve({ ...ok, stdout: "develop\n" });
+        if (a[0] === "cat-file") return Promise.resolve({ ...ok, code: 1 });
+        if (
+          a[0] === "log" &&
+          [...mergedIds].some((id) => a.join(" ").includes(`card/${id}(`))
+        )
+          return Promise.resolve({ ...ok, stdout: "abc\n" });
+        return Promise.resolve(ok);
       },
     },
     proc: {
@@ -112,11 +119,14 @@ function setup(
     },
   };
   const run = (flags: RunFlags = {}) => runRun(REPO, flags, env);
-  return { env, run, out, err, gitCalls, procCalls, ran, files };
+  return { env, run, out, err, gitCalls, procCalls, ran, files, mergedIds };
 }
 const norm = (p: string): string =>
   p.replaceAll("\\", "/").replace(/^[A-Za-z]:/, "");
 const text = (t: string[]) => t.join("");
+
+/** A git call that writes: anything but the read-only queries the plan makes. */
+const changesSomething = (c: string) => !/^(log|cat-file) /.test(c);
 
 describe("rachetari run, dry run", () => {
   it("prints the plan and runs nothing", async () => {
@@ -132,9 +142,15 @@ describe("rachetari run, dry run", () => {
     expect(o).toContain("--disallowedTools");
     expect(o).toContain("preflight:");
     expect(t.ran).toEqual([]);
-    expect(t.gitCalls).toEqual([]);
+    expect(t.gitCalls.filter(changesSomething)).toEqual([]);
     expect(t.procCalls).toEqual([]);
     expect(t.files.has("/r/app/.rachetari/run.json")).toBe(false);
+  });
+  it("skips an approved card that is already merged into the base", async () => {
+    const t = setup();
+    t.mergedIds.add("T-0001");
+    expect(await t.run()).toBe(0);
+    expect(text(t.out)).toContain("T-0001.md: already merged into develop");
   });
   it("--json prints the plan as one object", async () => {
     const t = setup();
@@ -264,7 +280,7 @@ describe("rachetari run --go", () => {
     const t = setup({ preflightOk: false });
     expect(await t.run({ go: true })).toBe(1);
     expect(t.ran).toEqual([]);
-    expect(t.gitCalls).toEqual([]);
+    expect(t.gitCalls.filter(changesSomething)).toEqual([]);
   });
   it.each(["main", "staging", "feature/x"])(
     "refuses base %s with nothing run",

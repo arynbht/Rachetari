@@ -2,6 +2,7 @@ import { join, resolve } from "node:path";
 
 import { parseCard, validateCard } from "@arynbht/rachetari-card";
 import {
+  mergedOnBase,
   assertNotProtected,
   cardPackageValidator,
   type CardRunInput,
@@ -310,6 +311,7 @@ async function selectCards(
   flags: RunFlags,
   repo: string,
   saved: RunState | undefined,
+  base: string,
 ): Promise<{ cards: LoopCard[]; skipped: Plan["skipped"] }> {
   const skipped: Plan["skipped"] = [];
   let cards: LoopCard[] = [];
@@ -336,6 +338,8 @@ async function selectCards(
             file: c.file,
             reason: "not approved (Status is not ready)",
           });
+        else if (await mergedOnBase(env.git, repo, base, c.card.cardId))
+          skipped.push({ file: c.file, reason: `already merged into ${base}` });
         else cards.push(c.card);
       }
   }
@@ -432,7 +436,7 @@ export async function runRun(
     const saved = parseRunState(
       await env.store.readText(join(repo, ".rachetari", "run.json")),
     );
-    const { cards, skipped } = await selectCards(env, flags, repo, saved);
+    const { cards, skipped } = await selectCards(env, flags, repo, saved, base);
 
     const preflightDeps: PreflightDeps = {
       fs: { exists: env.fs.exists, readText: env.fs.readText },

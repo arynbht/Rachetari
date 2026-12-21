@@ -22,7 +22,8 @@ export function orderByDependencies(cards: LoopCard[]): LoopCard[] {
   return out;
 }
 
-async function mergedOnBase(
+/** True when `card/<id>` was merged into `base` (a merge commit naming it) or the card is in `cards/done/`. */
+export async function mergedOnBase(
   git: GitRunner,
   repoPath: string,
   base: string,

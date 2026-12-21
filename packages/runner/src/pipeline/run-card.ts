@@ -255,11 +255,21 @@ function openSession(
     });
     return rep;
   };
-  const commitLeftovers = async (msg: string): Promise<void> => {
+  const commitLeftovers = async (msg: string): Promise<Outcome | undefined> => {
     const s = await deps.git.run(["status", "--porcelain"], cwd);
-    if (s.stdout.trim() === "") return;
-    await deps.git.run(["add", "-A"], cwd);
-    await deps.git.run(["commit", "-m", msg], cwd);
+    if (s.stdout.trim() === "") return undefined;
+    for (const args of [
+      ["add", "-A"],
+      ["commit", "-m", msg],
+    ]) {
+      const r = await deps.git.run(args, cwd);
+      if (r.code !== 0)
+        return held(
+          "builder-failed",
+          `git ${args[0]} of the builder's leftovers failed${r.timedOut ? " (timed out)" : ""}: ${r.stderr.trim().slice(0, 300)}`,
+        );
+    }
+    return undefined;
   };
   const head = async (): Promise<string> =>
     (await deps.git.run(["rev-parse", "HEAD"], cwd)).stdout.trim();
@@ -275,7 +285,10 @@ function openSession(
     const fb = await agent("builder", brief(`\nFix round (${kind}): ${why}`));
     const s = agentStop(fb);
     if (s) return s;
-    await commitLeftovers(`card ${input.cardId}: ${kind} fix round`);
+    const uncommitted = await commitLeftovers(
+      `card ${input.cardId}: ${kind} fix round`,
+    );
+    if (uncommitted) return uncommitted;
     const rep = await checks();
     return (
       diffHold(rep) ??
@@ -296,7 +309,10 @@ function openSession(
     const b = await agent("builder", brief());
     const stop = agentStop(b);
     if (stop) return done(stop);
-    await commitLeftovers(`card ${input.cardId}: builder changes`);
+    const uncommitted = await commitLeftovers(
+      `card ${input.cardId}: builder changes`,
+    );
+    if (uncommitted) return done(uncommitted);
     const report = await checks();
     const first = diffHold(report);
     if (first) return done(first);

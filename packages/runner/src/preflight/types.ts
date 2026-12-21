@@ -5,6 +5,8 @@ export interface CheckResult {
   id: string;
   status: CheckStatus;
   reason: string;
+  /** The review budget is used up: the run stops cleanly, unlike any other failure. */
+  spent?: true;
 }
 
 export interface GitResult {

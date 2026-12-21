@@ -92,7 +92,12 @@ export const INSTALL_COMMANDS: readonly string[] = [
   "yarn remove",
   "bun install",
   "bun add",
+  "pnpm dlx",
+  "yarn dlx",
 ];
+
+/** The bare forms, which a `<command> *` pattern misses (`pnpm i` with nothing after). */
+const BARE_INSTALLS: readonly string[] = ["npm i", "pnpm i", "yarn", "bun i"];
 
 /** Always denied, for every role. Config can add to this list, never remove from it. */
 export const ALWAYS_DENIED_TOOLS: readonly string[] = [
@@ -103,6 +108,7 @@ export const ALWAYS_DENIED_TOOLS: readonly string[] = [
   "Bash(git push --force*)",
   "Bash(git push -f*)",
   ...INSTALL_COMMANDS.map((c) => `Bash(${c}*)`),
+  ...BARE_INSTALLS.map((c) => `Bash(${c})`),
 ];
 
 export interface RolePermissionConfig {

@@ -158,12 +158,34 @@ describe("runLoop", () => {
       {},
       {
         pf: (n) =>
-          n === 2 ? fail("review-budget") : { ok: true, results: [] },
+          n === 2
+            ? {
+                ok: false,
+                results: [
+                  {
+                    id: "review-budget",
+                    status: "fail",
+                    reason: "card budget used: 1 of 1",
+                    spent: true,
+                  },
+                ],
+              }
+            : { ok: true, results: [] },
       },
     );
     const sum = await runLoop(s.deps, input(["a", "b", "c"]));
     expect(sum.stopReason).toBe("review-budget");
     expect(s.ran).toEqual(["a"]);
+  });
+
+  it("holds the card, not a clean budget stop, when rachetari.json can't be read", async () => {
+    const s = setup({}, { pf: () => fail("review-budget") });
+    const sum = await runLoop(s.deps, input(["a"]));
+    expect(sum.stopReason).not.toBe("review-budget");
+    expect(sum.cards[0]?.outcome).toMatchObject({
+      kind: "held",
+      reason: "preflight",
+    });
   });
 
   it("stops on a usage limit and never retries it in a loop", async () => {

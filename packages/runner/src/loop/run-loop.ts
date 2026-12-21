@@ -201,8 +201,7 @@ export async function runLoop(
       const pf = await preflight(preflightInput(input, state, cs));
       if (pf.ok) return undefined;
       const failed = pf.results.filter((r) => r.status === "fail");
-      if (failed.some((r) => r.id === "review-budget"))
-        return { stop: "review-budget" };
+      if (failed.some((r) => r.spent)) return { stop: "review-budget" };
       const detail = failed.map((r) => `${r.id}: ${r.reason}`).join("; ");
       const card = failed.find((r) => r.id === "card");
       if (card) {

@@ -150,12 +150,18 @@ export async function checkReviewBudget(
     return fail(id, `${rachetariJsonPath} has no reviewBudget`);
   const { linesPerRun, cardsPerRun } = cfg.reviewBudget;
   if (usage.cards >= cardsPerRun)
-    return fail(id, `card budget used: ${usage.cards} of ${cardsPerRun}`);
+    return {
+      ...fail(id, `card budget used: ${usage.cards} of ${cardsPerRun}`),
+      spent: true,
+    };
   if (usage.reviewableLines >= linesPerRun)
-    return fail(
-      id,
-      `line budget used: ${usage.reviewableLines} of ${linesPerRun}`,
-    );
+    return {
+      ...fail(
+        id,
+        `line budget used: ${usage.reviewableLines} of ${linesPerRun}`,
+      ),
+      spent: true,
+    };
   return pass(
     id,
     `${cardsPerRun - usage.cards} card(s) and ${linesPerRun - usage.reviewableLines} line(s) left`,
