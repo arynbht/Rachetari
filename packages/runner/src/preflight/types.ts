@@ -71,6 +71,8 @@ export interface CardValidation {
   /** Paths or globs from the card's "Files in scope". */
   filesInScope: string[];
   problems: string[];
+  /** The card's "Skills" bullets as written; absent when the validator doesn't say. */
+  skills?: string[];
 }
 
 /** Card validity per refit 5.4, which does not exist yet: the runner takes this. */

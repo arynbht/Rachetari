@@ -1,4 +1,4 @@
-import { join, parse } from "node:path";
+import { dirname, join, parse } from "node:path";
 
 import picomatch from "picomatch";
 
@@ -162,7 +162,45 @@ export async function checkReviewBudget(
   );
 }
 
-/** The card is valid, approved, and touches no risk path. */
+const NO_SKILL = /^(?:none|n\/a|-)$/i;
+
+/**
+ * The skill each "Skills" bullet names: its first `code` span, else its first word.
+ * "none" names nothing. Pure.
+ */
+export function skillNames(bullets: readonly string[]): string[] {
+  return bullets
+    .map((b) => (/`([^`]+)`/.exec(b)?.[1] ?? b.split(/[\s:]+/)[0] ?? "").trim())
+    .filter((n) => n !== "" && !NO_SKILL.test(n));
+}
+
+/** Where a named skill may live in the repo, as `<repo>/<dir>/<name>/SKILL.md`. */
+export const SKILL_DIRS = ["skills", ".claude/skills"] as const;
+
+/** Named skills found in none of SKILL_DIRS (trial F25). */
+async function missingSkills(
+  deps: PreflightDeps,
+  repoPath: string,
+  names: readonly string[],
+): Promise<string[]> {
+  const missing: string[] = [];
+  for (const name of names) {
+    let found = false;
+    for (const dir of SKILL_DIRS)
+      if (await deps.fs.exists(join(repoPath, dir, name, "SKILL.md"))) {
+        found = true;
+        break;
+      }
+    if (!found) missing.push(name);
+  }
+  return missing;
+}
+
+/**
+ * The card is valid, approved, touches no risk path, and every skill it names exists
+ * (trial F25: builders told to read skills that weren't there said nothing). The repo
+ * is the folder that holds rachetari.json.
+ */
 export async function checkCard(
   deps: PreflightDeps,
   rachetariJsonPath: string,
@@ -183,5 +221,12 @@ export async function checkCard(
     if (hit)
       return fail(id, `"${hit}" is in risk path group "${group}"; needs you`);
   }
+  const names = skillNames(v.skills ?? []);
+  const missing = await missingSkills(deps, dirname(rachetariJsonPath), names);
+  if (missing.length > 0)
+    return fail(
+      id,
+      `the card names skills the repo doesn't have: ${missing.join(", ")} (looked in ${SKILL_DIRS.map((d) => `${d}/<name>/SKILL.md`).join(" and ")})`,
+    );
   return pass(id, "card is valid, approved and outside the risk paths");
 }

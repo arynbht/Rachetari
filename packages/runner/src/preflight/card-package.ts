@@ -15,6 +15,7 @@ export const cardPackageValidator: CardValidator = {
       approved: r.approved,
       filesInScope: r.card.filesInScope.map((f) => f.replaceAll("\\", "/")),
       problems: r.errors.map((e) => e.message),
+      skills: r.card.skills,
     };
   },
 };
