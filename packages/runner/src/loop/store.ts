@@ -1,4 +1,10 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  mkdir,
+  readFile,
+  rename,
+  writeFile,
+} from "node:fs/promises";
 import { dirname } from "node:path";
 
 import type { RunState, StateStore } from "./types.js";
@@ -11,6 +17,10 @@ export function createFileStore(): StateStore {
       const tmp = `${path}.tmp-${process.pid}`;
       await writeFile(tmp, text, "utf8");
       await rename(tmp, path);
+    },
+    async appendText(path, text) {
+      await mkdir(dirname(path), { recursive: true });
+      await appendFile(path, text, "utf8");
     },
     async readText(path) {
       try {

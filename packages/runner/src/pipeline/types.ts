@@ -132,6 +132,7 @@ export type HeldReason =
   | "develop-not-checked-out"
   | "push-failed"
   | "pr-failed"
+  | "over-budget"
   | "parent-held";
 
 /**
@@ -199,8 +200,12 @@ export interface CardRunInput {
   cardPath: string;
   filesInScope: string[];
   gate: Gate;
+  /** What this card's agents already cost in this run (a build before the judge), for the budget. */
+  spentUsd?: number;
   config: Pick<RachetariJson, "riskPaths"> & {
     models?: { roles?: Partial<Record<Role, RoleModel>> };
+    /** rachetari.json `budget`: a card whose agents cost more than `cardUsd` holds. */
+    budget?: { cardUsd?: number };
     commands?: Partial<CheckCommands>;
     /** rachetari.json `agentPermissions` (see permissions.ts). */
     agentPermissions?: AgentPermissionsConfig;

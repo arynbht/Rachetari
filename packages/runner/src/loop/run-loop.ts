@@ -34,6 +34,7 @@ import {
   waitingForJudge,
   waitsInRun,
 } from "./loop-helpers.js";
+import { createRecords } from "./records.js";
 import { createMachineCare } from "./recovery.js";
 import { renderQuestions, renderReport } from "./report.js";
 import { retryInfra, type RetryContext } from "./retry.js";
@@ -75,7 +76,16 @@ export async function runLoop(
   delete state.stopDetail;
   const announce = (cardId: string, o: Outcome): void =>
     announceOutcome(emit, cardId, o);
-  const emit = (event: RunEvent): void => emitSafely(deps.emit, event);
+  const records = createRecords({
+    store: deps.store,
+    repoPath: input.repoPath,
+    runId: state.runId,
+    now,
+  });
+  const emit = (event: RunEvent): void => {
+    emitSafely(deps.emit, event);
+    records.event(event);
+  };
   const note = (cardId: string, detail: string): void =>
     emit({ type: "note", cardId, detail });
 
@@ -167,6 +177,7 @@ export async function runLoop(
   };
 
   const countDelivered = (cs: CardState): void => {
+    records.delivered(cs);
     state.usage.cards += 1;
     state.usage.reviewableLines += cs.lines ?? 0;
   };
@@ -244,6 +255,7 @@ export async function runLoop(
     cardPath: cs.card.cardPath,
     filesInScope: cs.card.filesInScope,
     gate: cs.card.gate,
+    ...(cs.costUsd ? { spentUsd: cs.costUsd } : {}),
     config: input.config,
     base,
     ...(input.config.deliver ? { deliver: input.config.deliver } : {}),
@@ -518,6 +530,7 @@ export async function runLoop(
   await deps.store.writeAtomic(questionsPath, renderQuestions(state));
   const reason: StopReason = stop ?? "complete";
   emit({ type: "run-stopped", reason });
+  await records.flush();
   return summarize(state, reason);
 }
 

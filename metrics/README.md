@@ -21,7 +21,17 @@ a new line with the same `kind` and `id`, and readers keep the last one by
   the time the line was written, not the merge.) `mine` stays
   null unless the owner adds a correction line.
 
-No CI job, hook or agent writes these lines.
+No CI job, hook or agent writes these lines here.
+
+**The runner's own lines stay local** (refit 4.19, owner 2026-12-21). `rachetari run`
+appends one line per delivered card, merged or PR opened, to
+`.rachetari/metrics/cards.ndjson` on the machine that ran it. It also appends every runner
+event, with its time, to `.rachetari/events.ndjson`. Both are git-ignored and never
+committed. If each PR branch carried its own line, every PR would edit the same file, and
+GitHub's merge button ignores `merge=union`, so they would conflict. Those lines add
+`outcome` (`merged` or `pr-opened`) and `run` (the run id); `files`, `reviewable_lines`
+and `ci_minutes` are null. Read them with
+`node scripts/report-week.mjs --metrics .rachetari/metrics`.
 
 ## Record format, version 1
 

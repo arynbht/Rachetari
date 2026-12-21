@@ -103,6 +103,8 @@ export interface RunSummary {
 export interface StateStore {
   writeAtomic(path: string, text: string): Promise<void>;
   readText(path: string): Promise<string | undefined>;
+  /** Appends to a local record file (events, metrics); without it, no records are kept. */
+  appendText?(path: string, text: string): Promise<void>;
 }
 
 export interface LoopInput {

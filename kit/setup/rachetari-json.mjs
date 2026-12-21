@@ -156,6 +156,12 @@ function checkChoices(config, want) {
   }
 }
 
+/** `budget.cardUsd` (refit 4.19): absent, or dollars above 0. */
+function checkCardBudget(config, want) {
+  const usd = get(config, "budget.cardUsd");
+  want(usd === undefined || (typeof usd === "number" && usd > 0), "budget.cardUsd", "a dollar amount above 0");
+}
+
 /** Values the runner couldn't use. Each problem names its key. */
 export function checkConfig(config) {
   const problems = [];
@@ -164,6 +170,7 @@ export function checkConfig(config) {
   };
   for (const key of ["linesPerRun", "cardsPerRun", "minutesPerDay"])
     want(positiveInt(get(config, `reviewBudget.${key}`)), `reviewBudget.${key}`, "a whole number above 0");
+  checkCardBudget(config, want);
   const risk = get(config, "riskPaths");
   want(isObject(risk), "riskPaths", "an object of glob lists");
   for (const [name, globs] of Object.entries(isObject(risk) ? risk : {}))

@@ -187,6 +187,15 @@ describe("deliver and review (refit 4.15, 4.18)", () => {
   });
 });
 
+describe("budget.cardUsd (refit 4.19)", () => {
+  it("is optional, and must be dollars above 0 when set", () => {
+    const config = mergeConfig(undefined).config;
+    expect(checkConfig({ ...config, budget: { cardUsd: 2.5 } })).toEqual([]);
+    expect(checkConfig({ ...config, budget: { cardUsd: 0 } })).toEqual(["budget.cardUsd: a dollar amount above 0"]);
+    expect(checkConfig({ ...config, budget: { cardUsd: "2" } })).toEqual(["budget.cardUsd: a dollar amount above 0"]);
+  });
+});
+
 describe("the CLI", () => {
   it("writes nothing with --dry-run and says what it would do", () => {
     const dir = repo();

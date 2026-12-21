@@ -122,6 +122,7 @@ async function loadConfig(
     ...(models && typeof models === "object" && models.roles
       ? { models: { roles: models.roles as never } }
       : {}),
+    ...cardBudget(path, j.budget),
     ...(j.commands && typeof j.commands === "object"
       ? { commands: j.commands as never }
       : {}),
@@ -131,6 +132,19 @@ async function loadConfig(
     ...oneOf(path, j, "deliver", ["merge", "pr"] as const),
     ...oneOf(path, j, "review", ["end", "per-card"] as const),
   };
+}
+
+/** rachetari.json `budget.cardUsd` (refit 4.19): absent, or dollars above 0. */
+function cardBudget(
+  path: string,
+  budget: unknown,
+): { budget?: { cardUsd: number } } {
+  if (budget === undefined) return {};
+  const usd = (budget as { cardUsd?: unknown } | null)?.cardUsd;
+  if (usd === undefined) return {};
+  if (typeof usd !== "number" || !(usd > 0))
+    throw new Error(`${path}: budget.cardUsd must be a dollar amount above 0`);
+  return { budget: { cardUsd: usd } };
 }
 
 /** An optional rachetari.json choice: absent is fine, anything outside `allowed` refuses. */

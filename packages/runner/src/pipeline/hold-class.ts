@@ -21,6 +21,7 @@ const CLASS_OF: Record<HeldReason, HoldClass> = {
   "pr-failed": "infra",
   "checks-failed-twice": "check",
   "integration-checks-failed": "check",
+  "over-budget": "check",
   "review-blocked": "review",
   "out-of-scope": "scope",
   "stop-and-ask": "question",

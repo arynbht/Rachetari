@@ -403,3 +403,38 @@ describe("runCard builder questions", () => {
     expect(s.specs.filter((x) => x.bin !== "claude")).toHaveLength(0);
   });
 });
+
+describe("runCard budget.cardUsd (refit 4.19)", () => {
+  const withBudget = (cardUsd: number, spentUsd?: number) =>
+    scenario({
+      inp: {
+        config: { ...input.config, budget: { cardUsd } },
+        ...(spentUsd !== undefined ? { spentUsd } : {}),
+      },
+    });
+
+  it("holds before the review when the builder alone passes the budget", async () => {
+    const s = withBudget(0.2);
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "over-budget" });
+    expect(r.agents.map((a) => a.role)).toEqual(["builder"]);
+    expect(s.calls.some((c) => c.args.includes("--no-ff"))).toBe(false);
+  });
+
+  it("holds after the review when builder and reviewer together pass it", async () => {
+    const r = await withBudget(0.3).run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "over-budget" });
+    expect(r.agents.map((a) => a.role)).toEqual(["builder", "reviewer"]);
+  });
+
+  it("counts what the card already spent in this run", async () => {
+    const r = await withBudget(0.3, 0.1).run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "over-budget" });
+    expect(r.agents.map((a) => a.role)).toEqual(["builder"]);
+  });
+
+  it("merges as usual within the budget", async () => {
+    const r = await withBudget(1).run();
+    expect(r.outcome).toEqual({ kind: "merged", sha: "sha1" });
+  });
+});

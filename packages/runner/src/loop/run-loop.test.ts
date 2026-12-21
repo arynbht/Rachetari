@@ -278,6 +278,30 @@ describe("runLoop", () => {
   });
 });
 
+describe("local records (refit 4.19)", () => {
+  it("a run of two cards writes two metrics lines and an events file that parses", async () => {
+    const s = setup({});
+    s.deps.store = {
+      ...s.mem.store,
+      appendText: (p, t) => {
+        s.mem.files.set(p, (s.mem.files.get(p) ?? "") + t);
+        return Promise.resolve();
+      },
+    };
+    await runLoop(s.deps, input(["a", "b"]));
+    const parse = (p: string) =>
+      (s.mem.files.get(p) ?? "")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l) as { id?: string; type?: string });
+    const cards = parse(`${repo}/.rachetari/metrics/cards.ndjson`);
+    expect(cards.map((c) => c.id)).toEqual(["a", "b"]);
+    const events = parse(`${repo}/.rachetari/events.ndjson`);
+    expect(events.at(-1)?.type).toBe("run-stopped");
+    expect(events.filter((e) => e.type === "merged")).toHaveLength(2);
+  });
+});
+
 describe("crash safety", () => {
   it("writes state before the card runs and the report before cleanup", async () => {
     const s = setup({});

@@ -217,6 +217,14 @@ describe("rachetari run, deliver and review", () => {
     expect(text(t.err)).toContain('deliver must be "merge" or "pr"');
     expect(t.ran).toEqual([]);
   });
+  it("refuses a budget.cardUsd that isn't dollars above 0 (refit 4.19)", async () => {
+    const t = setup({ rj: { ...RJ, budget: { cardUsd: "5" } } });
+    expect(await t.run({ go: true })).toBe(1);
+    expect(text(t.err)).toContain(
+      "budget.cardUsd must be a dollar amount above 0",
+    );
+    expect(t.ran).toEqual([]);
+  });
   it("with review at the end, builds every card first and passes deliver: pr", async () => {
     const t = setup({ rj: { ...RJ, review: "end", deliver: "pr" } });
     const log: string[] = [];
