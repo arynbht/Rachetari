@@ -1,12 +1,16 @@
 import { resolve } from "node:path";
 
-import { AiError, createAiClient, githubToken } from "@arynbht/rivetari-engine";
+import {
+  AiError,
+  createAiClient,
+  githubToken,
+} from "@arynbht/rachetari-engine";
 import {
   JUDGE_DEFAULT_MODEL,
   type ReviewOutcome,
   reviewLocal,
   reviewPullRequest,
-} from "@arynbht/rivetari-runtime";
+} from "@arynbht/rachetari-runtime";
 
 export interface ReviewFlags {
   pr?: string;

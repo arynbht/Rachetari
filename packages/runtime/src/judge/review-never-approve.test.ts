@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { AiClient } from "@arynbht/rivetari-engine";
+import type { AiClient } from "@arynbht/rachetari-engine";
 import { simpleGit } from "simple-git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,9 +18,9 @@ const github = vi.hoisted(() => ({
   created: [] as { event: string; body: string }[],
 }));
 
-vi.mock("@arynbht/rivetari-engine", async (importOriginal) => {
+vi.mock("@arynbht/rachetari-engine", async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import("@arynbht/rivetari-engine")>();
+    await importOriginal<typeof import("@arynbht/rachetari-engine")>();
   class FakeOctokit {
     rest = {
       pulls: {

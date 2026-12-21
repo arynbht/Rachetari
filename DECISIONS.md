@@ -251,3 +251,20 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
   everything", since it is item 1 of that list.
 - **Reverse:** revert the commits named in §3; `NOW.md` and `/pickup` go with
   `cbbceeb`.
+
+## D-22 · owner, 2026-12-21 · The Rivetari rename, contract included
+
+- **Question:** The names left from Rivetari were all contract: the npm package names,
+  the `rivetari` bin, the judge's `.rivetari/` state, its PR-comment marker and heading,
+  `refs/rivetari/*` and `RIVETARI_CALL_TIMEOUT_MINUTES` (refit 1.7, "needs you").
+- **Options:** (a) rename them as one change that still reads the old names; (b) keep
+  them.
+- **Chose:** (a). The owner: "Do the rename." Packages are `@arynbht/rachetari`,
+  `-engine` and `-runtime`; the bin is `rachetari`. The judge writes
+  `<!-- rachetari-judge-review` and reads both markers; banned patterns and the usage
+  log move to `.rachetari/`, the old files are still read; both state folders are
+  protected. History (cards, inventory, `EXTRACTED.md`, older decisions) keeps the old
+  name. `/setup` git-ignores `.rachetari/`, so a committed `.rachetari/banned.json`
+  needs `git add -f` (nothing writes one today).
+- **Reverse:** revert the rename commit; the old names are still read, so nothing
+  written under the new ones is needed by older code.

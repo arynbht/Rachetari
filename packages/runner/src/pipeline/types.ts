@@ -1,5 +1,5 @@
 import type { LinkFs } from "./link-deps.js";
-import type { AgentPermissionsConfig } from "./permissions.js";
+import type { AgentPermissionsConfig, Role } from "./permissions.js";
 import type {
   GitResult,
   GitRunner,
@@ -25,7 +25,7 @@ export interface ProcessRunner {
   run(spec: ProcessSpec): Promise<ProcessResult>;
 }
 
-export type Role = "builder" | "reviewer";
+export type { Role };
 
 export interface RoleModel {
   model: string;

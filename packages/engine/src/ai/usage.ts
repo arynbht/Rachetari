@@ -1,9 +1,9 @@
-// AI usage accounting: every call appends a JSONL line to `.rivetari/ai-usage.log`
+// AI usage accounting: every call appends a JSONL line to `.rachetari/ai-usage.log`
 // (gitignored) so the monthly cost is visible. Cost is estimated from a small
 // per-model price table; an unknown model is counted with a zero estimate.
 
-import { appendFile, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 
 import type { AiUsage } from "./client.js";
 
@@ -42,27 +42,38 @@ export function estimateCost(model: string, usage: AiUsage): number {
   );
 }
 
-const LOG_PATH = ".rivetari/ai-usage.log";
+const LOG_PATH = ".rachetari/ai-usage.log";
+const OLD_LOG_PATH = ".rivetari/ai-usage.log";
 
 /** Append one usage record as a JSON line. */
 export async function appendUsage(
   repoPath: string,
   entry: UsageEntry,
 ): Promise<void> {
+  await mkdir(dirname(resolve(repoPath, LOG_PATH)), { recursive: true });
   await appendFile(resolve(repoPath, LOG_PATH), `${JSON.stringify(entry)}\n`, {
     encoding: "utf8",
   });
 }
 
-/** Read all usage records; a missing log is an empty history. */
-export async function loadUsage(repoPath: string): Promise<UsageEntry[]> {
-  let raw: string;
+async function readLog(path: string): Promise<string> {
   try {
-    raw = await readFile(resolve(repoPath, LOG_PATH), "utf8");
+    return await readFile(path, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
     throw err;
   }
+}
+
+/**
+ * Read all usage records, the log from before the Rivetari → Rachetari rename first; a
+ * missing log is an empty history.
+ */
+export async function loadUsage(repoPath: string): Promise<UsageEntry[]> {
+  const raw = [
+    await readLog(resolve(repoPath, OLD_LOG_PATH)),
+    await readLog(resolve(repoPath, LOG_PATH)),
+  ].join("\n");
   const entries: UsageEntry[] = [];
   for (const line of raw.split("\n")) {
     if (!line.trim()) continue;

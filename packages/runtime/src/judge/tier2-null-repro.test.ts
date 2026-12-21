@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { AiClient } from "@arynbht/rivetari-engine";
+import type { AiClient } from "@arynbht/rachetari-engine";
 import { simpleGit } from "simple-git";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -21,7 +21,7 @@ async function repoWithChange(): Promise<{
   base: string;
   head: string;
 }> {
-  const dir = await mkdtemp(join(tmpdir(), "rivetari-tier2-null-"));
+  const dir = await mkdtemp(join(tmpdir(), "rachetari-tier2-null-"));
   made.push(dir);
   const git = simpleGit(dir);
   await git.init(["-b", "main"]);

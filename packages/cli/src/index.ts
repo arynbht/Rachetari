@@ -1,6 +1,6 @@
-// @arynbht/rivetari (CLI)
+// @arynbht/rachetari (CLI)
 // commander-based CLI over the engine.
-export const PACKAGE = "@arynbht/rivetari" as const;
+export const PACKAGE = "@arynbht/rachetari" as const;
 
 export { buildProgram, run } from "./cli.js";
 export { runCheckCard, renderCheck } from "./commands/check-card.js";

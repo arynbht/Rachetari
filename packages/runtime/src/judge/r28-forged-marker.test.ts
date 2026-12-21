@@ -23,7 +23,7 @@ async function twoHeads(): Promise<{
   judged: string;
   head: string;
 }> {
-  const dir = await mkdtemp(join(tmpdir(), "rivetari-r28f-"));
+  const dir = await mkdtemp(join(tmpdir(), "rachetari-r28f-"));
   made.push(dir);
   const git = simpleGit(dir);
   await git.init(["-b", "main"]);

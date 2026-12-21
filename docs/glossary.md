@@ -75,8 +75,9 @@ word that isn't here, add it. When two words name one thing, pick one and note t
 
 ## History
 
-- **Rivetari**: this repo's former name. Package names, the `rivetari` command and
-  `.rivetari/` paths still use it.
+- **Rivetari**: this repo's former name, parked at `32f4b88`. Renamed everywhere on
+  2026-12-21 (D-22). The code still reads its old marker, `.rivetari/` state and
+  `RIVETARI_CALL_TIMEOUT_MINUTES`, and never writes them.
 - **WorkStep**, **BreathBand**: the pilot projects the runner and the manual line were
   tried on (`docs/workstep-trial-findings.md`, `docs/pilots-postmortem.md`).
 - **Dinner test**: the acceptance test for the runner. Start a day's cards, leave for 90

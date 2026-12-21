@@ -25,7 +25,7 @@ async function mergedHead(): Promise<{
   merge: string;
   tree: string;
 }> {
-  const dir = await mkdtemp(join(tmpdir(), "rivetari-r28-"));
+  const dir = await mkdtemp(join(tmpdir(), "rachetari-r28-"));
   made.push(dir);
   const git = simpleGit(dir);
   await git.init(["-b", "main"]);

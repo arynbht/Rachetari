@@ -7,7 +7,14 @@ import { z } from "zod";
 
 import type { CheckOutcome } from "./outcome.js";
 
-export const BANNED_PATH = ".rivetari/banned.json";
+/**
+ * The repo's banned patterns, read at the base commit. `/setup` git-ignores `.rachetari/`
+ * (the runner's state), so this file is committed with `git add -f`; once tracked, git
+ * keeps it.
+ */
+export const BANNED_PATH = ".rachetari/banned.json";
+/** Where the list lived before the Rivetari → Rachetari rename; read when the new one is missing. */
+export const OLD_BANNED_PATH = ".rivetari/banned.json";
 
 const validRegex = (source: string) => {
   try {
@@ -132,11 +139,13 @@ export async function loadBanned(
   repoPath: string,
   rev?: string,
 ): Promise<BannedList> {
-  const text = rev
-    ? await simpleGit(repoPath)
-        .show([`${rev}:${BANNED_PATH}`])
-        .catch(() => null)
-    : await readFile(join(repoPath, BANNED_PATH), "utf8").catch(() => null);
+  const read = (path: string): Promise<string | null> =>
+    rev
+      ? simpleGit(repoPath)
+          .show([`${rev}:${path}`])
+          .catch(() => null)
+      : readFile(join(repoPath, path), "utf8").catch(() => null);
+  const text = (await read(BANNED_PATH)) ?? (await read(OLD_BANNED_PATH));
   if (text === null) return { version: 1, patterns: [] };
   return BannedListSchema.parse(JSON.parse(text));
 }

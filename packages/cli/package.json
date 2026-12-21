@@ -1,11 +1,11 @@
 {
-  "name": "@arynbht/rivetari",
+  "name": "@arynbht/rachetari",
   "version": "2.0.0",
-  "description": "Rivetari CLI: init, audit, fix, ai, status, metrics, waive, evidence, profile.",
+  "description": "Rachetari CLI: init, audit, fix, ai, status, metrics, waive, evidence, profile.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/arynbht/Rivetari.git",
+    "url": "git+https://github.com/arynbht/Rachetari.git",
     "directory": "packages/cli"
   },
   "publishConfig": {
@@ -14,7 +14,7 @@
   },
   "type": "module",
   "bin": {
-    "rivetari": "./dist/bin.js"
+    "rachetari": "./dist/bin.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -31,8 +31,8 @@
   "dependencies": {
     "@arynbht/rachetari-card": "workspace:*",
     "@arynbht/rachetari-runner": "workspace:*",
-    "@arynbht/rivetari-engine": "workspace:*",
-    "@arynbht/rivetari-runtime": "workspace:*",
+    "@arynbht/rachetari-engine": "workspace:*",
+    "@arynbht/rachetari-runtime": "workspace:*",
     "commander": "^15.0.0"
   }
 }

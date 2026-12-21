@@ -131,10 +131,10 @@ importers:
       '@arynbht/rachetari-runner':
         specifier: workspace:*
         version: link:../runner
-      '@arynbht/rivetari-engine':
+      '@arynbht/rachetari-engine':
         specifier: workspace:*
         version: link:../engine
-      '@arynbht/rivetari-runtime':
+      '@arynbht/rachetari-runtime':
         specifier: workspace:*
         version: link:../runtime
       commander:
@@ -165,7 +165,7 @@ importers:
 
   packages/runtime:
     dependencies:
-      '@arynbht/rivetari-engine':
+      '@arynbht/rachetari-engine':
         specifier: workspace:*
         version: link:../engine
       picomatch:

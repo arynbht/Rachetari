@@ -4,7 +4,7 @@ export default {
       name: "engine-stays-below-runtime-and-cli",
       severity: "error",
       from: { path: "^packages/engine/" },
-      to: { path: "^(packages/(runtime|cli)/|@arynbht/rivetari(-runtime)?$)" },
+      to: { path: "^(packages/(runtime|cli)/|@arynbht/rachetari(-runtime)?$)" },
     },
     {
       // The desktop's main process reads tasks through the runtime's watcher;
@@ -15,7 +15,7 @@ export default {
         path: "^(packages|apps)/",
         pathNot: "^(packages/(runtime|cli)/|apps/desktop/src/main/)",
       },
-      to: { path: "^(packages/runtime/|@arynbht/rivetari-runtime$)" },
+      to: { path: "^(packages/runtime/|@arynbht/rachetari-runtime$)" },
     },
     {
       name: "no-circular",

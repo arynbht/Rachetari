@@ -1,5 +1,4 @@
 import { agentDenyRules } from "../preflight/agent-env.js";
-import type { Role } from "./types.js";
 
 /**
  * `claude -p` cannot ask, so an unlisted Bash command is refused and the card stalls.
@@ -13,6 +12,9 @@ import type { Role } from "./types.js";
  * (trial F4: replacing it silently dropped Edit, Write, git and node), and
  * `disallowedTools` extends the denies and can never remove one.
  */
+/** Defined here, not in types.ts, which imports this file: no cycle. */
+export type Role = "builder" | "reviewer";
+
 export const DEFAULT_PERMISSION_MODE = "acceptEdits";
 
 /** Modes that skip permission checks. Never passed, whatever the config says. */

@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
 
-/** Where a token came from: Rivetari's App acts as itself, the rest as a person. */
+/** Where a token came from: Rachetari's App acts as itself, the rest as a person. */
 export type TokenSource = "explicit" | "env" | "app" | "gh";
 
 /**
- * The token Rivetari acts on a repo with: an explicit one,
+ * The token Rachetari acts on a repo with: an explicit one,
  * else `GITHUB_TOKEN`/`GH_TOKEN`, else the `gh` login. There is no GitHub App
  * here, so reviews come from whoever ran it.
  */

@@ -300,6 +300,9 @@ The original options, for reference:
   `CHECKLIST.md`, and the README's "phase 3" skills note. Fix Rivetari names in `cli.ts`,
   `review.ts`, the kit templates and root `package.json`. The `.rivetari/` paths in review
   code (`banned.ts`, `protected.ts`, `usage.ts`) are a contract change: _needs you_.
+  Status of the contract part: done 2026-12-21 at the owner's request (D-22). Package
+  names, the bin, `.rachetari/` paths, the judge's marker and heading, `refs/rachetari/*`
+  and `RACHETARI_CALL_TIMEOUT_MINUTES`; each old name is still read, never written.
 - **1.8 One-time cleanup** _(needs you: deletes)_. `scripts/gc.mjs --dry-run` lists merged
   `card/*` branches (70 on origin), stale worktrees, `day/2026-11-25` (if its contents are
   on `main`) and `chore/rename-rachetari`. You approve the list, then it deletes. The

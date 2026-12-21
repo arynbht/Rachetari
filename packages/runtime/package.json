@@ -1,11 +1,11 @@
 {
-  "name": "@arynbht/rivetari-runtime",
+  "name": "@arynbht/rachetari-runtime",
   "version": "1.0.0",
-  "description": "Task runtime: task cards and ledger, the router, and the judge (and, later, sector agents) for rivetari v2.",
+  "description": "Task runtime: task cards and ledger, the router, and the judge (and, later, sector agents) for Rachetari.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/arynbht/Rivetari.git",
+    "url": "git+https://github.com/arynbht/Rachetari.git",
     "directory": "packages/runtime"
   },
   "publishConfig": {
@@ -26,7 +26,7 @@
   ],
   "scripts": {},
   "dependencies": {
-    "@arynbht/rivetari-engine": "workspace:*",
+    "@arynbht/rachetari-engine": "workspace:*",
     "picomatch": "^4.0.7",
     "simple-git": "^4.0.2",
     "zod": "^4.6.7"
