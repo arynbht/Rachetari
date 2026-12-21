@@ -19,6 +19,10 @@ inventory/**
 # The kit and the spec, kept exactly as the owner wrote them.
 SCOPE.md
 kit/**
+# This repo's own commands and CLAUDE.md are copies of the kit's, byte for byte
+# (kit/repo-sync.test.ts).
+.claude/skills/**
+CLAUDE.md
 
 # Area skills, kept exactly as upstream wrote them.
 skills/**

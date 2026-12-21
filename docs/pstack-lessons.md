@@ -170,9 +170,10 @@ All are short. Most are already Rachetari rules under other names.
 Each line is one commit or a few. Status is kept here as the work goes.
 
 1. **Project memory.** `NOW.md` rewritten at every session end. `/handoff` works without a
-   card. A new `/pickup` reads and verifies it. A `CLAUDE.md` line. Status: in progress.
+   card. A new `/pickup` reads and verifies it. A `CLAUDE.md` line. Status: done 2026-12-21.
 2. **One source for the command skills.** The repo's own `.claude/skills/` match
-   `kit/setup/templates/skills/`, plus a test that fails on drift. Status: planned.
+   `kit/setup/templates/skills/`, plus a test that fails on drift. Status: done 2026-12-21
+   (`kit/repo-sync.test.ts`; `CLAUDE.md` is the kit's section too).
 3. **Rule table and enforcement.** `CLAUDE.md` pairs each rule with what enforces it.
    `guard-commands.mjs` refuses `grep -r` and three-digit `{m,n}` repeats, and a second
    vitest run while one is going. Status: planned.

@@ -2,8 +2,10 @@
 
 1. **Pull, then read `CARD.md`.** Fetch and fast-forward the card's branch first. The card
    is the whole job for this session. If there is no card, its status is `draft`, or
-   `Held by:` names another machine, stop and say so. Otherwise set `Held by:` to this
-   machine, push, and start from the "Next step" line.
+   `Held by:` names another machine, stop and say so, unless the owner asked for work
+   without a card (refit, planning). That work starts with `/pickup`, which reads
+   `NOW.md`. Otherwise set `Held by:` to this machine, push, and start from the "Next
+   step" line.
 2. **Edit only the card's "Files in scope".** If the work needs another file, stop and ask,
    naming the file and why.
    Read the skills the card names under "Skills" from `skills/`, and no others.
@@ -20,7 +22,7 @@
    not run is marked UNTESTED.
 6. **Leave a resume point.** Before the session ends, rewrite the card's "Next step",
    append any decision to "Decisions", then commit and push the card's branch. Unpushed
-   work doesn't exist for the other machine. Use `/handoff` to release the card.
+   work doesn't exist for the other machine. Use `/handoff` to release the card. Without a card, `/handoff` rewrites `NOW.md`.
 7. **Never merge, never push to the integration branch or the default branch.** The
    integration branch is `develop` (or its like) when the repo has one, else the default
    branch. Cut the card's branch from it and open a draft PR against it.
@@ -28,4 +30,5 @@
    in the way, work around it, park it with `[tool]`, and continue.
 
 Commands: `/card <request>` drafts a card, `/park <note>` parks a line, `/done` runs the
-done check, `/handoff` saves and releases the card for another machine.
+done check, `/handoff` saves and releases the card (or `NOW.md`) for another machine, and
+`/pickup` starts from the last resume point on any machine.

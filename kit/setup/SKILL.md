@@ -40,16 +40,16 @@ Notes from me: $ARGUMENTS
   `nights/`, the "How work is done here" section for `CLAUDE.md` (from
   `templates/CLAUDE-section.md`; write it exactly as the template is, and if the repo's
   `CLAUDE.md` has a "start every task with /rivetari" line, point that out to me), and the
-  commands `card`, `park`, `done` and `handoff` into `.claude/skills/` (from
+  commands `card`, `park`, `done`, `handoff` and `pickup` into `.claude/skills/` (from
   `templates/skills/`), unless the next bullet says to skip them. The written
   `BACKLOG.md` and `cards/TEMPLATE.md` carry no example lines. For reference, a parked line
   looks like ``- 2026-11-24 [product] top bar overlaps title at 961px · seen on T-0021 · `src/components/TopBar.tsx` ``;
   never write an example like it into a file. Copy each command's folder whole,
   not just its `SKILL.md`, so `done/comment-report.mjs` lands beside `/done` in
-  `.claude/skills/done/`. A file there that differs from the kit's is kept, with the
+  `.claude/skills/done/` and `pickup/latest-now.mjs` beside `/pickup`. A file there that differs from the kit's is kept, with the
   kit's version beside it as `<name>.kit.<ext>`, for example `comment-report.kit.mjs`.
 - Commands at user level: `pnpm kit:install` (`node <kit>/install.mjs`) also copies the
-  commands `card`, `park`, `done`, `handoff` and `plan` to `<~/.claude>/skills/<name>/`,
+  commands `card`, `park`, `done`, `handoff`, `pickup` and `plan` to `<~/.claude>/skills/<name>/`,
   stamped with `.kit-version`, replaced when stale; `install.mjs --check` reports each as
   current, missing, stale or foreign (a folder the kit did not stamp, left alone). A repo
   that gitignores `.claude/skills/` can then still use them. Before writing a command
