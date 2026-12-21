@@ -26,6 +26,7 @@ export default defineConfig({
       "packages/**/*.{test,spec}.ts",
       "apps/**/*.{test,spec}.ts",
       "kit/**/*.test.ts",
+      ".claude/hooks/*.test.ts",
     ],
     // Claude Code's own worktrees hold whole copies of the repo (kit worktrees.md).
     exclude: ["**/node_modules/**", "**/dist/**", ".claude/worktrees/**"],

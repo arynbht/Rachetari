@@ -176,7 +176,8 @@ Each line is one commit or a few. Status is kept here as the work goes.
    (`kit/repo-sync.test.ts`; `CLAUDE.md` is the kit's section too).
 3. **Rule table and enforcement.** `CLAUDE.md` pairs each rule with what enforces it.
    `guard-commands.mjs` refuses `grep -r` and three-digit `{m,n}` repeats, and a second
-   vitest run while one is going. Status: planned.
+   vitest run while one is going. Status: done 2026-12-21 (`.claude/rules/enforcement.md`,
+   hook tests in `.claude/hooks/guard-commands.test.ts`).
 4. **Comments.** A `/no-comments` command (comment-sicko's keep list, report only), a
    `/done` step that runs it on the card's diff, and eslint `reportUnusedDisableDirectives`.
    Then a sweep of this session's own diff first. Status: planned.
