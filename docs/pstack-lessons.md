@@ -197,7 +197,7 @@ Each line is one commit or a few. Status is kept here as the work goes.
    `skills/INDEX.md`. Status: done 2026-12-21.
 10. **`/plan` restates the goal and judges ideas.** A first step: restate the owner's goal
     in your own words; for each idea, name the measured problem it fixes or say "none".
-    Status: planned.
+    Status: done 2026-12-21 (`kit/setup/templates/skills/plan/SKILL.md`).
 11. **Glossary.** `docs/glossary.md`. Status: planned.
 12. **Secret scan.** Status: already there: CI's `ci` job runs gitleaks (pinned) before
     lint.

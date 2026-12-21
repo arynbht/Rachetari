@@ -12,6 +12,9 @@ Day doc: $ARGUMENTS
    `DESIGN.md`, `CONSTRAINTS.md`, `CHECKLIST.md` and `BACKLOG.md`, and `rachetari.json`
    for `riskPaths` and `reviewBudget`. Read code only to name files. If the doc has no
    "Must" item or its sections are still placeholders, stop and say so.
+   Then write, for the top of your reply in step 6, two or three sentences on what I want
+   the day to achieve, in your own words. If you can't, the doc is unclear: say what is
+   missing.
 2. Split the outcome into cards, "Must" first. Each card has at most 5 files, at most 5
    criteria and about 300 lines or fewer, and every criterion has a check that can be
    run. Take "What done means" and "What not to touch" into the criteria and "Out of
@@ -19,7 +22,12 @@ Day doc: $ARGUMENTS
 3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
    (must, should, could) and an estimate of lines changed. List the questions that would
    change a card, each with a recommended answer, and put them all in one batch, not one
-   at a time.
+   at a time. For each card that adds something new (a tool, a dependency, an
+   integration, a feature), name the measured problem it fixes: a finding, a failing
+   check, a `BACKLOG.md` line, a number. When there is none, add the question "Keep
+   <card>? It fixes no measured problem" with the recommended answer "drop", unless the
+   doc marks it Must. Agreeing is not the default: say when an idea doesn't earn its
+   place.
 4. Write the cards to a JSON file and run the helper. It does the arithmetic, so don't
    do it by hand:
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards to the
