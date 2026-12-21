@@ -5,12 +5,12 @@
 // `autoCheckUpdates`, settings this shell no longer has. The schema drops keys
 // it doesn't know, so those files load as before and the keys are gone after the
 // next save.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { app } from "electron";
 
 import { Settings, type SettingsSaveRequest } from "../../shared/ipc";
+import { readStore, saveStore } from "./json-file";
 
 /** The defaults a fresh install starts from (and the fallback for a bad file). */
 const DEFAULTS: Settings = {
@@ -39,28 +39,22 @@ function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+// Merged over the defaults, so a partial or older file still yields every field.
+async function readSettings() {
+  return readStore(storePath(), Settings.partial(), () => ({}));
+}
+
+/** The saved settings; a missing or unreadable file reads as the defaults. */
 export async function loadSettings(): Promise<Settings> {
-  try {
-    const raw = await readFile(storePath(), "utf8");
-    // Merge over defaults so a partial/older file still yields every field, and a
-    // malformed one falls back cleanly rather than throwing.
-    const parsed = Settings.partial().safeParse(JSON.parse(raw));
-    return parsed.success ? merge(DEFAULTS, parsed.data) : { ...DEFAULTS };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT")
-      return { ...DEFAULTS };
-    throw err;
-  }
+  return merge(DEFAULTS, (await readSettings()).value);
 }
 
 /** Apply a partial update and persist; returns the full, saved settings. */
 export function saveSettings(patch: SettingsSaveRequest): Promise<Settings> {
   return withLock(async () => {
-    const current = await loadSettings();
-    const next = merge(current, patch);
-    const file = storePath();
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify(next, null, 2), "utf8");
+    const read = await readSettings();
+    const next = merge(merge(DEFAULTS, read.value), patch);
+    await saveStore(storePath(), read, next);
     return next;
   });
 }
