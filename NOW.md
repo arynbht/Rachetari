@@ -7,35 +7,36 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 
 ## Capsule
 
-- `main` stops at PR #97 and `develop` at #124. Everything since is on this branch:
-  #125, #127 and #128 merged in, #126's packages, refit 4.15 (PR mode) and 4.18 (judge at
-  the end), the refined pstack list, the Rivetari rename (D-22), the runner's own role
-  files (D-23) and the config decisions (D-24). One PR takes it all to `develop`.
-- A four-reviewer pass found 20 flaws: `docs/review-2026-12-21.md`. The top three are
-  runner bugs that block a real run with more cards than the cap.
-- Checks on 2026-12-21: typecheck, lint, prettier and boundaries pass; the whole vitest
-  suite passes (see the PR). Desktop e2e and a real `rachetari run` are UNTESTED.
+- `main` stops at PR #97 and `develop` at #124. Everything since is on this branch, in
+  draft PR #129 against `develop`: #125, #127, #128, #126's packages, refit 4.15 and
+  4.18, the pstack list, the rename (D-22), role files (D-23), config (D-24), the
+  four-reviewer review, and fixes for review steps 1 to 7.
+- What's left of the review: step 7's shell extras (owner's call), its parked refactors,
+  and step 8 (fast lane, 4.19 metrics, `rachetari status`). See the status at the end of
+  `docs/review-2026-12-21.md`.
+- Checks on 2026-12-21: `pnpm check` passes (107 test files, 788 passed, 3 skipped;
+  coverage 61% lines, 87% branches, 86% functions). Desktop e2e and a real
+  `rachetari run` are UNTESTED.
 - Pushing works for this session's branch only; tags and other branches get HTTP 403,
   so the remote cleanup is the owner's to run.
 
 ## Threads
 
-- [open PR #125] WorkStep trial findings (contained in #129).
-- [open PR #127] Pilots postmortem (contained in #129).
-- [open PR #128] Dinner-test PR 1, runner outcome classes (contained in #129).
-- [open PR #129] This branch, everything above, against `develop` (draft).
-- [planned, not started] Review flaws 1 to 3 plus a real-git test, then the first real
-  run (`docs/review-2026-12-21.md`, "Recommended order").
-- [planned, not started] One card format (v2) across `/card`, the desktop and `/done`.
-- [planned, not started] Refit 4.16 lanes, 4.17 stacked cards, 4.19 to 4.23.
+- [open PR #129] This branch, against `develop` (draft). Contains #125, #127 and #128.
+- [waiting on owner] The shell extras: live dev shell, Map view, Mermaid in Docs, Settings.
+- [waiting on owner] A Turso copy of card events for a live cross-device view, beside 4.19.
+- [planned, not started] Review step 8: fast lane, 4.19 metrics, `rachetari status`.
+- [planned, not started] Refit 4.16 lanes, 4.17 stacked cards, 4.20 to 4.23.
 - [planned, not started] Comment sweeps, one package each, starting with engine.
 - [planned, not started] Remote cleanup: archive tags, then delete 25 branches.
 
 ## Owner's open calls
 
 - Mark PR #129 ready and merge it into `develop`? Your settings deny both to sessions.
-- Fix review flaws 1 to 3 next, which changes the test that asserts flaw 1?
-- Archive the history files and the manual line's agents (`docs/archive/`)?
+- Drop the shell extras (live dev shell, Map view, Mermaid in Docs, Settings page)?
+- Copy card events to Turso for a live view, with git staying the source of truth? Rotate
+  the token pasted on 2026-12-09 first.
+- Create a `staging` branch, or drop it from `SCOPE.md`?
 
 ## Owner's rulings this session, word for word
 
@@ -52,8 +53,10 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 - "Do the rename.Work out the role files. Do what you think best on config changes.
   Ignore turso." (D-22, D-23, D-24)
 - "Also make sure you create a PR for everything and get it into develop"
+- "Start fixing everything in sequence"
 
 ## Next move
 
-Merge the PR into `develop`. Then fix review flaws 1 to 3 on a new branch from
-`develop`, starting at `packages/runner/src/loop/run-loop.ts` `judgeAtEnd`.
+Merge PR #129 into `develop`, then do the first real `rachetari run` on a small approved
+card. After that, review step 8 on a new branch from `develop`, starting with 4.19
+metrics (`metrics/cards.ndjson`), which `rachetari status` and the fast lane read.
