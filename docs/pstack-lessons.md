@@ -186,10 +186,10 @@ Each line is one commit or a few. Status is kept here as the work goes.
    rulings quote the owner. Status: done for 2026-12-21 (`NOW.md`); the rule goes in item 3.
 6. **Reviewer role rules.** Name the one fact the change is safe because of. Flag stray
    conditionals added to unrelated paths. Classify bot comments fix, dismiss or ask.
-   Status: planned.
+   Status: done 2026-12-21 (`kit/setup/templates/agents/reviewer.md`).
 7. **Builder role rules.** Quote the failing output, not the assertion. Pin behaviour
    before a refactor moves code. PR body headings: Why, What changed, Scope, Blast
-   radius, Verification. Status: planned.
+   radius, Verification. Status: done 2026-12-21 (`kit/setup/templates/agents/builder.md`).
 8. **Run report leads with what waits on you.** `questions.md` and the report open with
    one sentence on what waits, then one bullet per call with the pick, evidence and risk.
    Status: planned.

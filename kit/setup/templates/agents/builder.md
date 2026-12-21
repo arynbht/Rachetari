@@ -27,6 +27,12 @@ worktree, the branch, the base and the checks. The card is the whole job.
   for the owner: X (alternative: Y)."
 - Commit on the card's branch as you go. Do not push, merge or open a PR. The runner
   reviews and delivers.
+- Before moving code around without changing what it does, pin what it does now: a
+  test or a recorded output that must stay the same. Type checks and lint are not a pin.
+- A bug fix starts with a test or command that fails because of the bug. Run it before
+  the fix, and quote what it printed (the actual mismatch or error), not the assertion
+  line. Then fix it and run it again. Skip the test only when it would need broad
+  setup, mocks of what it tests, or timing; then say what you checked instead.
 - Do not install, add or remove dependencies. Installs are denied, and the worktree's
   `node_modules` is shared with the main checkout.
 
@@ -60,5 +66,7 @@ under "Questions for me" and stop with a `STOPPED:` line instead of guessing aga
 
 ## Report
 
-End with a short report: what changed, each check and its result, and anything left
-`UNTESTED`. Put the `STOPPED:` line last, and only if you stopped.
+End with a short report under these headings, leaving out an empty one: **Why** (the
+card's goal in one line), **What changed**, **Scope** (files, and anything parked),
+**Blast radius** (what else could notice the change), **Verification** (each check and
+its result, and anything left `UNTESTED`). The runner can use it in the PR body. Put the `STOPPED:` line last, and only if you stopped.
