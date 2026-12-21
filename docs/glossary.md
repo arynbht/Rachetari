@@ -30,7 +30,8 @@ word that isn't here, add it. When two words name one thing, pick one and note t
 - **Runner**: `rachetari run`, which builds approved cards with `claude -p` agents and no
   one watching (`packages/runner`).
 - **Run**: one `rachetari run`. Its state is `.rachetari/run.json`, never committed.
-- **Builder**: the agent that writes a card's code (`.claude/agents/builder.md`).
+- **Builder**: the agent that writes a card's code (`.claude/agents/rachetari-builder.md`
+  for the runner; this repo's manual line has its own `builder.md`).
 - **Reviewer** (also called **the judge**): a fresh agent that reviews one commit of a
   card and answers with a JSON verdict bound to that commit.
 - **Checks**: lint, typecheck, affected tests and the scope check the runner runs after

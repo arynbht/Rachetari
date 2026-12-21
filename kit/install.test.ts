@@ -79,11 +79,13 @@ describe("applyTemplates", () => {
     const repo = join(tmp, "roles");
     mkdirSync(repo);
     const r = applyTemplates({ repo, source: SOURCE, target: join(tmp, "no-user-level") });
-    expect(r.written).toEqual(expect.arrayContaining([".claude/agents/builder.md", ".claude/agents/reviewer.md"]));
-    const builder = readFileSync(join(repo, ".claude", "agents", "builder.md"), "utf8");
+    expect(r.written).toEqual(
+      expect.arrayContaining([".claude/agents/rachetari-builder.md", ".claude/agents/rachetari-reviewer.md"]),
+    );
+    const builder = readFileSync(join(repo, ".claude", "agents", "rachetari-builder.md"), "utf8");
     expect(builder).toContain("STOPPED:");
     expect(builder).not.toMatch(/\bpnpm\b|\bnpm run\b/);
-    expect(readFileSync(join(repo, ".claude", "agents", "reviewer.md"), "utf8")).toContain('"approved"');
+    expect(readFileSync(join(repo, ".claude", "agents", "rachetari-reviewer.md"), "utf8")).toContain('"approved"');
   });
 
   it("writes missing files, leaves identical ones, puts name.kit.ext beside differing ones", () => {

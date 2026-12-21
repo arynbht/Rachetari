@@ -268,3 +268,19 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
   needs `git add -f` (nothing writes one today).
 - **Reverse:** revert the rename commit; the old names are still read, so nothing
   written under the new ones is needed by older code.
+
+## D-23 · owner, 2026-12-21 · The runner's role files get their own names
+
+- **Question:** The runner read `.claude/agents/builder.md` and `reviewer.md`. In this
+  repo `builder.md` is the manual line's (foreman, drafter, inspector, builder), and
+  there was no `reviewer.md`, so `rachetari run` could not drive this repo. Any repo
+  with its own `builder` subagent has the same clash.
+- **Options:** (a) rename the manual line's files; (b) give the runner its own names.
+- **Chose:** (b). The owner: "Work out the role files." The kit installs
+  `.claude/agents/rachetari-builder.md` and `rachetari-reviewer.md` (frontmatter names
+  `rachetari-builder`, `rachetari-reviewer`); the runner reads `rachetari-<role>.md`
+  and falls back to `<role>.md` for repos set up earlier. This repo carries both as
+  byte copies of the kit, checked by `kit/repo-sync.test.ts`. The manual line is
+  unchanged.
+- **Reverse:** point `readRoleFile` (`packages/runner/src/pipeline/run-card.ts`) and
+  `kit/install.mjs` back at `<role>.md`.

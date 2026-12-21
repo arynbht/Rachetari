@@ -47,8 +47,9 @@ export const FILE_TEMPLATES = [
   ["skills/plan/plan.mjs", ".claude/skills/plan/plan.mjs"],
   // The runner's role files (trial F6, F28): project-neutral, the commands come from the
   // brief, which the runner fills from rachetari.json.
-  ["agents/builder.md", ".claude/agents/builder.md"],
-  ["agents/reviewer.md", ".claude/agents/reviewer.md"],
+  // Prefixed, so a repo's own builder.md or reviewer.md is left alone.
+  ["agents/builder.md", ".claude/agents/rachetari-builder.md"],
+  ["agents/reviewer.md", ".claude/agents/rachetari-reviewer.md"],
 ];
 
 /** The command skills that are also installed at user level, from templates/skills/<name>. */

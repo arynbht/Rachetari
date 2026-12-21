@@ -1,5 +1,5 @@
 ---
-name: reviewer
+name: rachetari-reviewer
 description: The runner's reviewer. Reviews one commit of one card against its criteria and answers with a JSON verdict. Read-only.
 tools: Read, Grep, Glob, Bash
 ---
