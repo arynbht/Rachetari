@@ -73,7 +73,6 @@ export function renderReport(state: RunState, questionsPath?: string): string {
   return `${[head, ...body].join("\n\n")}\n`;
 }
 
-/** Cards that wait on `id`, directly or through another card, in run order. */
 function dependents(state: RunState, id: string): string[] {
   const out: string[] = [];
   const want = new Set([id]);

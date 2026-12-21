@@ -7,9 +7,7 @@ import type { ProcessResult, ProcessRunner } from "./types.js";
 /*
  * Windows and .cmd/.bat tools. Node (CVE-2024-27980 fix) refuses to spawn a .cmd or .bat
  * without a shell (EINVAL), and pnpm, npm and npx are .cmd files there. `git.exe`,
- * `gh.exe` and `claude.exe` are real executables and spawn directly. For a script we
- * either run node on the tool's JS entry (npm, no shell), or go through
- * `cmd.exe /d /s /c` with every argument checked against a strict allowlist first.
+ * `gh.exe` and `claude.exe` are real executables and spawn directly.
  */
 
 /** What to really spawn. `verbatim` means Windows must not re-quote the arguments. */
@@ -24,7 +22,7 @@ export const isCmdScript = (bin: string): boolean => /\.(cmd|bat)$/i.test(bin);
 // Characters cmd.exe treats as syntax even inside a quoted command line.
 const FORBIDDEN = /[&|<>^"%!`\r\n\0]/;
 
-/** Throws a clear error naming the offending argument. Never builds from untrusted text. */
+/** Throws an error naming the offending argument. */
 export function assertSafeCmdArg(arg: string, what = "argument"): void {
   const m = FORBIDDEN.exec(arg);
   if (m) {

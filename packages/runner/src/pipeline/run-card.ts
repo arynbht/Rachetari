@@ -46,11 +46,11 @@ const held = (reason: HeldReason, detail: string): Outcome => ({
   detail,
 });
 
-/** How a card is delivered once reviewed: `low` cards merge, or open a PR (refit 4.15). */
+/** How a card is delivered once reviewed: `low` cards merge, or open a PR. */
 export type Delivery = "merge" | "pr";
 
 /**
- * A card built and pre-checked, waiting for its review (refit 4.18). Opaque to the loop:
+ * A card built and pre-checked, waiting for its review. Opaque to the loop:
  * it holds the card's worktree, its agents so far and its fix rounds.
  */
 export interface CardSession {
@@ -71,7 +71,7 @@ const defaultReadRole =
     deps.fs.readText(`${input.repoPath}/.claude/agents/${role}.md`);
 
 /**
- * One card, start to outcome (refit 4.2). Every effect is in `deps`. Stages:
+ * One card, start to outcome. Stages:
  * worktree -> fresh builder -> checks -> (one check fix round, fresh builder) -> fresh
  * reviewer bound to the commit -> (on a block, one review fix round, then a fresh
  * reviewer) -> merge develop in and re-check -> deliver: a needs-you card (or any card
@@ -90,7 +90,7 @@ export async function runCard(
 }
 
 /**
- * The first half (refit 4.18): worktree, builder, checks and the check fix round. A card
+ * The first half: worktree, builder, checks and the check fix round. A card
  * that passes is pre-checked and waits, in its worktree, for `judgeAndDeliver`.
  */
 export async function buildCard(
@@ -203,10 +203,6 @@ function openSession(
     });
     return r;
   };
-  /**
-   * A non-ok agent ends the card: usage-limit and timeout stop the run, the rest hold. A
-   * builder that stopped to ask (its report has a `STOPPED:` line) holds on its question.
-   */
   const agentStop = (r: AgentResult): Outcome | undefined => {
     const asked = r.role === "builder" ? stoppedLine(r.text) : undefined;
     if (r.kind === "ok" && asked)
@@ -242,7 +238,6 @@ function openSession(
     });
     return rep;
   };
-  /** Commits what an agent left uncommitted, so the diff and the sha cover it. */
   const commitLeftovers = async (msg: string): Promise<void> => {
     const s = await deps.git.run(["status", "--porcelain"], cwd);
     if (s.stdout.trim() === "") return;
@@ -255,10 +250,6 @@ function openSession(
   const brief = (extra = "") =>
     `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}\nChecks the runner runs after you:\n${checkLines}${extra}`;
 
-  /**
-   * One fix round by a fresh builder, then the checks again. Returns the hold when the
-   * checks still fail or the fix needs the owner; undefined when the card can go on.
-   */
   const fixRound = async (
     kind: FixRoundKind,
     why: string,
@@ -280,7 +271,6 @@ function openSession(
     );
   };
 
-  /** Fresh builder, checks, one check fix round. A question or out-of-scope file holds. */
   const build = async (): Promise<BuildResult> => {
     const done = (o: Outcome): BuildResult => ({
       stage: "done",
@@ -303,10 +293,6 @@ function openSession(
     return { stage: "pre-checked", session };
   };
 
-  /**
-   * Fresh reviewer, verdict bound to the commit. A block gets one fix round, then a fresh
-   * reviewer; a second block holds the card. Returns the reviewed sha, or the hold.
-   */
   const judge = async (): Promise<{ sha: string } | { outcome: Outcome }> => {
     for (;;) {
       const sha = await head();
@@ -351,7 +337,6 @@ function openSession(
     }
   };
 
-  /** Integration (develop into the card, checks again), then delivery. */
   const deliver = async (reviewedSha: string): Promise<Outcome> => {
     const merged = await deps.git.run(["merge", "--no-edit", base], cwd);
     if (merged.code !== 0) {
@@ -391,7 +376,6 @@ function openSession(
   return { build, session };
 }
 
-/** The fresh worktree has no node_modules; link the main checkout's so the checks can run. */
 async function linkIntoWorktree(
   deps: PipelineDeps,
   input: CardRunInput,
@@ -407,7 +391,6 @@ async function linkIntoWorktree(
     });
 }
 
-/** Needs-you cards: push the card branch and open the PR. The runner never merges it. */
 async function openPullRequest(
   deps: PipelineDeps,
   a: { cwd: string; branch: string; base: string; title: string; body: string },
@@ -421,12 +404,10 @@ async function openPullRequest(
     : held("pr-failed", pr.error);
 }
 
-/** The builder's `STOPPED: ...` line (its role file's way to stop and ask), if any. */
 function stoppedLine(text: string): string | undefined {
   return /^\s*STOPPED:\s*(.+)$/m.exec(text)?.[1]?.trim();
 }
 
-/** A diff that needs the owner (question) or touches a file out of scope (scope). */
 function diffHold(report: ChecksReport): Outcome | undefined {
   if (report.stopAndAsk.length > 0)
     return held(
@@ -476,7 +457,6 @@ function prBody(
 /**
  * The low-card merge: a local `merge --no-ff` into develop, then a push. This is not
  * `gh pr merge`. It refuses main and staging, and needs develop checked out and clean.
- * The loop calls it again, alone, to retry a reviewed card whose merge hit machine trouble.
  */
 export async function mergeLow(
   deps: PipelineDeps,
@@ -499,15 +479,12 @@ export async function mergeLow(
       `main checkout is on ${cur.stdout.trim()}`,
     );
   const dirty = await deps.git.run(["status", "--porcelain"], repoPath);
-  // The runner's own `.rachetari/` state is not a change (the trial's F5, here too).
   const changed = userChanges(dirty.stdout);
   if (changed.length > 0)
     return held(
       "develop-not-checked-out",
       `main checkout has uncommitted changes, first: ${changed[0]}`,
     );
-  // Fetch, then the repush rule: origin/develop must already be in local develop, so the
-  // push below can only be a fast-forward. Otherwise hold, merge nothing, push nothing.
   const sync = await syncDevelop(deps.git, { repoPath, base });
   if (sync.status !== "up-to-date")
     return held("push-failed", `not pushing ${base}: ${sync.detail}`);

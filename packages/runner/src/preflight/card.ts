@@ -1,6 +1,6 @@
 import { cardPackageValidator } from "./card-package.js";
 
-/** The headings the v1 card template has. Kept for callers; the validator no longer uses it. */
+/** The headings the v1 card template has. The validator does not check them. */
 export const REQUIRED_CARD_HEADINGS = [
   "Why",
   "Acceptance criteria",

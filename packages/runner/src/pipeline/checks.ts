@@ -86,7 +86,6 @@ export async function runChecks(
   const runs: CheckRun[] = [];
   for (const id of ["lint", "typecheck", "tests"] as const) {
     const [bin, ...args] = cmds[id];
-    // An explicitly empty list in rachetari.json means "skipped on purpose".
     if (o.commands?.[id]?.length === 0) {
       runs.push({ id, ok: true, tail: SKIPPED, skipped: true });
       continue;

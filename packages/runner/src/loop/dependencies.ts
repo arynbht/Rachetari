@@ -22,7 +22,6 @@ export function orderByDependencies(cards: LoopCard[]): LoopCard[] {
   return out;
 }
 
-/** A card merged into the base before this run: its merge commit, or its file in `cards/done/`. */
 async function mergedOnBase(
   git: GitRunner,
   repoPath: string,

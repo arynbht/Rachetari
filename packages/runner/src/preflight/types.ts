@@ -18,7 +18,7 @@ export interface GitRunner {
   run(args: string[], cwd: string): Promise<GitResult>;
 }
 
-/** Everything a check touches on the machine, so tests need no real one. */
+/** Everything a check touches on the machine. */
 export interface PreflightDeps {
   fs: {
     exists(path: string): Promise<boolean>;
@@ -75,7 +75,6 @@ export interface CardValidation {
   skills?: string[];
 }
 
-/** Card validity per refit 5.4, which does not exist yet: the runner takes this. */
 export interface CardValidator {
   validate(cardText: string): CardValidation;
 }

@@ -10,8 +10,6 @@ import type {
   StopReason,
 } from "./types.js";
 
-// The run loop's pure helpers, kept apart so run-loop.ts holds only the loop itself.
-
 const MINUTE = 60_000;
 
 export const sumLines = (numstat: string): number =>
@@ -83,7 +81,6 @@ export function preflightInput(
   };
 }
 
-/** Where the loop writes, with the defaults under `<repo>/.rachetari/`. */
 export function loopPaths(input: LoopInput) {
   const dir = `${input.repoPath}/.rachetari`;
   return {
@@ -93,7 +90,6 @@ export function loopPaths(input: LoopInput) {
   };
 }
 
-/** A fresh run's state: every card pending, each after the cards it depends on. */
 export function freshState(input: LoopInput, startedAt: number): RunState {
   return {
     v: 1,
@@ -108,7 +104,6 @@ export function freshState(input: LoopInput, startedAt: number): RunState {
   };
 }
 
-/** What `runLoop` returns: the stop, the usage, the cost and each card's outcome. */
 export function summarize(state: RunState, stopReason: StopReason): RunSummary {
   return {
     stopReason,
@@ -123,11 +118,9 @@ export function summarize(state: RunState, stopReason: StopReason): RunSummary {
   };
 }
 
-/** Pre-checked cards waiting for the judge (refit 4.18); they count toward the card cap. */
 export const waitingForJudge = (state: RunState): CardState[] =>
   state.cards.filter((c) => c.status === "running" && c.step === "pre-checked");
 
-/** A card whose dependency in this run has not finished yet: it waits for a later wave. */
 export const waitsInRun = (state: RunState, cs: CardState): boolean =>
   (cs.card.dependsOn ?? []).some((d) =>
     state.cards.some((c) => c.card.cardId === d && c.status !== "done"),

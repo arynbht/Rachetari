@@ -113,11 +113,10 @@ export interface DevelopSync {
 
 /**
  * Fetch origin/develop and make sure a later `push origin develop` can only be a
- * fast-forward (refit 4.10, owner approved 2026-12-08). Same checks as `repushDevelop`:
- * `fetch origin develop`, then `merge-base --is-ancestor origin/develop develop`.
- * With `fastForward`, a local develop that is strictly behind is brought up with
- * `merge --ff-only origin/develop` (the checkout must have develop out and be clean;
- * the caller checks that). Never pushes, never force.
+ * fast-forward (refit 4.10, owner approved 2026-12-08). With `fastForward`, a local
+ * develop that is strictly behind is brought up with `merge --ff-only origin/develop`
+ * (the checkout must have develop out and be clean; the caller checks that). Never
+ * pushes, never force.
  */
 export async function syncDevelop(
   git: GitRunner,

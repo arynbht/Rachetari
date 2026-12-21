@@ -132,7 +132,7 @@ export interface LoopDeps {
   emit?: (event: RunEvent) => void;
   /** Finds and kills what a card left running; without it, no sweep. */
   procs?: ProcessTable;
-  /** Default a real timer; tests pass an instant one. */
+  /** Default a real timer. */
   wait?: (ms: number) => Promise<void>;
   /** Test seams: default to the real `runCard`, `buildCard`, `attachCard` and `runPreflight`. */
   runCardFn?: (

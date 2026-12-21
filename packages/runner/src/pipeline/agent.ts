@@ -146,7 +146,6 @@ export async function invokeAgent(o: InvokeOptions): Promise<AgentResult> {
   try {
     args = buildClaudeArgs(o);
   } catch (e) {
-    // A refused permission mode must not start an agent.
     return {
       role: o.role,
       kind: "error",

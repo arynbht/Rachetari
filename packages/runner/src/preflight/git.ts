@@ -12,7 +12,7 @@ export const GIT_ENV = {
 } as const;
 
 export interface GitRunnerOptions {
-  /** The program to run; default `git`. Tests point it at node. */
+  /** The program to run; default `git`. */
   bin?: string;
   timeoutMs?: number;
   env?: Readonly<Record<string, string | undefined>>;

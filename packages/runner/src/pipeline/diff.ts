@@ -29,7 +29,7 @@ export function parseNameStatus(out: string): ChangedFile[] {
 const TEST_FILE = /(^|\/)(__tests__\/|[^/]+\.(test|spec)\.[cm]?[jt]sx?$)/;
 const norm = (p: string) => p.split("\\").join("/");
 
-/** A scope entry is an exact file, a folder (trailing slash or no dot) or a glob. */
+/** A scope entry is an exact file, a folder or a glob. */
 export function inScope(path: string, scope: string[]): boolean {
   const p = norm(path);
   return scope.some((raw) => {

@@ -177,7 +177,6 @@ export function skillNames(bullets: readonly string[]): string[] {
 /** Where a named skill may live in the repo, as `<repo>/<dir>/<name>/SKILL.md`. */
 export const SKILL_DIRS = ["skills", ".claude/skills"] as const;
 
-/** Named skills found in none of SKILL_DIRS (trial F25). */
 async function missingSkills(
   deps: PreflightDeps,
   repoPath: string,

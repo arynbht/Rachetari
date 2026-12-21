@@ -5,9 +5,7 @@ import { discardCardWork } from "./cleanup.js";
 import { findLeftovers, sweepLeftovers } from "./leftovers.js";
 import type { CardState, LoopDeps, RunState } from "./types.js";
 
-/** How often free RAM is sampled while a card runs. */
 const RAM_SAMPLE_MS = 5_000;
-/** How long low RAM gets to recover before the one retry. */
 const RAM_WAIT_MS = 60_000;
 
 export interface MachineTrouble {
@@ -17,7 +15,7 @@ export interface MachineTrouble {
 }
 
 /**
- * The loop's care of the machine (dinner test): it tracks what each card spawns, stops
+ * The loop's care of the machine: it tracks what each card spawns, stops
  * what a card leaves running, measures the RAM a card uses, and recovers from
  * infrastructure trouble before the one retry.
  */
@@ -30,7 +28,6 @@ export function createMachineCare(ctx: {
   save: () => Promise<void>;
 }) {
   const { deps, repoPath, state, wait, note, save } = ctx;
-  // Every process the pipeline spawns for the current card is a root of its leftovers.
   const roots = new Set<number>();
   const proc: ProcessRunner = {
     run: (spec) =>
@@ -43,7 +40,6 @@ export function createMachineCare(ctx: {
       }),
   };
 
-  /** Kills anything an earlier card left running and checks its ports are free. */
   const sweepEarlier = async (): Promise<void> => {
     if (!deps.procs) return;
     for (const c of state.cards) {
@@ -61,7 +57,6 @@ export function createMachineCare(ctx: {
     await save();
   };
 
-  /** Records and kills what this card left running, before its worktree is cleaned up. */
   const sweepCard = async (
     cs: CardState,
     before: Set<number>,
@@ -85,7 +80,6 @@ export function createMachineCare(ctx: {
     await save();
   };
 
-  /** Runs `body` for one card: tracks its processes, measures its RAM, sweeps after. */
   const watch = async <T>(
     cs: CardState,
     body: () => Promise<T>,
@@ -120,7 +114,6 @@ export function createMachineCare(ctx: {
     return userChanges(s.stdout).length > 0;
   };
 
-  /** Stashes the main checkout's changes under a named entry, so nothing is lost. */
   const stash = async (cs: CardState): Promise<string> => {
     const msg = `rachetari ${state.runId} before ${cs.card.cardId}`;
     const r = await deps.pipeline.git.run(
@@ -142,10 +135,6 @@ export function createMachineCare(ctx: {
       : `stash failed: ${r.stderr.trim().slice(0, 200)}`;
   };
 
-  /**
-   * Infrastructure recovery before the one retry: stop leftovers, stash a dirty main
-   * checkout, give low RAM a minute, drop the card's work.
-   */
   const recoverMachine = async (
     cs: CardState,
     trouble: MachineTrouble,

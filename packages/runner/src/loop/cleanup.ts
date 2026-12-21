@@ -2,10 +2,9 @@ import type { GitRunner } from "../preflight/types.js";
 import { unlinkDependencies, type LinkFs } from "../pipeline/link-deps.js";
 import { worktreePath } from "../pipeline/worktree.js";
 
-// Ported from scripts/gc.mjs: the NEVER set, the `refit/` protection, the
+// Same rules as scripts/gc.mjs: the NEVER set, the `refit/` protection, the
 // `merge-base --is-ancestor` merge test, the worktree-list parsing, and the
-// remove -> prune -> branch -d -> remote delete order. gc.mjs sweeps a whole repo from a
-// plain script; this does one card through the injected git runner. Keep the rules in step.
+// remove -> prune -> branch -d -> remote delete order. Keep the two in step.
 const NEVER = new Set(["main", "staging", "develop", "HEAD"]);
 
 /** Hard refusal: these branches are never removed or deleted by the runner. */
@@ -47,7 +46,7 @@ async function registeredWorktrees(
 }
 
 /**
- * Cleanup after a merge (refit 4.4): verify the merge, remove the worktree and prune,
+ * Cleanup after a merge: verify the merge, remove the worktree and prune,
  * delete the local branch with `-d`, then the remote branch. Pauses (changes nothing)
  * on uncommitted or unpushed work. Safe to run again after a crash: missing pieces skip.
  */
@@ -83,7 +82,6 @@ export async function cleanupMerged(
   );
   const hasBranch = tip.code === 0;
 
-  // 1. Verify the merge.
   if (hasBranch) {
     const anc = await git.run(
       ["merge-base", "--is-ancestor", tip.stdout.trim(), base],
@@ -92,7 +90,6 @@ export async function cleanupMerged(
     steps.push("verify-merge");
     if (anc.code !== 0)
       return done("not-merged", `${branch} is not an ancestor of ${base}`);
-    // 5. Pause on unpushed work (commits on no remote ref).
     const unpushed = await git.run(
       ["rev-list", "--count", branch, "--not", `--remotes=${remote}`],
       repoPath,
@@ -109,7 +106,6 @@ export async function cleanupMerged(
       return done("paused", `uncommitted changes in ${wt}`);
   }
 
-  // 2. Worktree, then prune.
   if (hasWorktree) {
     // Drop the dependency link first so nothing can follow it into the main checkout.
     await unlinkDependencies(fs, wt);
@@ -121,7 +117,6 @@ export async function cleanupMerged(
   await git.run(["worktree", "prune"], repoPath);
   steps.push("worktree-prune");
 
-  // 3. Local branch, then the remote one.
   if (hasBranch) {
     const d = await git.run(["branch", "-d", branch], repoPath);
     steps.push("branch-delete");
@@ -139,7 +134,7 @@ export type CardBranchState =
   | { state: "merged"; sha: string }
   | { state: "unmerged" };
 
-/** Did the runner's own `merge --no-ff` for this card land on `base`? Used on resume. */
+/** Did the runner's own `merge --no-ff` for this card land on `base`? */
 export async function inspectCardBranch(
   git: GitRunner,
   repoPath: string,

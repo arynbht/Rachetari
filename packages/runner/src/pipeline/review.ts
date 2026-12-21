@@ -15,7 +15,7 @@ function extractJson(text: string): unknown {
 
 /**
  * A blocking finding needs `file:line` and a failing test or command; without both it
- * is downgraded to a note (plan 4.2 step 5). Returns the finding and whether it was downgraded.
+ * is downgraded to a note. Returns the finding and whether it was downgraded.
  */
 export function normalizeFinding(
   raw: unknown,
@@ -60,9 +60,6 @@ export function parseVerdict(text: string, sha: string): Verdict | undefined {
       : rest;
   });
   const blocking = findings.some((f) => f.severity === "blocking");
-  // A rejection with no finding at all says nothing the runner can act on.
   if (!json.approved && findings.length === 0) return undefined;
-  // Only a proven blocking finding blocks; a rejection whose findings were all
-  // downgraded to notes passes, as the plan says.
   return { sha, approved: !blocking, findings };
 }

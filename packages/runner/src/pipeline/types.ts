@@ -6,7 +6,6 @@ import type {
   RachetariJson,
 } from "../preflight/types.js";
 
-/** What a child process (`claude -p`, a check command) returns. Same shape as a git call. */
 export type ProcessResult = GitResult;
 
 export interface ProcessSpec {
@@ -18,7 +17,7 @@ export interface ProcessSpec {
   /** Written to the child's stdin, then closed. */
   input?: string;
   timeoutMs: number;
-  /** Told the child's pid once it starts, so the loop can find what it left running. */
+  /** Told the child's pid once it starts. */
   onSpawn?: (pid: number) => void;
 }
 
@@ -33,7 +32,6 @@ export interface RoleModel {
   effort: string;
 }
 
-/** Why an agent run ended. `usage-limit` is distinct so 4.3 can stop the run. */
 export type AgentKind =
   "ok" | "usage-limit" | "max-turns" | "timeout" | "error" | "unparseable";
 
@@ -197,7 +195,6 @@ export interface CardRunInput {
   cardId: string;
   /** Repo-relative path of the card (CARD.md in the card's worktree). */
   cardPath: string;
-  /** Contents of the card, for "Files in scope" and the gate. */
   filesInScope: string[];
   gate: Gate;
   config: Pick<RachetariJson, "riskPaths"> & {
@@ -205,22 +202,21 @@ export interface CardRunInput {
     commands?: Partial<CheckCommands>;
     /** rachetari.json `agentPermissions` (see permissions.ts). */
     agentPermissions?: AgentPermissionsConfig;
-    /** rachetari.json `deliver` (refit 4.15). */
+    /** rachetari.json `deliver`. */
     deliver?: "merge" | "pr";
-    /** rachetari.json `review`: judge at the end of the run (default) or per card (4.18). */
+    /** rachetari.json `review`: judge at the end of the run (default) or per card. */
     review?: "end" | "per-card";
   };
   platform?: string;
   /** Default `develop`. Never `main` or `staging`. */
   base?: string;
-  /** `pr`: a reviewed low card opens a PR instead of merging (refit 4.15). Default `merge`. */
+  /** `pr`: a reviewed low card opens a PR instead of merging. Default `merge`. */
   deliver?: "merge" | "pr";
   maxTurns?: { builder: number; reviewer: number };
   agentTimeoutMs?: number;
   checkTimeoutMs?: number;
 }
 
-/** Typed events the runner emits so a shell or notifier can attach later (4.8, Phase 7). */
 export type RunEvent =
   | { type: "card-started"; cardId: string }
   | { type: "agent-started"; cardId: string; role: Role }
