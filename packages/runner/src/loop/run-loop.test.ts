@@ -25,7 +25,7 @@ const input = (ids: string[], over: Partial<LoopInput> = {}): LoopInput => ({
   repoPath: repo,
   rachetariJsonPath: "/r/app/rachetari.json",
   cards: ids.map((i) => card(i)),
-  config: { riskPaths: {} },
+  config: { riskPaths: {}, review: "per-card" },
   ...over,
 });
 const merged: Outcome = { kind: "merged", sha: "m1" };
@@ -52,6 +52,8 @@ function memStore() {
 /** Git where a merged card cleans up fully (clean, pushed, no worktree registered). */
 const cleanGit = () =>
   fakeGit([
+    // No card branch is left over from an earlier run.
+    [(a) => has(a, "rev-parse", "--verify", "--quiet"), { code: 1 }],
     [(a) => has(a, "rev-parse"), { stdout: "tip\n" }],
     [(a) => has(a, "rev-list"), { stdout: "0\n" }],
     [(a) => has(a, "diff", "--numstat"), { stdout: "3\t1\tsrc/a.ts\n" }],

@@ -174,6 +174,19 @@ describe("the check", () => {
   });
 });
 
+describe("deliver and review (refit 4.15, 4.18)", () => {
+  it("accepts them absent or with a known value, and names any other value", () => {
+    const config = mergeConfig(undefined).config;
+    expect(checkConfig(config)).toEqual([]);
+    expect(checkConfig({ ...config, deliver: "pr", review: "per-card" })).toEqual([]);
+    expect(
+      checkConfig({ ...config, deliver: "ship", review: "later" }).map(
+        (p) => p.split(":")[0],
+      ),
+    ).toEqual(["deliver", "review"]);
+  });
+});
+
 describe("the CLI", () => {
   it("writes nothing with --dry-run and says what it would do", () => {
     const dir = repo();

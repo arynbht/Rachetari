@@ -13,6 +13,7 @@ import type {
   PreflightInput,
   PreflightReport,
 } from "../preflight/types.js";
+import type { BuildResult, CardSession } from "../pipeline/run-card.js";
 import type { CleanupResult } from "./cleanup.js";
 import type { Leftover, ProcessTable, SweepResult } from "./leftovers.js";
 
@@ -40,8 +41,11 @@ export interface LoopCard {
   dependsOn?: string[];
 }
 
-/** `run` -> `report` (outcome known, report not yet written) -> `cleanup` -> `done`. */
-export type CardStep = "run" | "report" | "cleanup" | "done";
+/**
+ * `run` -> (`pre-checked`: built and checked, waiting for the judge, refit 4.18) ->
+ * `report` (outcome known, report not yet written) -> `cleanup` -> `done`.
+ */
+export type CardStep = "run" | "pre-checked" | "report" | "cleanup" | "done";
 
 export interface CardState {
   card: LoopCard;
@@ -130,10 +134,18 @@ export interface LoopDeps {
   procs?: ProcessTable;
   /** Default a real timer; tests pass an instant one. */
   wait?: (ms: number) => Promise<void>;
-  /** Test seams: default to the real `runCard` and `runPreflight`. */
+  /** Test seams: default to the real `runCard`, `buildCard`, `attachCard` and `runPreflight`. */
   runCardFn?: (
     deps: PipelineDeps,
     input: CardRunInput,
   ) => Promise<CardRunResult>;
+  buildCardFn?: (
+    deps: PipelineDeps,
+    input: CardRunInput,
+  ) => Promise<BuildResult>;
+  attachCardFn?: (
+    deps: PipelineDeps,
+    input: CardRunInput,
+  ) => Promise<CardSession | undefined>;
   preflightFn?: (input: PreflightInput) => Promise<PreflightReport>;
 }

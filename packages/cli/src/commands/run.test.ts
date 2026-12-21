@@ -11,6 +11,8 @@ const RJ = {
   version: 1,
   reviewBudget: { linesPerRun: 1500, cardsPerRun: 5, minutesPerDay: 45 },
   riskPaths: { auth: ["**/auth/**"] },
+  // These tests drive the per-card seam; the judge-at-end path has its own tests.
+  review: "per-card",
 };
 
 function setup(
@@ -182,6 +184,53 @@ describe("rachetari run, dry run", () => {
     expect(await t.run({ go: true })).toBe(1);
     expect(text(t.err)).toContain("bypass");
     expect(t.ran).toEqual([]);
+  });
+});
+
+describe("rachetari run, deliver and review", () => {
+  it("shows how cards are judged and delivered in the plan", async () => {
+    const t = setup({ rj: { ...RJ, review: undefined, deliver: "pr" } });
+    expect(await t.run()).toBe(0);
+    expect(text(t.out)).toContain(
+      "review: at the end (build and pre-check every card first); low cards: open a PR",
+    );
+  });
+  it("refuses an unknown deliver or review value", async () => {
+    const t = setup({ rj: { ...RJ, deliver: "ship" } });
+    expect(await t.run({ go: true })).toBe(1);
+    expect(text(t.err)).toContain('deliver must be "merge" or "pr"');
+    expect(t.ran).toEqual([]);
+  });
+  it("with review at the end, builds every card first and passes deliver: pr", async () => {
+    const t = setup({ rj: { ...RJ, review: "end", deliver: "pr" } });
+    const log: string[] = [];
+    t.env.seams!.buildCardFn = (_d, i) => {
+      log.push(`build ${i.cardId}`);
+      return Promise.resolve({
+        stage: "pre-checked",
+        session: {
+          cardId: i.cardId,
+          judgeAndDeliver: () => {
+            log.push(`judge ${i.cardId} ${i.deliver}`);
+            return Promise.resolve({
+              cardId: i.cardId,
+              outcome: { kind: "pr-opened", url: `u/${i.cardId}` },
+              agents: [],
+              fixRounds: 0,
+              startedAt: 0,
+              endedAt: 1,
+            });
+          },
+        },
+      });
+    };
+    expect(await t.run({ go: true })).toBe(0);
+    expect(log).toEqual([
+      "build T-0001",
+      "build T-0002",
+      "judge T-0001 pr",
+      "judge T-0002 pr",
+    ]);
   });
 });
 

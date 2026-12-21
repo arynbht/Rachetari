@@ -190,3 +190,25 @@ export async function discardCardWork(
   await git.run(["worktree", "prune"], repoPath);
   await git.run(["branch", "-D", branch], repoPath);
 }
+
+/**
+ * A card branch an earlier run left behind (a held card, trial F15): kept under the tag
+ * `rachetari/held/<card>/<run>`, so its work and its question survive, then the branch
+ * and worktree are dropped so the card can be built again. Returns the tag, or undefined
+ * when there was nothing to keep or the tag could not be made (then nothing is dropped).
+ */
+export async function keepLeftBranch(
+  deps: { git: GitRunner; fs?: Partial<LinkFs> },
+  at: { repoPath: string; cardId: string; base: string; runId: string },
+): Promise<string | undefined> {
+  const b = await inspectCardBranch(deps.git, at.repoPath, at.cardId, at.base);
+  if (b.state !== "unmerged") return undefined;
+  const tag = `rachetari/held/${at.cardId}/${at.runId}`;
+  const t = await deps.git.run(
+    ["tag", "-f", tag, `refs/heads/card/${at.cardId}`],
+    at.repoPath,
+  );
+  if (t.code !== 0) return undefined;
+  await discardCardWork(deps.git, at.repoPath, at.cardId, deps.fs);
+  return tag;
+}

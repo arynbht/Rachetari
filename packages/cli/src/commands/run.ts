@@ -61,7 +61,10 @@ export interface RunEnv {
   /** Finds and stops what a card left running; without it, no sweep. */
   procs?: ProcessTable;
   /** Test seams, passed through to the loop. */
-  seams?: Pick<LoopDeps, "runCardFn" | "preflightFn">;
+  seams?: Pick<
+    LoopDeps,
+    "runCardFn" | "buildCardFn" | "attachCardFn" | "preflightFn"
+  >;
 }
 
 const MIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -81,6 +84,8 @@ interface Plan {
   preflight: Array<{ cardId: string; report: PreflightReport }>;
   permissions: Record<"builder" | "reviewer", string[]>;
   limits: { maxCards?: number; maxMinutes?: number };
+  /** How cards are judged and delivered (rachetari.json `review`, `deliver`). */
+  mode: { review: "end" | "per-card"; deliver: "merge" | "pr" };
 }
 
 const usageLine = (msg: string): string => `rachetari run: ${msg}\n`;
@@ -122,7 +127,25 @@ async function loadConfig(
     ...(j.agentPermissions && typeof j.agentPermissions === "object"
       ? { agentPermissions: j.agentPermissions as never }
       : {}),
+    ...oneOf(path, j, "deliver", ["merge", "pr"] as const),
+    ...oneOf(path, j, "review", ["end", "per-card"] as const),
   };
+}
+
+/** An optional rachetari.json choice: absent is fine, anything outside `allowed` refuses. */
+function oneOf<K extends string, V extends string>(
+  path: string,
+  j: Record<string, unknown>,
+  key: K,
+  allowed: readonly V[],
+): Partial<Record<K, V>> {
+  const v = j[key];
+  if (v === undefined) return {};
+  if (typeof v !== "string" || !allowed.includes(v as V))
+    throw new Error(
+      `${path}: ${key} must be ${allowed.map((a) => `"${a}"`).join(" or ")}`,
+    );
+  return { [key]: v } as Partial<Record<K, V>>;
 }
 
 /** The cards in `cards/` (not the template, not `done/`), with what the card package says. */
@@ -172,6 +195,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     `repo: ${p.repoPath}`,
     `base: ${p.base}${p.resume ? " (resuming .rachetari/run.json)" : ""}`,
     `limits: ${p.limits.maxCards ?? "none"} card(s), ${p.limits.maxMinutes ?? "none"} minute(s)`,
+    `review: ${p.mode.review === "end" ? "at the end (build and pre-check every card first)" : "per card"}; low cards: ${p.mode.deliver === "pr" ? "open a PR" : "merge into the base"}`,
     `cards (${p.cards.length}):`,
     ...p.cards.map(
       (c) =>
@@ -444,6 +468,10 @@ export async function runRun(
       preflight: results,
       permissions,
       limits,
+      mode: {
+        review: config.review ?? "end",
+        deliver: config.deliver ?? "merge",
+      },
     };
     env.out(
       flags.json

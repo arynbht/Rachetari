@@ -1,5 +1,12 @@
 import { holdClass } from "../pipeline/hold-class.js";
-import { mergeLow, runCard } from "../pipeline/run-card.js";
+import {
+  attachCard,
+  buildCard,
+  mergeLow,
+  runCard,
+  type BuildResult,
+  type CardSession,
+} from "../pipeline/run-card.js";
 import type {
   CardRunInput,
   CardRunResult,
@@ -12,8 +19,21 @@ import {
   cleanupMerged,
   discardCardWork,
   inspectCardBranch,
+  keepLeftBranch,
 } from "./cleanup.js";
-import { dependencyProblem, orderByDependencies } from "./dependencies.js";
+import { dependencyProblem } from "./dependencies.js";
+import {
+  announceOutcome,
+  delivered,
+  freshState,
+  limitStop,
+  loopPaths,
+  preflightInput,
+  sumLines,
+  summarize,
+  waitingForJudge,
+  waitsInRun,
+} from "./loop-helpers.js";
 import { createMachineCare } from "./recovery.js";
 import { renderQuestions, renderReport } from "./report.js";
 import { repushDevelop, REPUSH_BRANCH, syncDevelop } from "./repush.js";
@@ -26,104 +46,8 @@ import type {
   StopReason,
 } from "./types.js";
 
-const MINUTE = 60_000;
-
 /** What resume did with a card left running: finished it, held the run, or restarts it. */
-type Recovery = "finished" | "hold" | "restart";
-
-const sumLines = (numstat: string): number =>
-  numstat.split("\n").reduce(
-    (n, l) =>
-      n +
-      l
-        .split("\t")
-        .slice(0, 2)
-        .reduce((a, x) => a + (Number(x) || 0), 0),
-    0,
-  );
-
-const delivered = (o: Outcome | undefined): boolean =>
-  o?.kind === "merged" || o?.kind === "pr-opened";
-
-function announceOutcome(
-  emit: (e: RunEvent) => void,
-  cardId: string,
-  o: Outcome,
-): void {
-  if (o.kind === "merged") emit({ type: "merged", cardId, sha: o.sha });
-  else if (o.kind === "pr-opened")
-    emit({ type: "pr-opened", cardId, url: o.url });
-  else if (o.kind === "held") {
-    emit({ type: "held", cardId, reason: o.reason, detail: o.detail });
-    const c = holdClass(o);
-    if (c === "question" || c === "scope")
-      emit({ type: "question", cardId, detail: o.detail });
-  } else if (o.reason === "usage-limit")
-    emit({ type: "usage-warning", cardId, detail: o.detail });
-  else emit({ type: "held", cardId, reason: o.reason, detail: o.detail });
-}
-
-function limitStop(
-  limits: LoopInput["limits"],
-  state: RunState,
-  elapsedMs: number,
-): StopReason | undefined {
-  const { maxCards, maxMinutes } = limits ?? {};
-  if (maxCards !== undefined && state.usage.cards >= maxCards)
-    return "card-cap";
-  if (maxMinutes !== undefined && elapsedMs >= maxMinutes * MINUTE)
-    return "time-cap";
-  return undefined;
-}
-
-function preflightInput(
-  input: LoopInput,
-  state: RunState,
-  cs: CardState,
-): PreflightInput {
-  return {
-    repoPath: input.repoPath,
-    rachetariJsonPath: input.rachetariJsonPath,
-    cardText: cs.card.cardText,
-    usage: {
-      runningAgents: 0,
-      reviewableLines: state.usage.reviewableLines,
-      cards: state.usage.cards,
-      ...(state.usage.agentRamGb !== undefined
-        ? { agentRamGb: state.usage.agentRamGb }
-        : {}),
-    },
-    ...(input.validator ? { validator: input.validator } : {}),
-    ...(input.machineJsonPath
-      ? { machineJsonPath: input.machineJsonPath }
-      : {}),
-  };
-}
-
-/** Where the loop writes, with the defaults under `<repo>/.rachetari/`. */
-function loopPaths(input: LoopInput) {
-  const dir = `${input.repoPath}/.rachetari`;
-  return {
-    statePath: input.statePath ?? `${dir}/run.json`,
-    reportPath: input.reportPath ?? `${dir}/run-report.md`,
-    questionsPath: input.questionsPath ?? `${dir}/questions.md`,
-  };
-}
-
-/** A fresh run's state: every card pending, each after the cards it depends on. */
-function freshState(input: LoopInput, startedAt: number): RunState {
-  return {
-    v: 1,
-    runId: input.runId ?? `run-${startedAt}`,
-    startedAt,
-    status: "running",
-    usage: { cards: 0, reviewableLines: 0 },
-    cards: orderByDependencies(input.cards).map((card) => ({
-      card,
-      status: "pending",
-    })),
-  };
-}
+type Recovery = "finished" | "hold" | "restart" | "judge";
 
 const realWait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -249,6 +173,7 @@ export async function runLoop(
 
   /** On resume: a card left `running` is finished, or restarted from a fresh builder. */
   const recover = async (cs: CardState): Promise<Recovery> => {
+    if (cs.step === "pre-checked") return "judge";
     if (cs.step === "report" || cs.step === "cleanup") {
       if (cs.outcome?.kind === "merged" && !(await repush(cs, cs.outcome.sha)))
         return "hold";
@@ -318,29 +243,49 @@ export async function runLoop(
     }
   };
 
+  const cardInput = (cs: CardState): CardRunInput => ({
+    repoPath: input.repoPath,
+    cardId: cs.card.cardId,
+    cardPath: cs.card.cardPath,
+    filesInScope: cs.card.filesInScope,
+    gate: cs.card.gate,
+    config: input.config,
+    base,
+    ...(input.config.deliver ? { deliver: input.config.deliver } : {}),
+    ...(input.platform ? { platform: input.platform } : {}),
+  });
+  const buildFn = deps.buildCardFn ?? buildCard;
+  const attachFn = deps.attachCardFn ?? attachCard;
+  /** Pre-checked cards waiting for the judge, by id (refit 4.18). */
+  const sessions = new Map<string, CardSession>();
+
   /** One pass through the pipeline, with the card's leftovers found and RAM measured. */
   const runOnce = (cs: CardState): Promise<CardRunResult> =>
-    care.watch(cs, () =>
-      runCardFn(pipeline, {
-        repoPath: input.repoPath,
-        cardId: cs.card.cardId,
-        cardPath: cs.card.cardPath,
-        filesInScope: cs.card.filesInScope,
-        gate: cs.card.gate,
-        config: input.config,
-        base,
-        ...(input.platform ? { platform: input.platform } : {}),
-      }),
-    );
+    care.watch(cs, () => runCardFn(pipeline, cardInput(cs)));
 
-  /** Runs one card through the pipeline, retrying once after infrastructure trouble. */
-  const execCard = async (cs: CardState): Promise<{ stop?: StopReason }> => {
-    const { cardId } = cs.card;
+  const markRunning = async (cs: CardState): Promise<void> => {
     cs.status = "running";
     cs.step = "run";
     await save();
-    emit({ type: "card-started", cardId });
-    let result = await runOnce(cs);
+    emit({ type: "card-started", cardId: cs.card.cardId });
+  };
+
+  /** Runs one card through the pipeline, retrying once after infrastructure trouble. */
+  const execCard = async (cs: CardState): Promise<{ stop?: StopReason }> => {
+    await markRunning(cs);
+    return settle(cs, await retryInfra(cs, await runOnce(cs)));
+  };
+
+  /**
+   * The one retry after infrastructure trouble: push a local merge, retry a merge alone,
+   * or drop the card's work and run the whole pipeline again.
+   */
+  const retryInfra = async (
+    cs: CardState,
+    first: CardRunResult,
+  ): Promise<{ result: CardRunResult; spent: number }> => {
+    const { cardId } = cs.card;
+    let result = first;
     let spent = result.agents.reduce((n, a) => n + a.costUsd, 0);
     const o = result.outcome;
     if (holdClass(o) === "infra" && (cs.retries ?? 0) === 0) {
@@ -385,6 +330,16 @@ export async function runLoop(
         spent += result.agents.reduce((n, a) => n + a.costUsd, 0);
       }
     }
+    return { result, spent };
+  };
+
+  /** Records a card's outcome, cost and lines, then reports (and cleans up a merge). */
+  const settle = async (
+    cs: CardState,
+    { result, spent }: { result: CardRunResult; spent: number },
+  ): Promise<{ stop?: StopReason }> => {
+    const { cardId } = cs.card;
+    sessions.delete(cardId);
     cs.outcome = result.outcome;
     cs.costUsd = (cs.costUsd ?? 0) + spent;
     cs.fixRounds = result.fixRounds;
@@ -437,17 +392,39 @@ export async function runLoop(
   const beforeCard = async (rec: Recovery): Promise<StopReason | undefined> =>
     rec === "hold"
       ? "develop-hold"
-      : (limitStop(input.limits, state, now() - sessionStart) ??
-        (await syncBase()));
-  await save();
-  let stop: StopReason | undefined;
-  for (const cs of state.cards) {
-    if (cs.status === "done") continue;
-    const rec: Recovery =
-      cs.status === "running" ? await recover(cs) : "restart";
-    if (rec === "finished") continue;
-    stop = await beforeCard(rec);
-    if (stop) break;
+      : (limitStop(
+          input.limits,
+          {
+            ...state,
+            usage: {
+              ...state.usage,
+              cards: state.usage.cards + waitingForJudge(state).length,
+            },
+          },
+          now() - sessionStart,
+        ) ?? (await syncBase()));
+
+  /** A card branch an earlier run left behind (trial F15): kept as a tag, then dropped. */
+  const clearLeftBranch = async (cs: CardState): Promise<void> => {
+    const { cardId } = cs.card;
+    const tag = await keepLeftBranch(deps.pipeline, {
+      repoPath: input.repoPath,
+      cardId,
+      base,
+      runId: state.runId,
+    });
+    if (!tag) return;
+    cs.recovered = [
+      ...(cs.recovered ?? []),
+      `an earlier run's card/${cardId} was kept as tag ${tag}, then rebuilt`,
+    ];
+    note(cardId, `kept the earlier card/${cardId} as tag ${tag}`);
+  };
+
+  /** The checks before a card runs. Returns a stop, "skip" (handled), or undefined (go). */
+  const gate = async (
+    cs: CardState,
+  ): Promise<{ stop?: StopReason; skip?: boolean }> => {
     await care.sweepEarlier();
     const blocked = await dependencyProblem(
       deps.pipeline.git,
@@ -460,20 +437,125 @@ export async function runLoop(
         reason: "parent-held",
         detail: blocked,
       });
-      continue;
+      return { skip: true };
     }
     const pf = await preflightCard(cs);
-    if (pf?.stop) {
-      stop = pf.stop;
-      break;
+    if (pf?.stop) return { stop: pf.stop };
+    if (pf?.held) return { skip: true };
+    if (cs.status === "pending") await clearLeftBranch(cs);
+    return {};
+  };
+
+  /** Build and pre-check; a card that passes waits for the judge (refit 4.18). */
+  const execBuild = async (cs: CardState): Promise<{ stop?: StopReason }> => {
+    await markRunning(cs);
+    const b: BuildResult = await care.watch(cs, () =>
+      buildFn(pipeline, cardInput(cs)),
+    );
+    if (b.stage === "done") return settle(cs, await retryInfra(cs, b.result));
+    sessions.set(cs.card.cardId, b.session);
+    cs.step = "pre-checked";
+    await save();
+    await writeReport();
+    return {};
+  };
+
+  /** The judge and delivery for a pre-checked card; rebuilt if its worktree is gone. */
+  const execJudge = async (cs: CardState): Promise<{ stop?: StopReason }> => {
+    await care.sweepEarlier();
+    const s =
+      sessions.get(cs.card.cardId) ?? (await attachFn(pipeline, cardInput(cs)));
+    if (!s) {
+      note(cs.card.cardId, "its worktree is gone; building it again");
+      await discardCardWork(
+        deps.pipeline.git,
+        input.repoPath,
+        cs.card.cardId,
+        deps.pipeline.fs,
+      );
+      await markRunning(cs);
+      return settle(cs, await retryInfra(cs, await runOnce(cs)));
     }
-    if (pf?.held) continue;
-    const step = await execCard(cs);
-    if (step.stop) {
-      stop = step.stop;
-      break;
+    const r = await care.watch(cs, () => s.judgeAndDeliver());
+    return settle(cs, await retryInfra(cs, r));
+  };
+
+  /** One card at a time, start to outcome (`review: "per-card"`). */
+  const perCard = async (): Promise<StopReason | undefined> => {
+    for (const cs of state.cards) {
+      if (cs.status === "done") continue;
+      const rec: Recovery =
+        cs.status === "running" ? await recover(cs) : "restart";
+      if (rec === "finished") continue;
+      const stop = await beforeCard(rec);
+      if (stop) return stop;
+      if (rec === "judge") {
+        const j = await execJudge(cs);
+        if (j.stop) return j.stop;
+        continue;
+      }
+      const g = await gate(cs);
+      if (g.stop) return g.stop;
+      if (g.skip) continue;
+      const step = await execCard(cs);
+      if (step.stop) return step.stop;
     }
-  }
+    return undefined;
+  };
+
+  /**
+   * The judge at the end (`review: "end"`, the default; refit 4.18). In waves: build and
+   * pre-check every card whose dependencies are met, then judge and deliver each one, then
+   * the cards that waited on them. Nobody waits on a reviewer between builds.
+   */
+  const judgeAtEnd = async (): Promise<StopReason | undefined> => {
+    for (;;) {
+      let built = 0;
+      for (const cs of state.cards) {
+        if (cs.status === "done") continue;
+        if (cs.status === "running") {
+          const rec = await recover(cs);
+          if (rec === "hold") return "develop-hold";
+          if (rec === "finished" || rec === "judge") continue;
+        }
+        if (waitsInRun(state, cs)) continue;
+        const stop = await beforeCard("restart");
+        if (stop) return stop;
+        const g = await gate(cs);
+        if (g.stop) return g.stop;
+        if (g.skip) continue;
+        const step = await execBuild(cs);
+        if (step.stop) return step.stop;
+        built += 1;
+      }
+      const waiting = waitingForJudge(state);
+      for (const cs of waiting) {
+        const j = await execJudge(cs);
+        if (j.stop) return j.stop;
+      }
+      if (built === 0 && waiting.length === 0) break;
+    }
+    // Left over: cards whose dependencies never finished (a cycle). Never built without them.
+    for (const cs of state.cards)
+      if (cs.status === "pending")
+        await holdWithoutRun(cs, {
+          kind: "held",
+          reason: "parent-held",
+          detail:
+            (await dependencyProblem(
+              deps.pipeline.git,
+              { repoPath: input.repoPath, base, cards: state.cards },
+              cs,
+            )) ?? "its dependencies did not finish in this run",
+        });
+    return undefined;
+  };
+
+  await save();
+  const stop: StopReason | undefined =
+    (input.config.review ?? "end") === "end"
+      ? await judgeAtEnd()
+      : await perCard();
 
   state.status = stop ? "stopped" : "complete";
   if (stop) state.stopReason = stop;
@@ -482,17 +564,7 @@ export async function runLoop(
   await deps.store.writeAtomic(questionsPath, renderQuestions(state));
   const reason: StopReason = stop ?? "complete";
   emit({ type: "run-stopped", reason });
-  return {
-    stopReason: reason,
-    usage: state.usage,
-    costUsd: state.cards.reduce((n, c) => n + (c.costUsd ?? 0), 0),
-    cards: state.cards.map((c) => ({
-      cardId: c.card.cardId,
-      outcome: c.outcome ?? { kind: "not-run" },
-      cleanup: c.cleanup,
-    })),
-    state,
-  };
+  return summarize(state, reason);
 }
 
 /** Picks up a saved run at the first unfinished card and step. */

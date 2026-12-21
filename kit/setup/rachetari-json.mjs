@@ -144,6 +144,18 @@ export function applyEdits(config, edits) {
 
 const positiveInt = (v) => Number.isInteger(v) && v > 0;
 
+/** The optional one-of-a-few choices (refit 4.15, 4.18): absent, or a known value. */
+const CHOICES = [
+  ["deliver", ["merge", "pr"]],
+  ["review", ["end", "per-card"]],
+];
+function checkChoices(config, want) {
+  for (const [key, allowed] of CHOICES) {
+    const v = get(config, key);
+    want(v === undefined || allowed.includes(v), key, allowed.map((a) => `"${a}"`).join(" or "));
+  }
+}
+
 /** Values the runner couldn't use. Each problem names its key. */
 export function checkConfig(config) {
   const problems = [];
@@ -177,6 +189,7 @@ export function checkConfig(config) {
       `commands.${name}`,
       `one of ${COMMAND_NAMES.join(", ")}, as a list of strings (empty means skipped)`,
     );
+  checkChoices(config, want);
   want(typeof get(config, "ci.policy") === "string", "ci.policy", "a policy name");
   want(typeof get(config, "branches.staging") === "boolean", "branches.staging", "true or false");
   return problems;
