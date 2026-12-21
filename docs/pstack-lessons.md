@@ -1,10 +1,10 @@
 # Project memory across machines, and what to take from pstack
 
 Written 2026-12-21. Source read: `michael-denyer/pstack-claude` at its main branch (the
-Claude Code port of Lauren Tan's pstack, MIT). 74 skills (25 of them principles), 22 playbooks, 4
-agents. Install: `/plugin marketplace add michael-denyer/pstack-claude`. §2 lists all of it; §3 is
-the ordered work list for this repo. This note
-takes ideas and short text, not the plugin.
+Claude Code port of Lauren Tan's pstack, MIT): 74 skills (25 of them principles), 22
+playbooks, 4 agents. Install: `/plugin marketplace add michael-denyer/pstack-claude`. §2
+lists all of it, §3 is the ordered work list for this repo. This note takes ideas and
+short text, not the plugin.
 
 ## 1. Owning project memory without Claude's memory
 
