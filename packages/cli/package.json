@@ -1,16 +1,13 @@
 {
+  "private": true,
   "name": "@arynbht/rachetari",
   "version": "2.0.0",
-  "description": "Rachetari CLI: init, audit, fix, ai, status, metrics, waive, evidence, profile.",
+  "description": "Rachetari CLI: run, check-card, review --pr, release.",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/arynbht/Rachetari.git",
     "directory": "packages/cli"
-  },
-  "publishConfig": {
-    "registry": "https://npm.pkg.github.com",
-    "access": "restricted"
   },
   "type": "module",
   "bin": {

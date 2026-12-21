@@ -2,7 +2,7 @@
 
 Plain folders. Each one taken from upstream is unchanged at its pinned commit, and its
 content hash equals the pin's hash in Rivetari's manifest. `quality/code-simplification`
-isn't in the manifest, so its hash was computed at the pin and logged in `EXTRACTED.md`.
+isn't in the manifest, so its hash was computed at the pin and logged in `docs/archive/EXTRACTED.md`.
 `quality/deslop` is ours, written here (T-0023), not taken. A card names at most three
 under its "Skills" heading; only those are read for that card.
 

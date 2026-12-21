@@ -21,9 +21,7 @@ export type GitRule = [
   Partial<GitResult> | ((n: number) => Partial<GitResult>),
 ];
 
-export function fakeGit(
-  rules: GitRule[] = [],
-) {
+export function fakeGit(rules: GitRule[] = []) {
   const calls: Array<{ args: string[]; cwd: string }> = [];
   const git: GitRunner = {
     run(args, cwd) {

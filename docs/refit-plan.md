@@ -769,7 +769,7 @@ the advisor only if reviewer blocks and fix rounds drop by more than its cost.
 | ----------------------------- | --------------------------------------------------------------- |
 | Today's state and numbers     | `STATUS-2026-12-02.md` (untracked, repo root)                   |
 | Night mode as first specified | `SCOPE.md`, "Night mode"                                        |
-| The line's current rules      | `docs/queue-2026-11-25.md` on `develop`, `.claude/agents/*.md`  |
+| The line's current rules      | `docs/archive/queue-2026-11-25.md`, `docs/archive/agents/*.md`  |
 | What the pilot night taught   | `breathband-console/nights/2026-11-26.md`                       |
 | Kit templates                 | `kit/setup/`                                                    |
 | Shell refresh code            | `apps/desktop/src/main/engine/fetch-loop.ts`, `ci.ts`, `now.ts` |

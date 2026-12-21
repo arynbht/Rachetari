@@ -70,7 +70,8 @@ word that isn't here, add it. When two words name one thing, pick one and note t
 - **Refit**: the rebuild of this repo into the kit and runner, planned in
   `docs/refit-plan.md` as numbered **work packages** (4.18 and the like).
 - **Manual line**: before the runner, the owner's main session (the **foreman**)
-  starting builder agents in parallel, one PR per card.
+  starting builder agents in parallel, one PR per card. Frozen; its agents are in
+  `docs/archive/agents/`.
 - **Shell**: the Electron desktop app in `apps/desktop`.
 - **floorplan**: the code map a session queries before searching (`node floorplan/query.mjs`).
 
@@ -83,5 +84,5 @@ word that isn't here, add it. When two words name one thing, pick one and note t
   tried on (`docs/workstep-trial-findings.md`, `docs/pilots-postmortem.md`).
 - **Dinner test**: the acceptance test for the runner. Start a day's cards, leave for 90
   minutes, come back to a PR per independent card and one list of questions.
-- **Army mode**: the earlier name for running several cards at once (`docs/army-mode.md`);
+- **Army mode**: the earlier name for running several cards at once (`docs/archive/army-mode.md`);
   now lanes.

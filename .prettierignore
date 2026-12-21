@@ -14,7 +14,7 @@ apps/desktop/test-results/**
 apps/desktop/playwright-report/**
 
 # Reports and documents kept as authored.
-inventory/**
+docs/archive/**
 
 # The kit and the spec, kept exactly as the owner wrote them.
 SCOPE.md

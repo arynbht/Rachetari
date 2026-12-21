@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { fakeGit, fakePipelineDeps, fakeProc, type GitRule } from "../pipeline/fakes.js";
+import {
+  fakeGit,
+  fakePipelineDeps,
+  fakeProc,
+  type GitRule,
+} from "../pipeline/fakes.js";
 import type { CardRunResult } from "../pipeline/types.js";
 import { runLoop } from "./run-loop.js";
 import type { LoopDeps, LoopInput, StateStore } from "./types.js";

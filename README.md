@@ -1,37 +1,45 @@
 # Rachetari
 
 The direction layer: a plain Claude Code session that works one card at a time, with the
-repo's own files holding what's planned, done, left and not yet accounted for. It is
-built from the working parts of Rivetari, which is parked at `32f4b88`. `SCOPE.md` is
-the spec; if something isn't in it, it isn't being built.
+repo's own files holding what's planned, done, left and not yet accounted for, and a
+runner that builds approved cards unattended. It is built from the working parts of
+Rivetari, which is parked at `32f4b88`. `SCOPE.md` is the spec; if something isn't in it,
+it isn't being built.
 
 What's here:
 
-| Path                         | What it is                                                                                                                                                              |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kit/setup/`                 | The `/setup` skill and the templates it installs into a repo: the card, the backlog, the `CLAUDE.md` section, and the `/card`, `/park`, `/done` and `/handoff` commands |
-| `skills/`                    | Area skills (UI, testing, docs, …) with `skills/INDEX.md`.                                                                                                              |
-| `packages/`, `apps/desktop/` | PR review (`review --pr`) and the desktop shell, transplanted from Rivetari                                                                                             |
-| `EXTRACTED.md`               | Every file copied from Rivetari, with what was cut                                                                                                                      |
-| `cards/done/`                | Finished cards                                                                                                                                                          |
+| Path               | What it is                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `kit/`             | `/setup` and the templates it installs: the card, the backlog, the `CLAUDE.md` section, the runner's role files and the commands |
+| `packages/card`    | Card format v2: the parser and validator                                                                                         |
+| `packages/runner`  | The runner: preflight, build, checks, review, then a local merge or a PR                                                         |
+| `packages/cli`     | The `rachetari` command: `run`, `check-card`, `review --pr`, `release`                                                           |
+| `packages/runtime` | The judge behind `review --pr`                                                                                                   |
+| `packages/engine`  | The AI client and detectors the judge and runner use                                                                             |
+| `apps/desktop`     | The Electron shell: cards, questions and answers for the repos you add                                                           |
+| `skills/`          | Area skills (UI, testing, docs, …) with `skills/INDEX.md`                                                                        |
+| `cards/done/`      | Finished cards                                                                                                                   |
+| `docs/`            | `refit-plan.md` (the plan), `glossary.md`, `open-questions.md`, and `archive/` for finished logs                                 |
 
 ## Install on a machine
 
-Two copies, once per machine:
-
-1. `kit/setup/` to `~/.claude/skills/setup/`, so `/setup` works in any repo.
-2. `skills/` to `~/.claude/kit-skills/`, the library `/setup` offers from.
-
-On Windows (Git Bash), from this repo:
+Once per machine, and again after pulling a change to `kit/`:
 
 ```sh
-mkdir -p ~/.claude/skills ~/.claude/kit-skills
-cp -r kit/setup ~/.claude/skills/
-cp -r skills/. ~/.claude/kit-skills/
+pnpm kit:install
 ```
+
+It copies `/setup` and the commands (`/card`, `/park`, `/done`, `/handoff`, `/pickup`,
+`/no-comments`, `/plan`) into `~/.claude/skills/` and stamps each copy, so
+`pnpm kit:install --check` can tell whether a machine is current. Copy `skills/` to
+`~/.claude/kit-skills/` too if you want the library `/setup` offers from.
 
 Then, in any repo, run `/setup`. It writes the kit files without overwriting anything,
 drafts the repo checklist and states the repo's stage. After that, `/card <request>`
-starts a card.
+starts a card, `/plan` turns a spec into approved cards, and `rachetari run` builds them.
 
-Re-run the copies after pulling a change to `kit/` or `skills/`.
+## Working on this repo
+
+`pnpm check` runs everything CI does: typecheck (packages, their tests and the desktop),
+lint, format, boundaries and the test suite with the coverage floor. For one change, run
+one test file: `pnpm exec vitest run <path>`. How a session works here is in `CLAUDE.md`.
