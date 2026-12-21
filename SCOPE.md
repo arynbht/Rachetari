@@ -130,10 +130,15 @@ get a review packet per card and a digest.
 3. On failure, one fix round by a fresh builder with the failure output. A second
    failure holds the card.
 4. A fresh reviewer that didn't see the build judges the diff against the card. Its
-   verdict covers one commit. A blocking finding needs a failing test or command, and
-   it holds the card; it doesn't loop.
-5. `develop` is merged into the card and the checks run again. Then a `low` card merges
-   into `develop`; a `needs-you` card waits as a PR for me.
+   verdict covers one commit. A blocking finding needs a failing test or command. It gets
+   one fix round by a fresh builder and a fresh re-review; a second block holds the card.
+   **The judge runs at the end** (owner, 2026-12-21): every runnable card is first built
+   and pre-checked (steps 1 to 3), then all pre-checked cards are reviewed in one batch,
+   then delivered. Nobody waits on a reviewer between builds, and the reviewers share one
+   warm prompt cache. `"review": "per-card"` in `rachetari.json` keeps the old order.
+5. `develop` is merged into the card and the checks run again. Then a `needs-you` card
+   waits as a PR for me, and a `low` card does too when `rachetari.json` says
+   `"deliver": "pr"`; with `"deliver": "merge"` a `low` card merges into `develop`.
 6. When only part of a card needs me, the rest merges and the held part becomes a
    drafted follow-up card carrying its question (owner, 2026-12-02).
 
@@ -141,9 +146,10 @@ get a review packet per card and a digest.
 
 - **The review budget sets the size of a run, not the machine.** A run stops when its
   reviewable lines or card count reach my budget.
-- **Width.** One lane by default. Up to 3 lanes is the ceiling, for cards whose files in
-  scope don't overlap, within the machine's slots. It drops to 2 while the machine has
-  under 4 GB free (owner, 2026-12-02).
+- **Width.** Lanes by default: as many as the machine's slots allow, at most 3, for cards
+  whose files in scope don't overlap. It drops to 2 while the machine has under 4 GB free
+  (owner, 2026-12-02; one lane stopped being the default on 2026-12-21, after the WorkStep
+  trial measured the one-lane runner at one PR in the time the manual line made four).
 - **Per card:** a time cap and one fix round. **Per run:** a card cap, a time cap, and a
   clean stop when the usage limit is hit.
 - **Where runs execute:** natively on this PC for now (owner, 2026-12-02). Claude Code's
@@ -241,7 +247,7 @@ Not built, not extended, not fixed:
    showing it would save my time.
 2. Tool work and product work never share a session. A tool problem found during product
    work gets a workaround and a `[tool]` line in `BACKLOG.md`.
-3. Width follows "Limits" above: one lane by default, at most 3, within the machine's
+3. Width follows "Limits" above: lanes by default, at most 3, within the machine's
    slots and my review budget.
 4. This file is reviewed once a week, not mid-session.
 

@@ -176,9 +176,9 @@ Start a day's approved cards and leave for 90 minutes. Come back to:
 
 ## Decisions only I can make
 
-- [ ] Change SCOPE.md rule 3 (one lane by default)? The trial is the measurement its
-      change rule asks for.
-- [ ] Design skills that ship hooks: allow-list those specific skills, or install their
-      text without the hooks? This is agent config.
+- [x] Change SCOPE.md rule 3 (one lane by default)? The trial is the measurement its
+      change rule asks for. **Yes (2026-12-21): lanes by default, at most 3.**
+- [x] Design skills that ship hooks: allow-list those specific skills, or install their
+      text without the hooks? This is agent config. **Text without the hooks (2026-12-21), D-20.**
 - [ ] Merge PR #125 (trial findings). Rewrite PR #126 in the order above?
 - [ ] Confirm the Turso token has been rotated.

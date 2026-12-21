@@ -466,13 +466,25 @@ Claude Code login.
 - Zero stale worktrees or branches remain.
 - The report is complete.
 
-#### 4.13 to 4.17: from the WorkStep trial
+#### 4.13 to 4.18: from the WorkStep trial
 
 The first real project (`docs/workstep-trial-findings.md`) showed the runner is safe but
 not what the owner works with: they want several PRs to review at once, and a small review
 finding shouldn't cost a rebuild. On 2026-12-09 the runner was set aside for a foreman
 running builder agents in parallel (run 11, F27). These five packages make the runner do
 what that foreman did by hand. Do them in this order; each is one branch and one PR.
+
+**Status and order (owner, 2026-12-21).** Built in the postmortem's order
+(`docs/pilots-postmortem.md`, "Recommendations"):
+
+| Package                               | State                                                                                                                                                                                                                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 4.13 Fix round after a review block   | Built in #128 (dinner test PR 1)                                                                                                                                                                                                                                               |
+| 4.14 A held card holds its dependents | Built in #128 (`depends_on`, the `blocked` hold class)                                                                                                                                                                                                                         |
+| 4.15 PR mode for low cards            | Built on `claude/hopeful-lovelace-mqxzmi`                                                                                                                                                                                                                                      |
+| 4.18 The judge at the end of the run  | Built on `claude/hopeful-lovelace-mqxzmi`                                                                                                                                                                                                                                      |
+| 4.16 Lanes                            | Next. SCOPE rule 3 now allows lanes by default. First, machine care tracks leftover processes for one card at a time (one shared `roots` set in `loop/recovery.ts`, and `sweepEarlier` kills earlier cards' leftovers), so it must track per card before two cards run at once |
+| 4.17 Stacked cards                    | After 4.16. The scope check diffs against `develop`, so a child built on its parent's branch must diff against the parent                                                                                                                                                      |
 
 - **4.13 Fix round after a review block (F21).**
   - On a blocking verdict, a **fresh** builder gets the card, the diff and the reviewer's
@@ -523,6 +535,23 @@ what that foreman did by hand. Do them in this order; each is one branch and one
     re-based by merging the parent again, and re-checked.
   - Check: A then B (depends on A) in PR mode: B's branch contains A, B's PR targets
     `develop`, and after A's PR merges, B's diff against `develop` is only B's files.
+
+- **4.18 The judge at the end of the run (owner, 2026-12-21).**
+  - `rachetari.json` gets `review: "end" | "per-card"` (default `"end"`). With `"end"`
+    the run works in waves. A wave is every card whose dependencies are met. Each card in
+    a wave is built and pre-checked (builder, checks, one check fix round), then every
+    pre-checked card is reviewed back to back (with the review fix round), then each
+    approved card is integrated and delivered. Cards that depended on a delivered card
+    form the next wave.
+  - Why: the builder of the next card never waits on a reviewer, the owner can look at
+    pre-checked branches before the judge runs, and back-to-back reviews reuse one warm
+    prompt cache for the reviewer's role file. Once lanes land (4.16), the review batch
+    is where they pay most: reviews don't write `develop`.
+  - State: a card waiting for its review is saved at step `pre-checked` with its
+    worktree, so a crash between the two halves resumes at the review.
+  - Check: three cards with `"end"`: all three builders run before the first reviewer;
+    one blocked review gets its fix round in the batch; a dependent card waits for the
+    next wave.
 
 **Gate 4b** (on WorkStep, the owner's real project): one `rachetari run --go` over a day's
 approved cards produces a PR per card, with at least two cards building at once, no card

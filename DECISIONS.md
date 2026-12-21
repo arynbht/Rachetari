@@ -223,3 +223,16 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
   hand steps are written in `docs/kit-trial-2026-11-25.md`, and they touch only the
   scratch repo.
 - **Reverse:** n/a (a trial record).
+
+## D-20 · owner, 2026-12-21 · Design skills that ship hooks
+
+- **Question:** The design skills that set the owner's bar (impeccable, Emil design-eng,
+  taste, hallmark) ship hooks or hook installers, and the skill scan blocked them, so
+  cards had only mechanical checks and looked generic (postmortem failing 1).
+- **Options:** (a) allow-list those skills, hooks included; (b) install their text
+  without the hooks.
+- **Chose:** (b), the lightweight one. A skill is vendored as its `SKILL.md` and its
+  plain reference files only. No hook declaration, hook installer, install script or
+  remote script is copied, run or allow-listed, so nothing runs on its own. A skill
+  whose instructions need its hook to work is shelved with the reason.
+- **Reverse:** allow-list a named skill's hook in `.claude/settings.json` (agent config).
