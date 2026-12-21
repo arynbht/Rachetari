@@ -226,6 +226,7 @@ describe("rachetari run, deliver and review", () => {
         stage: "pre-checked",
         session: {
           cardId: i.cardId,
+          deliver: () => Promise.reject(new Error("not used")),
           judgeAndDeliver: () => {
             log.push(`judge ${i.cardId} ${i.deliver}`);
             return Promise.resolve({

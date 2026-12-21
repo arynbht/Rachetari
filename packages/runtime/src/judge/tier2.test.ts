@@ -583,6 +583,7 @@ describe("judge tier 2", { timeout: 30_000 }, () => {
         ],
         out_of_scope: [],
         touches: [],
+        pages: [],
         constraints: [],
         risk: "low",
         owner: "t",

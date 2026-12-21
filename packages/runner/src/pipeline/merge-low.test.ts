@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   claudeJson,
   fakeGit,
+  type GitRule,
   fakePipelineDeps,
   fakeProc,
   ok,
@@ -20,7 +21,7 @@ const input: CardRunInput = {
   config: { riskPaths: {} },
 };
 const approve = JSON.stringify({ approved: true, findings: [] });
-type Rule = Parameters<typeof fakeGit>[0][number];
+type Rule = GitRule;
 
 function run(extra: Rule[]) {
   const { git, calls } = fakeGit([

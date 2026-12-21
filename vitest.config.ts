@@ -40,13 +40,13 @@ export default defineConfig({
     pool: "threads",
     poolMatchGlobs: [
       inOneFork("packages/runtime/src/**"),
-      inOneFork("packages/engine/src/fix-pr.test.ts"),
-      inOneFork("packages/engine/src/orchestrate/**"),
-      inOneFork("packages/engine/src/github/token.test.ts"),
-      inOneFork("packages/engine/src/detectors/exec.test.ts"),
       inOneFork("packages/cli/src/commands/**"),
-      inOneFork("packages/registry/src/skills.test.ts"),
       inOneFork("packages/engine/src/ai/call-limit.test.ts"),
+      inOneFork("packages/runner/src/preflight/git.test.ts"),
+      inOneFork("packages/runner/src/pipeline/process*.test.ts"),
+      inOneFork("packages/runner/src/pipeline/link-deps-git.test.ts"),
+      inOneFork("packages/runner/src/loop/leftovers.test.ts"),
+      inOneFork("kit/**"),
       inOneFork("apps/desktop/src/main/**"),
     ],
     poolOptions: { forks: { singleFork: true } },
@@ -54,9 +54,10 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     coverage: {
-      // On for every run, failing or not, so `pnpm test` always writes
-      // coverage-summary.json and checks the floor in `thresholds` below.
-      enabled: true,
+      // Off unless asked for: `pnpm test` and CI's full runs pass --coverage, which
+      // writes coverage-summary.json and checks the floor in `thresholds` below.
+      // A one-file run doesn't pay for it or fail the floor.
+      enabled: false,
       reportOnFailure: true,
       provider: "v8",
       reporter: ["json-summary", "text-summary"],

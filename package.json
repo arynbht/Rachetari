@@ -11,7 +11,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc --build",
+    "typecheck": "tsc --build && tsc -p tsconfig.test.json && pnpm --filter @arynbht/rachetari-desktop typecheck",
     "build": "tsc --build",
     "clean": "tsc --build --clean",
     "lint": "eslint .",
@@ -19,7 +19,8 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
-    "test": "tsc --build && vitest run --passWithNoTests",
+    "test": "tsc --build && vitest run --coverage --passWithNoTests",
+    "check": "pnpm typecheck && pnpm lint && pnpm format && pnpm boundaries && pnpm test",
     "test:watch": "vitest",
     "kit:install": "node kit/install.mjs"
   },

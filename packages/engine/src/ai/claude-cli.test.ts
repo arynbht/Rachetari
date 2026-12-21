@@ -48,9 +48,11 @@ describe("parseClaudeJson", () => {
 
 describe("claudeCliTransport", () => {
   it("passes the prompt on stdin and the model/system as args", async () => {
-    const run = vi.fn(() =>
-      Promise.resolve(JSON.stringify({ result: "ok", usage: {}, model: "m" })),
-    );
+    const run = vi
+      .fn<(args: string[], input?: string) => Promise<string>>()
+      .mockResolvedValue(
+        JSON.stringify({ result: "ok", usage: {}, model: "m" }),
+      );
     const transport = claudeCliTransport({ run });
     const result = await transport.create(
       {

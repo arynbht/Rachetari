@@ -86,6 +86,7 @@ describe("the judge at the end (refit 4.18)", () => {
         stage: "pre-checked",
         session: {
           cardId: i.cardId,
+          deliver: () => Promise.reject(new Error("not used")),
           judgeAndDeliver: () => {
             log.push(`judge ${i.cardId}${i.deliver ? ` (${i.deliver})` : ""}`);
             return Promise.resolve(
@@ -176,6 +177,7 @@ describe("the judge at the end (refit 4.18)", () => {
     s.deps.attachCardFn = (_d, i) =>
       Promise.resolve({
         cardId: i.cardId,
+        deliver: () => Promise.reject(new Error("not used")),
         judgeAndDeliver: () => {
           s.log.push(`judge ${i.cardId} (attached)`);
           return Promise.resolve({

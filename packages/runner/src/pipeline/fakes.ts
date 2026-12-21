@@ -15,13 +15,14 @@ const ok = (stdout = ""): GitResult => ({
 export { ok };
 
 /** Records calls; `rules` answer by the first matching predicate, else success. */
+/** One fake git rule: when `args` match, answer with this result. */
+export type GitRule = [
+  (args: string[], cwd: string) => boolean,
+  Partial<GitResult> | ((n: number) => Partial<GitResult>),
+];
+
 export function fakeGit(
-  rules: Array<
-    [
-      (args: string[], cwd: string) => boolean,
-      Partial<GitResult> | ((n: number) => Partial<GitResult>),
-    ]
-  > = [],
+  rules: GitRule[] = [],
 ) {
   const calls: Array<{ args: string[]; cwd: string }> = [];
   const git: GitRunner = {
@@ -108,6 +109,8 @@ export function fakeLinkFs(
 ): NonNullable<PipelineDeps["fs"]> & {
   symlinks: Array<{ target: string; path: string; type: string }>;
   unlinked: string[];
+  isLink(path: string): Promise<boolean>;
+  unlink(path: string): Promise<void>;
 } {
   const dirs = new Set((o.dirs ?? []).map(slash));
   const links = new Set<string>();

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   claudeJson,
   fakeGit,
+  type GitRule,
   fakePipelineDeps,
   fakeProc,
   ok,
@@ -32,7 +33,7 @@ const reject = JSON.stringify({
   ],
 });
 
-type Rule = Parameters<typeof fakeGit>[0][number];
+type Rule = GitRule;
 const gitRules = (diff = "M\tsrc/a.ts", extra: Rule[] = []): Rule[] => [
   ...extra,
   [(a) => a[0] === "diff", ok(diff)],
