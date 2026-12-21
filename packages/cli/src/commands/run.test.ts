@@ -129,7 +129,7 @@ const norm = (p: string): string =>
 const text = (t: string[]) => t.join("");
 
 /** A git call that writes: anything but the read-only queries the plan makes. */
-const changesSomething = (c: string) => !/^(log|cat-file) /.test(c);
+const changesSomething = (c: string) => !/^(log|cat-file|rev-parse) /.test(c);
 
 describe("rachetari run, dry run", () => {
   it("prints the plan and runs nothing", async () => {
@@ -295,14 +295,61 @@ describe("rachetari run --go", () => {
     expect(t.gitCalls.filter(changesSomething)).toEqual([]);
   });
   it.each(["main", "staging", "feature/x"])(
-    "refuses base %s with nothing run",
+    "refuses base %s with nothing run when it is not a local branch",
     async (base) => {
       const t = setup();
+      const git = t.env.git.run;
+      t.env.git.run = (a, c) =>
+        a.join(" ") === `rev-parse --verify --quiet refs/heads/${base}`
+          ? Promise.resolve({ ...ok, code: 1 })
+          : git(a, c);
       expect(await t.run({ go: true, base })).toBe(1);
       expect(t.ran).toEqual([]);
-      expect(t.gitCalls).toEqual([]);
+      expect(t.gitCalls.filter(changesSomething)).toEqual([]);
+      expect(text(t.err)).toContain(`no local branch ${base}`);
     },
   );
+  it("accepts an existing base other than the integration branch, and every card opens a PR", async () => {
+    const t = setup();
+    expect(await t.run({ base: "main" })).toBe(0);
+    expect(text(t.out)).toContain(
+      "low cards: open a PR (main is not the integration branch develop, so every card opens a PR)",
+    );
+    expect(t.gitCalls).toContain("rev-parse --verify --quiet refs/heads/main");
+    expect(await t.run({ go: true, base: "hotfix/login" })).toBe(0);
+    expect(t.ran[0]?.base).toBe("hotfix/login");
+    expect(t.gitCalls).not.toContain("fetch origin hotfix/login");
+  });
+  it("builds on rachetari.json integration by default (trunk-based: main)", async () => {
+    const t = setup({ rj: { ...RJ, integration: "main" } });
+    expect(await t.run({ go: true })).toBe(0);
+    expect(t.ran[0]?.base).toBe("main");
+    expect(t.ran[0]?.config.integration).toBe("main");
+    // main is a release branch: cards open PRs into it, nothing merges locally (SCOPE.md).
+    expect(text(t.out)).toContain(
+      "main is a release branch, so every card opens a PR",
+    );
+  });
+  it("refuses a bad integration, a bad --base and a bad agentEnv before anything runs", async () => {
+    for (const [flags, rj, msg] of [
+      [{}, { ...RJ, integration: "-x" }, "integration must be a branch name"],
+      [{ base: "a b" }, RJ, "not a branch name"],
+      [{}, { ...RJ, agentEnv: { pass: ["DB_*"] } }, "no wildcards"],
+      [{}, { ...RJ, agentEnv: { pass: "DB" } }, "agentEnv.pass"],
+    ] as const) {
+      const t = setup({ rj });
+      expect(await t.run({ go: true, ...flags })).toBe(1);
+      expect(t.ran).toEqual([]);
+      expect(text(t.err)).toContain(msg);
+    }
+  });
+  it("passes rachetari.json agentEnv to every card", async () => {
+    const t = setup({
+      rj: { ...RJ, agentEnv: { pass: ["DATABASE_URL_TEST"] } },
+    });
+    await t.run({ go: true, cards: "T-0001" });
+    expect(t.ran[0]?.config.agentEnv).toEqual({ pass: ["DATABASE_URL_TEST"] });
+  });
   it("honours --max-cards", async () => {
     const t = setup();
     expect(await t.run({ go: true, maxCards: "1" })).toBe(0);

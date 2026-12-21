@@ -79,7 +79,10 @@ export function buildProgram(): Command {
     .option("--cards <ids>", "run only these card ids, in order (T-1,T-2)")
     .option("--max-cards <n>", "stop after this many cards")
     .option("--max-minutes <n>", "stop after this many minutes")
-    .option("--base <branch>", "the branch cards merge into (only develop)")
+    .option(
+      "--base <branch>",
+      "the branch cards are built on (default: rachetari.json integration, else develop; any other base gets PRs only)",
+    )
     .option("--json", "output JSON")
     .action(async (path: string, flags: RunFlags) => {
       process.exitCode = await runRun(path, flags, createRealRunEnv());

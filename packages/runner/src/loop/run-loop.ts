@@ -19,7 +19,7 @@ import {
   cleanupMerged,
   discardCardWork,
   inspectCardBranch,
-  keepLeftBranch,
+  keepLeftBranchOf,
 } from "./cleanup.js";
 import { dependencyProblem } from "./dependencies.js";
 import {
@@ -29,7 +29,7 @@ import {
   limitStop,
   loopPaths,
   preflightInput,
-  sumLines,
+  cardLines,
   summarize,
   waitingForJudge,
   waitsInRun,
@@ -38,7 +38,12 @@ import { createRecords } from "./records.js";
 import { createMachineCare } from "./recovery.js";
 import { renderQuestions, renderReport } from "./report.js";
 import { retryInfra, type RetryContext } from "./retry.js";
-import { repushDevelop, REPUSH_BRANCH, syncDevelop } from "./repush.js";
+import {
+  mayRepush,
+  repushDevelop,
+  REPUSH_BRANCH,
+  syncDevelop,
+} from "./repush.js";
 import type {
   CardState,
   LoopDeps,
@@ -67,7 +72,8 @@ export async function runLoop(
 ): Promise<RunSummary> {
   const now = deps.pipeline.now;
   const wait = deps.wait ?? realWait;
-  const base = input.base ?? "develop";
+  const integration = input.config.integration ?? REPUSH_BRANCH;
+  const base = input.base ?? integration;
   const sessionStart = now();
   const { statePath, reportPath, questionsPath } = loopPaths(input);
   const state: RunState = resumeState ?? freshState(input, sessionStart);
@@ -148,6 +154,7 @@ export async function runLoop(
       repoPath: input.repoPath,
       base,
       mergeSha: sha,
+      integration,
     });
     if (r.status === "pushed" || r.status === "already-pushed") return true;
     cs.step = "cleanup";
@@ -161,19 +168,6 @@ export async function runLoop(
     await save();
     await writeReport();
     return false;
-  };
-
-  /** The card's changed lines; after a merge, base...card is empty, so the merge's own (F12). */
-  const measureLines = async (cs: CardState): Promise<void> => {
-    const range =
-      cs.outcome?.kind === "merged"
-        ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
-        : [`${base}...card/${cs.card.cardId}`];
-    const numstat = await deps.pipeline.git.run(
-      ["diff", "--numstat", ...range],
-      input.repoPath,
-    );
-    cs.lines = numstat.code === 0 ? sumLines(numstat.stdout) : 0;
   };
 
   const countDelivered = (cs: CardState): void => {
@@ -199,7 +193,7 @@ export async function runLoop(
     if (b.state === "merged") {
       cs.outcome = { kind: "merged", sha: b.sha };
       if (!(await repush(cs, b.sha))) return "hold";
-      await measureLines(cs);
+      cs.lines = await cardLines(deps.pipeline.git, input.repoPath, base, cs);
       countDelivered(cs);
       announce(cs.card.cardId, cs.outcome);
       await finishCard(cs);
@@ -297,7 +291,13 @@ export async function runLoop(
         ...(dropWork ? { dropWork } : {}),
       }),
     mergeLow: (cs) =>
-      mergeLow(deps.pipeline, input.repoPath, `card/${cs.card.cardId}`, base),
+      mergeLow(
+        deps.pipeline,
+        input.repoPath,
+        `card/${cs.card.cardId}`,
+        base,
+        integration,
+      ),
     attach: (cs) => attachFn(pipeline, cardInput(cs)),
     rebuild: runOnce,
   };
@@ -327,7 +327,7 @@ export async function runLoop(
       result.outcome.reason === "usage-limit"
     )
       return leaveRunningForResume();
-    await measureLines(cs);
+    cs.lines = await cardLines(deps.pipeline.git, input.repoPath, base, cs);
     if (delivered(cs.outcome)) countDelivered(cs);
     await finishCard(cs);
     return {};
@@ -335,12 +335,13 @@ export async function runLoop(
 
   let synced = false;
   const syncBase = async (): Promise<StopReason | undefined> => {
-    if (synced || base !== REPUSH_BRANCH) return undefined;
+    if (synced || !mayRepush(base, integration)) return undefined;
     synced = true;
     const sync = await syncDevelop(deps.pipeline.git, {
       repoPath: input.repoPath,
       base,
       fastForward: true,
+      integration,
     });
     if (sync.status !== "diverged" && sync.status !== "fetch-failed")
       return undefined;
@@ -364,19 +365,16 @@ export async function runLoop(
         ) ?? (await syncBase()));
 
   const clearLeftBranch = async (cs: CardState): Promise<void> => {
-    const { cardId } = cs.card;
-    const tag = await keepLeftBranch(deps.pipeline, {
+    const tag = await keepLeftBranchOf(deps.pipeline, cs, {
       repoPath: input.repoPath,
-      cardId,
       base,
       runId: state.runId,
     });
-    if (!tag) return;
-    cs.recovered = [
-      ...(cs.recovered ?? []),
-      `an earlier run's card/${cardId} was kept as tag ${tag}, then rebuilt`,
-    ];
-    note(cardId, `kept the earlier card/${cardId} as tag ${tag}`);
+    if (tag)
+      note(
+        cs.card.cardId,
+        `kept the earlier card/${cs.card.cardId} as tag ${tag}`,
+      );
   };
 
   const gate = async (

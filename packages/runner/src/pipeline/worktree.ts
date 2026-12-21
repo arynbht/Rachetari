@@ -22,9 +22,14 @@ export function worktreePath(repoDir: string, cardId: string): string {
 
 export const PROTECTED_BRANCHES: readonly string[] = ["main", "staging"];
 
-/** The runner never pushes or merges into these (plan section 3, "Rulesets" fallback). */
-export function assertNotProtected(branch: string): void {
-  if (PROTECTED_BRANCHES.includes(branch.replace(/^refs\/heads\//, "")))
+/**
+ * The runner never pushes or merges into these (plan section 3, "Rulesets" fallback),
+ * except the one the repo names as its integration branch (rachetari.json `integration`,
+ * e.g. `main` in a trunk-based repo).
+ */
+export function assertNotProtected(branch: string, integration?: string): void {
+  const name = branch.replace(/^refs\/heads\//, "");
+  if (PROTECTED_BRANCHES.includes(name) && name !== integration)
     throw new Error(`refusing to touch protected branch ${branch}`);
 }
 

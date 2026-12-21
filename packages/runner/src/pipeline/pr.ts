@@ -1,4 +1,3 @@
-import { assertNotProtected } from "./worktree.js";
 import type { PrOpener, ProcessRunner } from "./types.js";
 
 /** `gh pr create` is killed after this long. */
@@ -7,8 +6,9 @@ export const GH_TIMEOUT_MS = 60_000;
 /**
  * The real PR opener: `gh pr create --base <base> --head <branch>`.
  * The PR is opened READY for review: CI runs only on ready PRs, and the runner can never
- * mark one ready. It only ever creates; it never merges a PR or marks one ready. A base
- * of main or staging is refused before any process starts. `GIT_TERMINAL_PROMPT=0` and
+ * mark one ready. It only ever creates; it never merges a PR or marks one ready. Any base
+ * is accepted, main and staging included: a PR is how a card reaches a branch the runner
+ * never merges into (a hotfix into main, say). `GIT_TERMINAL_PROMPT=0` and
  * the timeout keep it from waiting for a person. The PR url is the last url gh prints.
  */
 export function createGhPrOpener(
@@ -17,11 +17,6 @@ export function createGhPrOpener(
 ): PrOpener {
   return {
     async open({ cwd, branch, base, title, body }) {
-      try {
-        assertNotProtected(base);
-      } catch (e) {
-        return { ok: false, error: (e as Error).message };
-      }
       const childEnv: Record<string, string> = {};
       for (const [k, v] of Object.entries(env))
         if (v !== undefined) childEnv[k] = v;

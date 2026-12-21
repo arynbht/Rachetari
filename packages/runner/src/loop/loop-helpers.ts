@@ -1,6 +1,6 @@
 import { holdClass } from "../pipeline/hold-class.js";
 import type { Outcome, RunEvent } from "../pipeline/types.js";
-import type { PreflightInput } from "../preflight/types.js";
+import type { GitRunner, PreflightInput } from "../preflight/types.js";
 import { orderByDependencies } from "./dependencies.js";
 import type {
   CardState,
@@ -125,3 +125,18 @@ export const waitsInRun = (state: RunState, cs: CardState): boolean =>
   (cs.card.dependsOn ?? []).some((d) =>
     state.cards.some((c) => c.card.cardId === d && c.status !== "done"),
   );
+
+/** A card's changed lines; after a merge, base...card is empty, so the merge's own (F12). */
+export async function cardLines(
+  git: GitRunner,
+  repoPath: string,
+  base: string,
+  cs: CardState,
+): Promise<number> {
+  const range =
+    cs.outcome?.kind === "merged"
+      ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
+      : [`${base}...card/${cs.card.cardId}`];
+  const numstat = await git.run(["diff", "--numstat", ...range], repoPath);
+  return numstat.code === 0 ? sumLines(numstat.stdout) : 0;
+}

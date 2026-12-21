@@ -263,9 +263,14 @@ describe("runCard", () => {
     expect(bodies[0]).toContain("- migration: db/migrations/002.sql");
   });
 
-  it("refuses a protected base and holds when develop is not checked out", async () => {
-    const a = await scenario({ inp: { base: "main" } }).run();
-    expect(a.outcome).toMatchObject({ reason: "preflight" });
+  it("opens a PR on a protected base and holds when develop is not checked out", async () => {
+    const m = scenario({ inp: { base: "main" } });
+    const a = await m.run();
+    expect(a.outcome).toMatchObject({ kind: "pr-opened" });
+    expect(m.calls.some((c) => c.args.includes("--no-ff"))).toBe(false);
+    expect(
+      m.calls.filter((c) => c.args[0] === "push").map((c) => c.args.join(" ")),
+    ).toEqual(["push -u origin card/c1"]);
     const s = scenario({
       git: [[(a) => a[1] === "--abbrev-ref", ok("feature\n")], ...gitRules()],
     });

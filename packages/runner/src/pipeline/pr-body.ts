@@ -13,7 +13,7 @@ export const describeFinding = (f: Finding): string =>
     .trim();
 
 export function prBody(
-  input: Pick<CardRunInput, "cardPath" | "gate">,
+  input: Pick<CardRunInput, "cardPath" | "gate"> & { base: string },
   sha: string,
   rounds: FixRoundKind[],
   notes: string[],
@@ -22,7 +22,7 @@ export function prBody(
   const lines = [
     `Card: ${input.cardPath}`,
     `Gate: ${input.gate}`,
-    `Reviewed commit: ${sha} (a fresh reviewer approved it; the runner's checks passed after develop was merged in)`,
+    `Reviewed commit: ${sha} (a fresh reviewer approved it; the runner's checks passed after ${input.base} was merged in)`,
   ];
   if (rounds.length > 0) lines.push(`Fix rounds: ${rounds.join(", ")}`);
   lines.push(...forOwnerLines(forOwner));

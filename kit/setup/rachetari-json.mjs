@@ -143,6 +143,46 @@ export function applyEdits(config, edits) {
 }
 
 const positiveInt = (v) => Number.isInteger(v) && v > 0;
+const isArgv = (v) => Array.isArray(v) && v.every((a) => typeof a === "string");
+
+// Same rule as the runner's ENV_NAME (packages/runner/src/preflight/agent-env.ts).
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// Billed per token; never passed through agentEnv (agent-env.ts AGENT_ENV_API_KEY).
+const API_KEY_NAMES = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"];
+// Same rule as `rachetari run` (packages/cli/src/commands/run.ts isBranchName).
+const isBranchName = (v) =>
+  typeof v === "string" && /^[A-Za-z0-9._/-]+$/.test(v) && !v.startsWith("-") && !v.includes("..");
+
+/**
+ * The runner's full-stack settings (all optional):
+ *   integration      the branch low cards merge into locally (default "develop"; "main" when
+ *                    trunk-based). Any other `--base` is accepted and every card opens a PR.
+ *   agentEnv.pass    names of variables passed from the runner's environment to agents and
+ *                    checks, such as DATABASE_URL_TEST. Exact names only, no wildcards. Only
+ *                    test-scoped values belong here: every agent can read them. `.env` files
+ *                    stay unreadable to agents.
+ *   commands.setup   argv lists run in order in the card worktree before lint, e.g.
+ *                    [["docker","compose","up","-d"],["pnpm","db:migrate:test"]]. They run
+ *                    before every check pass, so each must be safe to repeat.
+ *   commands.e2e     one argv run after tests, when the other checks passed; absent: not run.
+ */
+function checkFullStack(config, want) {
+  const integration = get(config, "integration");
+  want(integration === undefined || isBranchName(integration), "integration", 'a branch name, such as "develop" or "main"');
+  const agentEnv = get(config, "agentEnv");
+  if (agentEnv !== undefined) {
+    const pass = isObject(agentEnv) ? agentEnv.pass : undefined;
+    want(Array.isArray(pass), "agentEnv.pass", "a list of environment variable names");
+    for (const name of Array.isArray(pass) ? pass : []) {
+      want(typeof name === "string" && ENV_NAME.test(name), `agentEnv.pass ${JSON.stringify(name)}`, "a variable name (letters, digits and _; no wildcards)");
+      want(!API_KEY_NAMES.includes(String(name).toUpperCase()), `agentEnv.pass ${name}`, "never an Anthropic API-key variable");
+    }
+  }
+  const setup = get(config, "commands.setup");
+  want(setup === undefined || (Array.isArray(setup) && setup.every((s) => isArgv(s) && s.length > 0)), "commands.setup", "a list of argv lists, run in order");
+  const e2e = get(config, "commands.e2e");
+  want(e2e === undefined || isArgv(e2e), "commands.e2e", "a list of strings (empty means skipped)");
+}
 
 /** The optional one-of-a-few choices (refit 4.15, 4.18): absent, or a known value. */
 const CHOICES = [
@@ -191,12 +231,14 @@ export function checkConfig(config) {
   const cmds = get(config, "commands");
   want(isObject(cmds), "commands", "an object of argv lists");
   for (const [name, argv] of Object.entries(isObject(cmds) ? cmds : {}))
-    want(
-      COMMAND_NAMES.includes(name) && Array.isArray(argv) && argv.every((a) => typeof a === "string"),
-      `commands.${name}`,
-      `one of ${COMMAND_NAMES.join(", ")}, as a list of strings (empty means skipped)`,
-    );
+    if (name !== "setup" && name !== "e2e")
+      want(
+        COMMAND_NAMES.includes(name) && isArgv(argv),
+        `commands.${name}`,
+        `one of ${COMMAND_NAMES.join(", ")}, setup or e2e, as a list of strings (empty means skipped)`,
+      );
   checkChoices(config, want);
+  checkFullStack(config, want);
   want(typeof get(config, "ci.policy") === "string", "ci.policy", "a policy name");
   want(typeof get(config, "branches.staging") === "boolean", "branches.staging", "true or false");
   return problems;

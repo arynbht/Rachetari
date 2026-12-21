@@ -72,6 +72,9 @@ export const GENERATIONS = [
       models: { budget: "medium" },
       ci: { policy: "cheap" },
       branches: { staging: true },
+      // The integration branch: the only one the runner merges low cards into locally
+      // and pushes. A trunk-based repo sets "main"; any other base gets PRs only.
+      integration: "develop",
       // Runner overrides (WP 4.9 / 4.10). The mode is the runner's own default; `commands`
       // is empty so the runner's built-in lint, typecheck and test commands apply.
       agentPermissions: { mode: "acceptEdits" },

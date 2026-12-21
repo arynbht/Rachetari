@@ -43,7 +43,8 @@ Notes from me: $ARGUMENTS
   `rachetari.json` yourself but for the branch flow below; its options are in
   `${CLAUDE_SKILL_DIR}/rachetari-json.md`. Exit 1 lists problems; 2 wrote nothing: say why.
 - Branch flow: ask me "develop flow" (cards integrate into `develop`, then `staging` and
-  `main`) or "trunk" (cards integrate into `main`). Skip the question when `rachetari.json`
+  `main`) or "trunk" (cards integrate into `main`, each as a PR I merge: the runner never
+  merges into `main` itself). Skip the question when `rachetari.json`
   has `integration`; with nobody to answer, take the develop flow.
   - Trunk: add `"integration": "main"` to `rachetari.json` and set `branches.staging` to
     `false` (re-runs keep both). Create no `develop` or `staging`.
