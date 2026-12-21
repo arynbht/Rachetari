@@ -1,12 +1,15 @@
 import {
   access,
+  appendFile,
   lstat,
+  mkdir,
   readdir,
   readFile,
   symlink,
   unlink,
 } from "node:fs/promises";
 import { cpus, freemem, homedir } from "node:os";
+import { dirname } from "node:path";
 
 import {
   createFileStore,
@@ -56,6 +59,10 @@ export function createRealRunEnv(): RunEnv {
           () => false,
         ),
       unlink: (p) => unlink(p),
+      appendText: async (p, text) => {
+        await mkdir(dirname(p), { recursive: true });
+        await appendFile(p, text, "utf8");
+      },
       listDir: (p) =>
         readdir(p).catch((e: NodeJS.ErrnoException) => {
           if (e.code === "ENOENT") return [];

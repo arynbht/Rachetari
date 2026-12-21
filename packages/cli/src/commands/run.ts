@@ -44,7 +44,7 @@ export interface RunFlags {
 /** Every effect `rachetari run` has, so tests use fakes. `createRealRunEnv` builds the real set. */
 export interface RunEnv {
   fs: PreflightDeps["fs"] &
-    Partial<Pick<LinkFs, "symlink" | "isLink" | "unlink">> & {
+    Partial<Pick<LinkFs, "symlink" | "isLink" | "unlink" | "appendText">> & {
       /** File names (not paths) in a folder; empty when it does not exist. */
       listDir(path: string): Promise<string[]>;
     };

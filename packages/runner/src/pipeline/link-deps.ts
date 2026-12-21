@@ -1,4 +1,6 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+
+import type { GitRunner } from "../preflight/types.js";
 
 /**
  * The file operations the dependency link needs. All are optional on `PipelineDeps.fs`:
@@ -16,6 +18,8 @@ export interface LinkFs {
   isLink(path: string): Promise<boolean>;
   /** Removes the link itself, never what it points to. */
   unlink(path: string): Promise<void>;
+  /** Appends text to a file, creating it. */
+  appendText(path: string, text: string): Promise<void>;
 }
 
 export type LinkResult =
@@ -71,4 +75,30 @@ export async function unlinkDependencies(
   } catch {
     return false;
   }
+}
+
+/**
+ * Keeps the worktree's `node_modules` link out of git. `.gitignore`'s usual
+ * `node_modules/` matches only a directory, and a symlink is a file to git, so a
+ * `git add -A` (the builder's or the runner's) would commit the link and every card
+ * would be held for scope. Adds `/node_modules` to the repo's `info/exclude`, which
+ * every worktree shares, once.
+ */
+export async function excludeLinkedDeps(
+  fs: Partial<LinkFs> & { readText(path: string): Promise<string> },
+  git: GitRunner,
+  worktree: string,
+): Promise<boolean> {
+  if (!fs.appendText) return false;
+  const r = await git.run(
+    ["rev-parse", "--git-path", "info/exclude"],
+    worktree,
+  );
+  if (r.code !== 0 || !r.stdout.trim()) return false;
+  const file = resolve(worktree, r.stdout.trim());
+  const text = await fs.readText(file).catch(() => "");
+  if (text.split(/\r?\n/).includes(`/${DEPS}`)) return false;
+  const gap = text && !text.endsWith("\n") ? "\n" : "";
+  await fs.appendText(file, `${gap}/${DEPS}\n`);
+  return true;
 }

@@ -22,7 +22,7 @@ import type {
   RunEvent,
   Verdict,
 } from "./types.js";
-import { linkDependencies } from "./link-deps.js";
+import { excludeLinkedDeps, linkDependencies } from "./link-deps.js";
 import {
   assertNotProtected,
   createWorktree,
@@ -54,6 +54,8 @@ export interface CardSession {
   readonly cardId: string;
   /** The judge, then delivery. Never throws for an expected failure. */
   judgeAndDeliver(): Promise<CardRunResult>;
+  /** Delivery alone, for a commit a reviewer already approved. */
+  deliver(reviewedSha: string): Promise<CardRunResult>;
 }
 
 export type BuildResult =
@@ -353,7 +355,9 @@ function openSession(
   };
 
   const deliver = async (reviewedSha: string): Promise<Outcome> => {
-    const merged = await deps.git.run(["merge", "--no-edit", base], cwd);
+    const fetched = await deps.git.run(["fetch", "origin", base], cwd);
+    const target = fetched.code === 0 ? `origin/${base}` : base;
+    const merged = await deps.git.run(["merge", "--no-edit", target], cwd);
     if (merged.code !== 0) {
       await deps.git.run(["merge", "--abort"], cwd);
       return held("merge-conflict", merged.stdout.trim().slice(0, 300));
@@ -385,7 +389,10 @@ function openSession(
     async judgeAndDeliver() {
       const j = await judge();
       if ("outcome" in j) return finish(j.outcome);
-      return finish(await deliver(j.sha));
+      return { ...finish(await deliver(j.sha)), reviewedSha: j.sha };
+    },
+    async deliver(reviewedSha) {
+      return { ...finish(await deliver(reviewedSha)), reviewedSha };
     },
   };
   return { build, session };
@@ -398,6 +405,7 @@ async function linkIntoWorktree(
   platform: string,
 ): Promise<void> {
   const link = await linkDependencies(deps.fs, input.repoPath, cwd, platform);
+  if (link.status === "linked") await excludeLinkedDeps(deps.fs, deps.git, cwd);
   if (link.status === "none" || link.status === "failed")
     emit(deps, {
       type: "note",
@@ -500,8 +508,12 @@ export async function mergeLow(
       "develop-not-checked-out",
       `main checkout has uncommitted changes, first: ${changed[0]}`,
     );
-  const sync = await syncDevelop(deps.git, { repoPath, base });
-  if (sync.status !== "up-to-date")
+  const sync = await syncDevelop(deps.git, {
+    repoPath,
+    base,
+    fastForward: true,
+  });
+  if (sync.status !== "up-to-date" && sync.status !== "fast-forwarded")
     return held("push-failed", `not pushing ${base}: ${sync.detail}`);
   const m = await deps.git.run(
     ["merge", "--no-ff", "--no-edit", branch],

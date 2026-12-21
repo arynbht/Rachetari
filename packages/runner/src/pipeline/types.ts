@@ -163,6 +163,8 @@ export interface CardRunResult {
   fixRoundKinds?: FixRoundKind[];
   /** Non-blocking review findings: they go in the PR body, never hold the card. */
   notes?: string[];
+  /** The commit a reviewer approved, so a failed delivery is retried without a new review. */
+  reviewedSha?: string;
   startedAt: number;
   endedAt: number;
 }

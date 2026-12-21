@@ -160,14 +160,15 @@ describe("the judge at the end (refit 4.18)", () => {
     expect(sum.usage.cards).toBe(1);
   });
 
-  it("a card cap counts cards waiting for the judge", async () => {
+  it("a card cap stops new builds and still judges the cards already built", async () => {
     const s = staged();
     const sum = await runLoop(s.deps, {
       ...endInput([card("a"), card("b"), card("c")]),
       limits: { maxCards: 2 },
     });
-    expect(s.log).toEqual(["build a", "build b"]);
+    expect(s.log).toEqual(["build a", "build b", "judge a", "judge b"]);
     expect(sum.stopReason).toBe("card-cap");
+    expect(sum.usage.cards).toBe(2);
   });
 
   it("resume judges a pre-checked card without building it again", async () => {

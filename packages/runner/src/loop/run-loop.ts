@@ -1,5 +1,4 @@
 import { emitSafely } from "../pipeline/emit.js";
-import { failedOnlyAtMerge, holdClass } from "../pipeline/hold-class.js";
 import {
   attachCard,
   buildCard,
@@ -37,6 +36,7 @@ import {
 } from "./loop-helpers.js";
 import { createMachineCare } from "./recovery.js";
 import { renderQuestions, renderReport } from "./report.js";
+import { retryInfra, type RetryContext } from "./retry.js";
 import { repushDevelop, REPUSH_BRANCH, syncDevelop } from "./repush.js";
 import type {
   CardState,
@@ -252,55 +252,31 @@ export async function runLoop(
 
   const execCard = async (cs: CardState): Promise<{ stop?: StopReason }> => {
     await markRunning(cs);
-    return settle(cs, await retryInfra(cs, await runOnce(cs)));
+    return settle(cs, await retry(cs, await runOnce(cs)));
   };
 
-  const retryInfra = async (
-    cs: CardState,
-    first: CardRunResult,
-  ): Promise<{ result: CardRunResult; spent: number }> => {
-    const { cardId } = cs.card;
-    let result = first;
-    let spent = result.agents.reduce((n, a) => n + a.costUsd, 0);
-    const o = result.outcome;
-    if (holdClass(o) === "infra" && (cs.retries ?? 0) === 0) {
-      announce(cardId, o);
-      cs.retries = 1;
-      const b = await inspectCardBranch(
+  const retryCtx: RetryContext = {
+    announce,
+    inspect: (cs) =>
+      inspectCardBranch(
         deps.pipeline.git,
         input.repoPath,
-        cardId,
+        cs.card.cardId,
         base,
-      );
-      if (b.state === "merged") {
-        if (await repush(cs, b.sha)) {
-          result = { ...result, outcome: { kind: "merged", sha: b.sha } };
-          cs.recovered = [...(cs.recovered ?? []), "pushed the local merge"];
-        }
-      } else if (failedOnlyAtMerge(o, cs.card.gate)) {
-        await care.recoverMachine(cs, {
-          dirty: await care.mainCheckoutDirty(),
-        });
-        result = {
-          ...result,
-          outcome: await mergeLow(
-            deps.pipeline,
-            input.repoPath,
-            `card/${cardId}`,
-            base,
-          ),
-        };
-      } else {
-        await care.recoverMachine(cs, {
-          dirty: await care.mainCheckoutDirty(),
-          dropWork: true,
-        });
-        result = await runOnce(cs);
-        spent += result.agents.reduce((n, a) => n + a.costUsd, 0);
-      }
-    }
-    return { result, spent };
+      ),
+    repush,
+    recoverMachine: async (cs, dropWork) =>
+      care.recoverMachine(cs, {
+        dirty: await care.mainCheckoutDirty(),
+        ...(dropWork ? { dropWork } : {}),
+      }),
+    mergeLow: (cs) =>
+      mergeLow(deps.pipeline, input.repoPath, `card/${cs.card.cardId}`, base),
+    attach: (cs) => attachFn(pipeline, cardInput(cs)),
+    rebuild: runOnce,
   };
+  const retry = (cs: CardState, first: CardRunResult) =>
+    retryInfra(retryCtx, cs, first);
 
   const leaveRunningForResume = async (): Promise<{ stop: StopReason }> => {
     await save();
@@ -415,7 +391,7 @@ export async function runLoop(
     const b: BuildResult = await care.watch(cs, () =>
       buildFn(pipeline, cardInput(cs)),
     );
-    if (b.stage === "done") return settle(cs, await retryInfra(cs, b.result));
+    if (b.stage === "done") return settle(cs, await retry(cs, b.result));
     sessions.set(cs.card.cardId, b.session);
     cs.step = "pre-checked";
     await save();
@@ -436,10 +412,10 @@ export async function runLoop(
         deps.pipeline.fs,
       );
       await markRunning(cs);
-      return settle(cs, await retryInfra(cs, await runOnce(cs)));
+      return settle(cs, await retry(cs, await runOnce(cs)));
     }
     const r = await care.watch(cs, () => s.judgeAndDeliver());
-    return settle(cs, await retryInfra(cs, r));
+    return settle(cs, await retry(cs, r));
   };
 
   const perCard = async (): Promise<StopReason | undefined> => {
@@ -484,6 +460,16 @@ export async function runLoop(
    * deliver each, then the cards that waited on them. Nobody waits on a reviewer
    * between builds.
    */
+  /** A card or time cap stops new builds, never the judging of cards already built. */
+  const judgeBuiltThen = async (stop: StopReason): Promise<StopReason> => {
+    if (stop !== "card-cap" && stop !== "time-cap") return stop;
+    for (const cs of waitingForJudge(state)) {
+      const j = await execJudge(cs);
+      if (j.stop) return j.stop;
+    }
+    return stop;
+  };
+
   const judgeAtEnd = async (): Promise<StopReason | undefined> => {
     for (;;) {
       let built = 0;
@@ -496,7 +482,7 @@ export async function runLoop(
         }
         if (waitsInRun(state, cs)) continue;
         const stop = await beforeCard("restart");
-        if (stop) return stop;
+        if (stop) return judgeBuiltThen(stop);
         const g = await gate(cs);
         if (g.stop) return g.stop;
         if (g.skip) continue;

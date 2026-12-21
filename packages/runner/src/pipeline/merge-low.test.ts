@@ -59,8 +59,30 @@ describe("low-card merge: fetch and fast-forward check before pushing develop", 
     expect(cmds.indexOf("push origin develop")).toBeGreaterThan(fetch);
   });
 
-  it("holds, merges nothing and pushes nothing when origin/develop moved", async () => {
+  it("fast-forwards develop when origin/develop moved, then merges and pushes", async () => {
     const { r, cmds } = await run([originAhead]);
+    expect(r.outcome.kind).toBe("merged");
+    const ff = cmds.indexOf("merge --ff-only origin/develop");
+    expect(ff).toBeGreaterThan(-1);
+    expect(ff).toBeLessThan(cmds.findIndex((c) => c.includes("--no-ff")));
+  });
+
+  it("checks the card against the fetched origin/develop before delivering", async () => {
+    const { cmds } = await run([]);
+    expect(cmds).toContain("merge --no-edit origin/develop");
+  });
+
+  it("holds, merges nothing and pushes nothing when develop has diverged", async () => {
+    const { r, cmds } = await run([
+      originAhead,
+      [
+        (a) =>
+          a[0] === "merge-base" &&
+          a[2] === "develop" &&
+          a[3] === "origin/develop",
+        { code: 1 },
+      ],
+    ]);
     expect(r.outcome).toMatchObject({ kind: "held", reason: "push-failed" });
     expect(r.outcome.kind === "held" && r.outcome.detail).toMatch(
       /not pushing develop/,
