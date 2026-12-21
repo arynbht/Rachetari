@@ -43,6 +43,24 @@ CI and CD templates, the machine baseline, `DESIGN.md` and `CONSTRAINTS.md` draf
 floorplan map, the skills library, and the `days/` and `nights/` folders. After that, `/card <request>`
 starts a card, `/plan` turns a spec into approved cards, and `rachetari run` builds them.
 
+### Status and notifications
+
+`rachetari status [--watch]` prints one line per card of the current or last run: where it
+is, its PR or merge, its cost and its last event. Runs record events in
+`.rachetari/events.ndjson`, and one metrics line per delivered card in
+`.rachetari/metrics/cards.ndjson`. Both stay on this machine. `rachetari run` shows a
+desktop notification when a card holds or asks, and when the run ends: a toast on
+Windows, `osascript` on macOS, `notify-send` on Linux. Set `notify.url` in
+`rachetari.json` to push the same notices to your phone. For interactive sessions, add a
+Claude Code `Notification` hook that runs `rachetari notify`. It reads the hook's message
+on stdin.
+
+### The fast lane
+
+`rachetari fast "fix the typo in the footer" [--files a,b] [--go]` runs one small change
+through the runner with a card it writes itself. Past 50 lines or 2 files it becomes a PR
+for you instead of merging.
+
 ## Working on this repo
 
 `pnpm check` runs everything CI does: typecheck (packages, their tests and the desktop),

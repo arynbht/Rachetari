@@ -491,3 +491,21 @@ describe("rachetari fast (the fast lane)", () => {
     expect(t.ran).toEqual([]);
   });
 });
+
+describe("rachetari run notifies (refit 4.20)", () => {
+  it("hands every event to the notifier and flushes it before the summary", async () => {
+    const t = setup();
+    const seen: string[] = [];
+    let flushed = false;
+    t.env.notifier = {
+      event: (e) => seen.push(e.type),
+      flush: () => {
+        flushed = true;
+        return Promise.resolve();
+      },
+    };
+    expect(await t.run({ go: true })).toBe(0);
+    expect(seen).toContain("run-stopped");
+    expect(flushed).toBe(true);
+  });
+});

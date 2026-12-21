@@ -29,6 +29,7 @@ import {
   type RunSummary,
   type StateStore,
 } from "@arynbht/rachetari-runner";
+import type { Notifier } from "./notify.js";
 import { cardBudget, isBranchName, oneOf } from "./run-config.js";
 
 export interface RunFlags {
@@ -71,6 +72,8 @@ export interface RunEnv {
   err(text: string): void;
   /** Finds and stops what a card left running; without it, no sweep. */
   procs?: ProcessTable;
+  /** Tells the owner when a card holds or asks, and when the run ends (refit 4.20). */
+  notifier?: Pick<Notifier, "event" | "flush">;
   /** Test seams, passed through to the loop. */
   seams?: Pick<
     LoopDeps,
@@ -229,7 +232,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   return `${l.join("\n")}\n`;
 }
 
-function eventLine(e: RunEvent): string {
+export function eventLine(e: RunEvent): string {
   switch (e.type) {
     case "card-started":
       return `${e.cardId}: started`;
@@ -410,6 +413,7 @@ async function execute(
     ...(env.procs ? { procs: env.procs } : {}),
     emit: (e) => {
       if (!flags.json) env.err(`· ${eventLine(e)}\n`);
+      env.notifier?.event(e);
     },
     ...env.seams,
   };
@@ -424,6 +428,7 @@ async function execute(
       2,
     );
   }
+  await env.notifier?.flush();
   env.out(summaryText(summary, flags.json));
   return OK_STOPS.has(summary.stopReason) ? 0 : 2;
 }

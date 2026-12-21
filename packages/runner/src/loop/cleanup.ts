@@ -1,7 +1,6 @@
 import type { GitRunner } from "../preflight/types.js";
 import { unlinkDependencies, type LinkFs } from "../pipeline/link-deps.js";
 import { worktreePath } from "../pipeline/worktree.js";
-import type { CardState } from "./types.js";
 
 // Same rules as scripts/gc.mjs: the NEVER set, the `refit/` protection, the
 // `merge-base --is-ancestor` merge test, the worktree-list parsing, and the
@@ -212,7 +211,7 @@ export async function keepLeftBranch(
 /** `keepLeftBranch` for a card in the run, noting what it kept in the card's recovery list. */
 export async function keepLeftBranchOf(
   deps: { git: GitRunner; fs?: Partial<LinkFs> },
-  cs: CardState,
+  cs: { card: { cardId: string }; recovered?: string[] },
   at: { repoPath: string; base: string; runId: string },
 ): Promise<string | undefined> {
   const { cardId } = cs.card;
