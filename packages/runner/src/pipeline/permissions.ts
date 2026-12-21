@@ -18,12 +18,18 @@ import { agentDenyRules } from "../preflight/agent-env.js";
  *   { "mode": "acceptEdits",
  *     "builder":  { "allowedTools": [...], "disallowedTools": [...] },
  *     "reviewer": { "allowedTools": [...], "disallowedTools": [...] } }
- * `disallowedTools` is ADDED to the built-in denies; it can never remove one.
+ * Both lists are ADDED to the built-in ones: `allowedTools` extends the role's allowlist
+ * (trial F4: replacing it silently dropped Edit, Write, git and node), and
+ * `disallowedTools` extends the denies and can never remove one.
  *
  * Allowlist gap for npm repos: the built-in builder allowlist names pnpm, corepack, node
  * and npx, but not npm. A repo that uses npm must add its own rules, for example
- * `agentPermissions.builder.allowedTools: ["Bash(npm run:*)", "Bash(npm test:*)",
- * "Bash(npm ci:*)"]` in rachetari.json. The built-in list is deliberately not widened.
+ * `agentPermissions.builder.allowedTools: ["Bash(npm run:*)", "Bash(npm test:*)"]` in
+ * rachetari.json. The built-in list is deliberately not widened.
+ *
+ * Installs are always denied: a card worktree's `node_modules` is a link to the main
+ * checkout's (link-deps.ts), so `npm ci` or `pnpm install` there would rewrite or wipe the
+ * main checkout's packages. A card that needs a dependency is a stop-and-ask diff anyway.
  */
 /** The agent roles (same values as `Role` in types.ts; kept local to avoid an import cycle). */
 type PermissionRole = "builder" | "reviewer";
@@ -83,6 +89,27 @@ export const REVIEWER_ALLOWED_TOOLS: readonly string[] = [
   "Bash(npx prettier:*)",
 ];
 
+/** Package-manager commands that write node_modules; see the note on installs above. */
+export const INSTALL_COMMANDS: readonly string[] = [
+  "npm ci",
+  "npm install",
+  "npm i ",
+  "npm uninstall",
+  "npm update",
+  "pnpm install",
+  "pnpm i ",
+  "pnpm add",
+  "pnpm remove",
+  "pnpm update",
+  "corepack pnpm install",
+  "corepack pnpm add",
+  "yarn install",
+  "yarn add",
+  "yarn remove",
+  "bun install",
+  "bun add",
+];
+
 /** Always denied, for every role. Config can add to this list, never remove from it. */
 export const ALWAYS_DENIED_TOOLS: readonly string[] = [
   "Bash(gh pr merge*)",
@@ -91,6 +118,7 @@ export const ALWAYS_DENIED_TOOLS: readonly string[] = [
   "Bash(git push*staging*)",
   "Bash(git push --force*)",
   "Bash(git push -f*)",
+  ...INSTALL_COMMANDS.map((c) => `Bash(${c}*)`),
 ];
 
 export interface RolePermissionConfig {
@@ -131,7 +159,7 @@ export function resolvePermissions(
   const r = config?.[role];
   const base =
     role === "builder" ? BUILDER_ALLOWED_TOOLS : REVIEWER_ALLOWED_TOOLS;
-  let allowed = unique(r?.allowedTools ?? base);
+  let allowed = unique([...base, ...(r?.allowedTools ?? [])]);
   if (role === "reviewer")
     // A reviewer is read-only whatever the config says.
     allowed = allowed.filter(

@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -196,5 +202,37 @@ describe("the comment report's command", () => {
     expect(bad.status).not.toBe(0);
     expect(bad.stdout).toBe("");
     expect(bad.stderr).not.toBe("");
+  });
+
+  it("refuses a base that git would read as an option, and writes nothing", () => {
+    repo = mkdtempSync(join(tmpdir(), "comment-report-"));
+    git("init", "-q");
+    const r = run("--output=pwned.txt");
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/not a base revision/);
+    expect(existsSync(join(repo, "pwned.txt"))).toBe(false);
+  });
+
+  it("reports a comment in a file whose path has a space and a non-ASCII letter", () => {
+    repo = mkdtempSync(join(tmpdir(), "comment-report-"));
+    git("init", "-q");
+    git("config", "user.name", "Test");
+    git("config", "user.email", "test@example.com");
+    git("config", "commit.gpgsign", "false");
+    git("config", "diff.mnemonicPrefix", "true");
+    mkdirSync(join(repo, "my src"));
+    writeFileSync(join(repo, "my src", "ü.ts"), "export const a = 1;\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    const base = git("rev-parse", "HEAD");
+    writeFileSync(
+      join(repo, "my src", "ü.ts"),
+      "export const a = 1;\n// New note.\n",
+    );
+    git("commit", "-q", "-am", "note");
+    expect(run(base)).toMatchObject({
+      status: 0,
+      stdout: "my src/ü.ts:2: // New note.\n",
+    });
   });
 });

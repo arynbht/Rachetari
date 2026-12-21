@@ -103,9 +103,26 @@ function main(base) {
     process.stderr.write("usage: node comment-report.mjs <base>\n");
     return 2;
   }
+  // A base that starts with "-" would reach git as an option (`--output=x` writes a file).
+  if (base.startsWith("-")) {
+    process.stderr.write(`not a base revision: ${base}\n`);
+    return 2;
+  }
+  // Unquoted paths (spaces, non-ASCII) and fixed a/ b/ prefixes whatever the repo's config.
   const git = spawnSync(
     "git",
-    ["diff", "-U0", "--no-color", "--no-ext-diff", `${base}...HEAD`],
+    [
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "-U0",
+      "--no-color",
+      "--no-ext-diff",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      "--end-of-options",
+      `${base}...HEAD`,
+    ],
     {
       encoding: "utf8",
       maxBuffer: 1 << 30,
