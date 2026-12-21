@@ -180,8 +180,10 @@ Each line is one commit or a few. Status is kept here as the work goes.
    hook tests in `.claude/hooks/guard-commands.test.ts`).
 4. **Comments.** A `/no-comments` command (comment-sicko's keep list, report only), a
    `/done` step that runs it on the card's diff, and eslint `reportUnusedDisableDirectives`.
-   Then a pilot sweep of the runner package. Status: command, deslop keep list and lint
-   done 2026-12-21; pilot sweep in progress.
+   Then a pilot sweep of the runner package. Status: done 2026-12-21. Runner comment
+   lines 500 -> 382 (`d843f9e`); the code behind its excuse comments fixed in `e89a663`
+   (`emitSafely`, flat `killTree`, three named run-loop helpers, the verdict contract).
+   Follow-up sweeps, one package each: engine (19% comments), runtime, card, cli, desktop.
 5. **Rulings word for word.** `DECISIONS.md` and `open-questions.md` entries for owner
    rulings quote the owner. Status: done for 2026-12-21 (`NOW.md`); the rule goes in item 3.
 6. **Reviewer role rules.** Name the one fact the change is safe because of. Flag stray
@@ -192,7 +194,10 @@ Each line is one commit or a few. Status is kept here as the work goes.
    radius, Verification. Status: done 2026-12-21 (`kit/setup/templates/agents/builder.md`).
 8. **Run report leads with what waits on you.** `questions.md` and the report open with
    one sentence on what waits, then one bullet per call with the pick, evidence and risk.
-   Status: planned.
+   Status: `questions.md` done 2026-12-21: it opens "Waiting on you: <card> (<kind>); <n>
+   stash kept." or "Nothing is waiting for you.", and each hold carries a "Recommended:"
+   line (`packages/runner/src/loop/report.ts`, `questions.test.ts`). The run report's
+   head is unchanged.
 9. **`unslop` as a taken skill.** `skills/docs/unslop/` with its notice, listed in
    `skills/INDEX.md`. Status: done 2026-12-21.
 10. **`/plan` restates the goal and judges ideas.** A first step: restate the owner's goal

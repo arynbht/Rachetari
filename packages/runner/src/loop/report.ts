@@ -84,35 +84,63 @@ function dependents(state: RunState, id: string): string[] {
   return out;
 }
 
+const RECOMMENDED: Record<string, string> = {
+  scope:
+    "Yes if the files belong to this change: add them to the card's Files in scope. Otherwise no, and give them a card of their own.",
+  "stop-and-ask":
+    "Read that part of the diff first. Approve only what the card asked for.",
+  "builder-question": "Answer in one line, then resume the card.",
+  "card-refused":
+    "Keep the risk path for a manual session, unless you approve it for this card by name.",
+};
+
+/** Waiting on you: the card ids with their kind, then the stash count. */
+function waitingLine(kinds: string[], stashes: number): string {
+  const parts = [
+    ...(kinds.length ? [kinds.join(", ")] : []),
+    ...(stashes ? [`${stashes} stash${stashes === 1 ? "" : "es"} kept`] : []),
+  ];
+  return parts.length
+    ? `Waiting on you: ${parts.join("; ")}.`
+    : "Nothing is waiting for you.";
+}
+
 /**
- * The one list the owner reads on return: every card held on a question (or a file
- * outside its scope), what is asked, and what an answer unblocks.
+ * The one list the owner reads on return. It opens with what waits on them, then each
+ * card held on a question (or a file outside its scope): what is asked, the recommended
+ * answer, and what an answer unblocks.
  */
 export function renderQuestions(state: RunState): string {
+  const kinds: string[] = [];
   const entries = state.cards.flatMap((c) => {
     const o = c.outcome;
     const k = o && holdClass(o);
     if (!o || o.kind !== "held" || (k !== "question" && k !== "scope"))
       return [];
+    const kind = k === "scope" ? "scope" : o.reason;
+    kinds.push(`${c.card.cardId} (${kind})`);
     const waiting = dependents(state, c.card.cardId);
+    const recommended = RECOMMENDED[kind];
     return [
       [
-        `## ${c.card.cardId} · ${k === "scope" ? "scope" : o.reason}`,
+        `## ${c.card.cardId} · ${kind}`,
         "",
         k === "scope"
           ? `Question: may this card change these files? ${o.detail}`
           : `Question: ${o.detail}`,
         "",
+        ...(recommended ? [`Recommended: ${recommended}`, ""] : []),
         `Unblocks: ${[c.card.cardId, ...waiting].join(", ")}`,
         "",
         "Answer:",
       ].join("\n"),
     ];
   });
-  const head = `# Questions from run ${state.runId}\n\n${
+  const lead = waitingLine(kinds, state.stashes?.length ?? 0);
+  const head = `# Questions from run ${state.runId}\n\n${lead}${
     entries.length === 0
-      ? "None. Nothing is waiting for you."
-      : `${entries.length} question(s). Answer under each; the cards listed under Unblocks run once you do.`
+      ? ""
+      : ` Answer under each; the cards listed under Unblocks run once you do.`
   }`;
   // Owner decision 2026-12-21 (PR #128, Q1): a stash of the main checkout is kept, and
   // listed here so it is seen on return.
