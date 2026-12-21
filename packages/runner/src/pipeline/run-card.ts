@@ -13,6 +13,7 @@ import type {
   CardRunInput,
   CardRunResult,
   ChecksReport,
+  DiffFinding,
   Finding,
   FixRoundKind,
   HeldReason,
@@ -22,6 +23,7 @@ import type {
   RunEvent,
   Verdict,
 } from "./types.js";
+import { forOwnerLines } from "./diff.js";
 import { excludeLinkedDeps, linkDependencies } from "./link-deps.js";
 import {
   assertNotProtected,
@@ -389,13 +391,17 @@ function openSession(
           .filter(Boolean)
           .join("\n"),
       );
-    if (input.gate === "needs-you" || input.deliver === "pr")
+    if (
+      input.gate === "needs-you" ||
+      input.deliver === "pr" ||
+      again.forOwner.length > 0
+    )
       return openPullRequest(deps, {
         cwd,
         branch,
         base,
         title: `card ${input.cardId}`,
-        body: prBody(input, reviewedSha, fixRoundKinds, notes),
+        body: prBody(input, reviewedSha, fixRoundKinds, notes, again.forOwner),
       });
     return mergeLow(deps, input.repoPath, branch, base);
   };
@@ -473,6 +479,7 @@ function prBody(
   sha: string,
   rounds: FixRoundKind[],
   notes: string[],
+  forOwner: DiffFinding[] = [],
 ): string {
   const lines = [
     `Card: ${input.cardPath}`,
@@ -480,6 +487,7 @@ function prBody(
     `Reviewed commit: ${sha} (a fresh reviewer approved it; the runner's checks passed after develop was merged in)`,
   ];
   if (rounds.length > 0) lines.push(`Fix rounds: ${rounds.join(", ")}`);
+  lines.push(...forOwnerLines(forOwner));
   if (notes.length > 0)
     lines.push(
       "",

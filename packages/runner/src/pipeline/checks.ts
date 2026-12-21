@@ -1,5 +1,11 @@
 import { buildAgentEnv } from "../preflight/agent-env.js";
-import { detectDiffFindings, parseNameStatus } from "./diff.js";
+import {
+  detectDiffFindings,
+  detectSkippedTests,
+  isTestFile,
+  parseNameStatus,
+  type ChangedFile,
+} from "./diff.js";
 import type {
   CheckCommands,
   CheckRun,
@@ -130,12 +136,11 @@ export async function runChecks(
       tail: `git diff failed: ${d.stderr.trim().slice(0, 200)}`,
     });
   } else {
-    findings = detectDiffFindings(
-      parseNameStatus(d.stdout),
-      o.riskPaths,
-      o.filesInScope,
-      o.cardPath,
-    );
+    const files = parseNameStatus(d.stdout);
+    findings = [
+      ...detectDiffFindings(files, o.riskPaths, o.filesInScope, o.cardPath),
+      ...(await skippedTests(deps, o, files)),
+    ];
     const outside = findings.filter((f) => f.kind === "out-of-scope");
     runs.push({
       id: "scope",
@@ -143,13 +148,38 @@ export async function runChecks(
       tail: outside.map((f) => `${f.path}: ${f.detail}`).join("\n"),
     });
   }
-  const stopAndAsk = findings.filter((f) => f.kind !== "out-of-scope");
+  const stopAndAsk = findings.filter(
+    (f) => f.kind !== "out-of-scope" && !f.forOwner,
+  );
   return {
     ok: runs.every((r) => r.ok) && stopAndAsk.length === 0,
     runs,
     stopAndAsk,
+    forOwner: findings.filter((f) => f.forOwner),
     outOfScope: findings.filter((f) => f.kind === "out-of-scope"),
   };
+}
+
+/** Skipped tests in the changed test files; a diff that can't be read counts as one. */
+async function skippedTests(
+  deps: Pick<PipelineDeps, "git">,
+  o: RunChecksOptions,
+  files: ChangedFile[],
+): Promise<DiffFinding[]> {
+  const tests = files
+    .filter((f) => f.status !== "D" && isTestFile(f.path))
+    .map((f) => f.path);
+  if (tests.length === 0) return [];
+  const p = await deps.git.run(
+    ["diff", "-U0", `${o.base}...HEAD`, "--", ...tests],
+    o.cwd,
+  );
+  if (p.code === 0 && !p.timedOut) return detectSkippedTests(p.stdout);
+  return tests.map((path) => ({
+    kind: "test-skipped",
+    path,
+    detail: "could not read the test diff to check for skipped tests",
+  }));
 }
 
 /** Checks skipped on purpose, for the report. */

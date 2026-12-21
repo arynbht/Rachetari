@@ -77,8 +77,8 @@ export type DiffFindingKind =
   | "dependency"
   | "migration"
   | "risk-path"
-  | "test-changed"
   | "test-deleted"
+  | "test-skipped"
   | "ci-agent-config"
   | "out-of-scope";
 
@@ -86,6 +86,11 @@ export interface DiffFinding {
   kind: DiffFindingKind;
   path: string;
   detail: string;
+  /**
+   * A migration the card's Files in scope name: the owner approved it with the card, so
+   * it is no stop. The card is delivered as a PR that names it.
+   */
+  forOwner?: true;
 }
 
 export interface CheckRun {
@@ -100,8 +105,10 @@ export interface CheckRun {
 export interface ChecksReport {
   ok: boolean;
   runs: CheckRun[];
-  /** Diff detectors that mean stop and ask (everything but out-of-scope). */
+  /** Diff detectors that mean stop and ask (everything but out-of-scope and forOwner). */
   stopAndAsk: DiffFinding[];
+  /** Findings the card planned (a migration in scope): delivered as a PR naming them. */
+  forOwner: DiffFinding[];
   /** Changed files outside Files in scope (evidence folders never count). */
   outOfScope: DiffFinding[];
 }
