@@ -7,48 +7,35 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 
 ## Capsule
 
-- `main` stops at PR #97. The real work since then is on `develop` and in open PRs
-  #125, #127 and #128. This branch is `main` with #125 to #128 merged in, plus:
-  - the owner decisions and the postmortem's runner fixes;
-  - refit 4.15 (PR mode) and 4.18 (judge at the end of a run);
-  - packages 4.19 to 4.23 written;
-  - every item on the refined pstack list (`docs/pstack-lessons.md` §3).
-- The pstack work: `NOW.md` with `/pickup`, a drift test for the repo's own commands,
-  the rule table with hook enforcement, `/no-comments` and a runner comment sweep,
-  reviewer and builder role rules, `unslop`, `/plan` goal and skill install, a glossary,
-  and `questions.md` that leads with what waits on you.
-- Checks on 2026-12-21, after the last commit: typecheck passes, eslint and prettier
-  are clean, and the whole vitest suite gives 97 files, 760 passed, 3 skipped.
-  Desktop e2e was not run (UNTESTED). A real `rachetari run` with the end-of-run judge
-  has never been done (UNTESTED).
-- Pushing works for this session's branch only. Tags and other branches get HTTP 403
-  from the session's git proxy, so the remote cleanup is the owner's to run.
+- `main` stops at PR #97 and `develop` at #124. Everything since is on this branch:
+  #125, #127 and #128 merged in, #126's packages, refit 4.15 (PR mode) and 4.18 (judge at
+  the end), the refined pstack list, the Rivetari rename (D-22), the runner's own role
+  files (D-23) and the config decisions (D-24). One PR takes it all to `develop`.
+- A four-reviewer pass found 20 flaws: `docs/review-2026-12-21.md`. The top three are
+  runner bugs that block a real run with more cards than the cap.
+- Checks on 2026-12-21: typecheck, lint, prettier and boundaries pass; the whole vitest
+  suite passes (see the PR). Desktop e2e and a real `rachetari run` are UNTESTED.
+- Pushing works for this session's branch only; tags and other branches get HTTP 403,
+  so the remote cleanup is the owner's to run.
 
 ## Threads
 
-- [open PR #125] WorkStep trial findings.
-- [open PR #127] Pilots postmortem.
-- [open PR #128] Dinner-test PR 1, runner outcome classes.
-- [in flight claude/hopeful-lovelace-mqxzmi] Everything above, pushed; no PR opened.
-- [planned, not started] Comment sweeps, one package each: engine (19% comments),
-  runtime, card, cli, desktop. Run `/no-comments packages/<name>/src`.
-- [planned, not started] Refit 4.19 to 4.23 (records, `rachetari status`, queue and
-  workers, Open Design trial, SEO and Coolify checklist lines).
-- [planned, not started] Remote cleanup: push the `archive/*` tags, then delete 7
-  superseded and 18 merged branches (list in BACKLOG.md, Parked). The tags exist only
-  in the cloud container and in the bundle sent earlier.
+- [open PR #125] WorkStep trial findings (contained in this branch's PR).
+- [open PR #127] Pilots postmortem (contained in this branch's PR).
+- [open PR #128] Dinner-test PR 1, runner outcome classes (contained in this branch's PR).
+- [in flight claude/hopeful-lovelace-mqxzmi] Everything above; PR against `develop`.
+- [planned, not started] Review flaws 1 to 3 plus a real-git test, then the first real
+  run (`docs/review-2026-12-21.md`, "Recommended order").
+- [planned, not started] One card format (v2) across `/card`, the desktop and `/done`.
+- [planned, not started] Refit 4.16 lanes, 4.17 stacked cards, 4.19 to 4.23.
+- [planned, not started] Comment sweeps, one package each, starting with engine.
+- [planned, not started] Remote cleanup: archive tags, then delete 25 branches.
 
 ## Owner's open calls
 
-- Open a draft PR for `claude/hopeful-lovelace-mqxzmi` against `develop`?
-- The Rivetari rename that's left is all contract (package names, the `rivetari` bin,
-  `.rivetari/` paths, PR-comment markers, `refs/rivetari/*`). Rename as one package that
-  still reads the old markers, or keep them?
-- This repo's `.claude/agents/builder.md` is the manual line's, and there is no
-  `reviewer.md`. Rename the manual line's files, or give the runner its own role path?
-- Keep the lint, test and format config changes: worktree ignores, eslint
-  `reportUnusedDisableDirectives`, the hook test include, the `.prettierignore` lines?
-- Has the Turso token pasted in chat on 2026-12-09 been rotated?
+- Mark the PR ready and merge it into `develop`? Your settings deny both to sessions.
+- Fix review flaws 1 to 3 next, which changes the test that asserts flaw 1?
+- Archive the history files and the manual line's agents (`docs/archive/`)?
 
 ## Owner's rulings this session, word for word
 
@@ -62,8 +49,11 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
   on hold"
 - "I want a full list of PSTACK items that are helpful, and then a more refined list of
   what would be helpful for this project. Then, start working through everything" (D-21)
+- "Do the rename.Work out the role files. Do what you think best on config changes.
+  Ignore turso." (D-22, D-23, D-24)
+- "Also make sure you create a PR for everything and get it into develop"
 
 ## Next move
 
-The owner runs the remote cleanup and answers the open calls. With no answer, sweep the
-engine package next: `/no-comments packages/engine/src`.
+Merge the PR into `develop`. Then fix review flaws 1 to 3 on a new branch from
+`develop`, starting at `packages/runner/src/loop/run-loop.ts` `judgeAtEnd`.
