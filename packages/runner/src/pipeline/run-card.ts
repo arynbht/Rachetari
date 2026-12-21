@@ -1,5 +1,10 @@
 import { invokeAgent, DEFAULT_ROLE_MODELS } from "./agent.js";
-import { failureTail, runChecks, skippedChecks } from "./checks.js";
+import {
+  describeChecks,
+  failureTail,
+  runChecks,
+  skippedChecks,
+} from "./checks.js";
 import { syncDevelop } from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
 import type {
@@ -246,8 +251,9 @@ function openSession(
   };
   const head = async (): Promise<string> =>
     (await deps.git.run(["rev-parse", "HEAD"], cwd)).stdout.trim();
+  const checkLines = describeChecks(platform, input.config.commands);
   const brief = (extra = "") =>
-    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}${extra}`;
+    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}\nChecks the runner runs after you:\n${checkLines}${extra}`;
 
   /**
    * One fix round by a fresh builder, then the checks again. Returns the hold when the

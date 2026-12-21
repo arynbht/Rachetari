@@ -110,6 +110,14 @@ describe("runCard", () => {
     expect(brief).not.toContain("Role rules");
   });
 
+  it("lists the check commands in the brief, so role files need not name them (F28)", async () => {
+    const s = scenario({});
+    await s.run();
+    const brief = s.specs.find((x) => x.bin === "claude")?.input ?? "";
+    expect(brief).toContain("Checks the runner runs after you:");
+    expect(brief).toMatch(/lint: pnpm(\.cmd)? lint/);
+  });
+
   it("a failed check gets one fix round by a fresh builder with the failure tail", async () => {
     const s = scenario({ checkFails: [1] });
     const r = await s.run();

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  SOURCE,
   STAMP,
   applyTemplates,
   check,
@@ -74,6 +75,17 @@ describe("install and check", () => {
 });
 
 describe("applyTemplates", () => {
+  it("installs the runner's role files from the real kit (trial F6, F28)", () => {
+    const repo = join(tmp, "roles");
+    mkdirSync(repo);
+    const r = applyTemplates({ repo, source: SOURCE, target: join(tmp, "no-user-level") });
+    expect(r.written).toEqual(expect.arrayContaining([".claude/agents/builder.md", ".claude/agents/reviewer.md"]));
+    const builder = readFileSync(join(repo, ".claude", "agents", "builder.md"), "utf8");
+    expect(builder).toContain("STOPPED:");
+    expect(builder).not.toMatch(/\bpnpm\b|\bnpm run\b/);
+    expect(readFileSync(join(repo, ".claude", "agents", "reviewer.md"), "utf8")).toContain('"approved"');
+  });
+
   it("writes missing files, leaves identical ones, puts name.kit.ext beside differing ones", () => {
     const repo = join(tmp, "repo");
     mkdirSync(repo);

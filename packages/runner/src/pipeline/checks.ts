@@ -23,6 +23,23 @@ export function defaultCommands(platform: string): CheckCommands {
   };
 }
 
+/**
+ * One line per check for the agents' brief, so role files can stay neutral: they say
+ * "run the checks the brief lists" instead of naming a package manager (trial F28).
+ */
+export function describeChecks(
+  platform: string,
+  commands: Partial<CheckCommands> | undefined,
+): string {
+  const cmds = { ...defaultCommands(platform), ...commands };
+  return (["lint", "typecheck", "tests"] as const)
+    .map((id) => {
+      const argv = cmds[id];
+      return `  ${id}: ${argv.length === 0 ? "skipped (not configured)" : argv.join(" ")}`;
+    })
+    .join("\n");
+}
+
 /** Tail of a check the repo turned off with an empty command list. */
 export const SKIPPED = "skipped (not configured)";
 
