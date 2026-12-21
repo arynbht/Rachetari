@@ -23,6 +23,8 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/*.tsbuildinfo",
       "**/coverage/**",
+      // Claude Code's own worktrees: whole copies of the repo (kit worktrees.md).
+      ".claude/worktrees/**",
     ],
   },
   eslint.configs.recommended,

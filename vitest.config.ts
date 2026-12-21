@@ -27,7 +27,8 @@ export default defineConfig({
       "apps/**/*.{test,spec}.ts",
       "kit/**/*.test.ts",
     ],
-    exclude: ["**/node_modules/**", "**/dist/**"],
+    // Claude Code's own worktrees hold whole copies of the repo (kit worktrees.md).
+    exclude: ["**/node_modules/**", "**/dist/**", ".claude/worktrees/**"],
     // Many tests drive real git repos and child processes. Under the whole suite
     // they timed each other out on a loaded Windows machine, so they run one at a
     // time in a single fork; the rest of the suite runs in threads beside them.
