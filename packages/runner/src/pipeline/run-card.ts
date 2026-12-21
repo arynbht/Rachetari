@@ -7,6 +7,7 @@ import {
 } from "./checks.js";
 import { syncDevelop } from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
+import { emitSafely } from "./emit.js";
 import type {
   AgentResult,
   CardRunInput,
@@ -33,11 +34,7 @@ const DEFAULT_TURNS = { builder: 60, reviewer: 30 };
 const MINUTE = 60_000;
 
 function emit(deps: PipelineDeps, event: RunEvent): void {
-  try {
-    deps.emit?.(event);
-  } catch {
-    // a listener must never break a run
-  }
+  emitSafely(deps.emit, event);
 }
 
 const held = (reason: HeldReason, detail: string): Outcome => ({

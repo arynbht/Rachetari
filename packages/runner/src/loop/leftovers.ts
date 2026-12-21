@@ -186,7 +186,7 @@ export function createProcessTable(
         try {
           process.kill(p, "SIGKILL");
         } catch {
-          // already gone
+          continue;
         }
       }
     },

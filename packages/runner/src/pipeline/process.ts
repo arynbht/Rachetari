@@ -79,18 +79,15 @@ export function planSpawn(
 }
 
 function killTree(pid: number | undefined, kill: () => void): void {
-  if (process.platform === "win32" && pid !== undefined) {
-    try {
-      spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {
-        windowsHide: true,
-        stdio: "ignore",
-      }).on("error", kill);
-      return;
-    } catch {
-      // fall through to a plain kill
-    }
+  if (process.platform !== "win32" || pid === undefined) return kill();
+  try {
+    spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {
+      windowsHide: true,
+      stdio: "ignore",
+    }).on("error", kill);
+  } catch {
+    kill();
   }
-  kill();
 }
 
 /** The real runner: stdin input, a timeout that kills the child (tree on Windows), no console window. */

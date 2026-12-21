@@ -1,4 +1,5 @@
-import { holdClass } from "../pipeline/hold-class.js";
+import { emitSafely } from "../pipeline/emit.js";
+import { failedOnlyAtMerge, holdClass } from "../pipeline/hold-class.js";
 import {
   attachCard,
   buildCard,
@@ -74,13 +75,7 @@ export async function runLoop(
   delete state.stopDetail;
   const announce = (cardId: string, o: Outcome): void =>
     announceOutcome(emit, cardId, o);
-  const emit = (event: RunEvent): void => {
-    try {
-      deps.emit?.(event);
-    } catch {
-      // a listener must never break a run
-    }
-  };
+  const emit = (event: RunEvent): void => emitSafely(deps.emit, event);
   const note = (cardId: string, detail: string): void =>
     emit({ type: "note", cardId, detail });
 
@@ -282,11 +277,7 @@ export async function runLoop(
           result = { ...result, outcome: { kind: "merged", sha: b.sha } };
           cs.recovered = [...(cs.recovered ?? []), "pushed the local merge"];
         }
-      } else if (
-        o.kind === "held" &&
-        o.reason === "develop-not-checked-out" &&
-        cs.card.gate === "low"
-      ) {
+      } else if (failedOnlyAtMerge(o, cs.card.gate)) {
         await care.recoverMachine(cs, {
           dirty: await care.mainCheckoutDirty(),
         });
@@ -311,6 +302,12 @@ export async function runLoop(
     return { result, spent };
   };
 
+  const leaveRunningForResume = async (): Promise<{ stop: StopReason }> => {
+    await save();
+    await writeReport();
+    return { stop: "usage-limit" };
+  };
+
   const settle = async (
     cs: CardState,
     { result, spent }: { result: CardRunResult; spent: number },
@@ -326,11 +323,8 @@ export async function runLoop(
     if (
       result.outcome.kind === "stopped" &&
       result.outcome.reason === "usage-limit"
-    ) {
-      await save();
-      await writeReport();
-      return { stop: "usage-limit" };
-    }
+    )
+      return leaveRunningForResume();
     // After a merge, base...card is empty: count the merge commit's own change (F12).
     const range =
       cs.outcome.kind === "merged"
@@ -470,6 +464,26 @@ export async function runLoop(
     return undefined;
   };
 
+  const holdCardsWithUnfinishedDependencies = async (): Promise<void> => {
+    for (const cs of state.cards)
+      if (cs.status === "pending")
+        await holdWithoutRun(cs, {
+          kind: "held",
+          reason: "parent-held",
+          detail:
+            (await dependencyProblem(
+              deps.pipeline.git,
+              { repoPath: input.repoPath, base, cards: state.cards },
+              cs,
+            )) ?? "its dependencies did not finish in this run",
+        });
+  };
+
+  /**
+   * In waves: build and pre-check every card whose dependencies are met, then judge and
+   * deliver each, then the cards that waited on them. Nobody waits on a reviewer
+   * between builds.
+   */
   const judgeAtEnd = async (): Promise<StopReason | undefined> => {
     for (;;) {
       let built = 0;
@@ -497,18 +511,7 @@ export async function runLoop(
       }
       if (built === 0 && waiting.length === 0) break;
     }
-    for (const cs of state.cards)
-      if (cs.status === "pending")
-        await holdWithoutRun(cs, {
-          kind: "held",
-          reason: "parent-held",
-          detail:
-            (await dependencyProblem(
-              deps.pipeline.git,
-              { repoPath: input.repoPath, base, cards: state.cards },
-              cs,
-            )) ?? "its dependencies did not finish in this run",
-        });
+    await holdCardsWithUnfinishedDependencies();
     return undefined;
   };
 

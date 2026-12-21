@@ -1,4 +1,5 @@
 import { agentDenyRules } from "../preflight/agent-env.js";
+import type { Role } from "./types.js";
 
 /**
  * `claude -p` cannot ask, so an unlisted Bash command is refused and the card stalls.
@@ -12,8 +13,6 @@ import { agentDenyRules } from "../preflight/agent-env.js";
  * (trial F4: replacing it silently dropped Edit, Write, git and node), and
  * `disallowedTools` extends the denies and can never remove one.
  */
-type PermissionRole = "builder" | "reviewer";
-
 export const DEFAULT_PERMISSION_MODE = "acceptEdits";
 
 /** Modes that skip permission checks. Never passed, whatever the config says. */
@@ -136,7 +135,7 @@ export function assertSafeMode(mode: string): string {
 
 /** The mode, allow list and deny list for one role. Pure. Throws on a bypass mode. */
 export function resolvePermissions(
-  role: PermissionRole,
+  role: Role,
   config?: AgentPermissionsConfig,
 ): ResolvedPermissions {
   const r = config?.[role];

@@ -1,4 +1,4 @@
-import type { HeldReason, HoldClass, Outcome } from "./types.js";
+import type { Gate, HeldReason, HoldClass, Outcome } from "./types.js";
 
 export const HOLD_CLASSES: readonly HoldClass[] = [
   "infra",
@@ -34,4 +34,13 @@ export function holdClass(o: Outcome): HoldClass | undefined {
   if (o.kind === "held") return CLASS_OF[o.reason] ?? "infra";
   if (o.kind === "stopped" && o.reason === "timeout") return "infra";
   return undefined;
+}
+
+/** A low card that was built, reviewed and integrated, and met trouble only at the merge. */
+export function failedOnlyAtMerge(o: Outcome, gate: Gate): boolean {
+  return (
+    o.kind === "held" &&
+    o.reason === "develop-not-checked-out" &&
+    gate === "low"
+  );
 }

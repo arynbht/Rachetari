@@ -44,6 +44,10 @@ export function normalizeFinding(
  * Reads the reviewer's answer: JSON `{ "approved": boolean, "findings": [...] }`.
  * The verdict is stamped with `sha`, the commit the runner gave the reviewer, not any
  * sha the reviewer wrote. Unreadable output is `undefined` (the card is held).
+ * `approved` is recomputed: true exactly when no proven blocking finding is left, so a
+ * reviewer that rejects with notes only is approved, and one that approves while
+ * listing a proven blocking finding is not. A rejection with no findings at all is
+ * unreadable.
  */
 export function parseVerdict(text: string, sha: string): Verdict | undefined {
   const json = extractJson(text) as Record<string, unknown> | undefined;
@@ -59,7 +63,9 @@ export function parseVerdict(text: string, sha: string): Verdict | undefined {
         }
       : rest;
   });
-  const blocking = findings.some((f) => f.severity === "blocking");
   if (!json.approved && findings.length === 0) return undefined;
-  return { sha, approved: !blocking, findings };
+  const hasProvenBlockingFinding = findings.some(
+    (f) => f.severity === "blocking",
+  );
+  return { sha, approved: !hasProvenBlockingFinding, findings };
 }
