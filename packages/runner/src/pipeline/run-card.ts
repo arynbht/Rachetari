@@ -5,7 +5,7 @@ import {
   runChecks,
   skippedChecks,
 } from "./checks.js";
-import { syncDevelop } from "../loop/repush.js";
+import { mayRepush, REPUSH_BRANCH, syncDevelop } from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
 import { emitSafely } from "./emit.js";
 import type {
@@ -22,7 +22,7 @@ import type {
   RunEvent,
   Verdict,
 } from "./types.js";
-import { excludeLinkedDeps, linkDependencies } from "./link-deps.js";
+import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
 import {
   assertNotProtected,
   createWorktree,
@@ -91,9 +91,10 @@ const defaultReadRole =
  * One card, start to outcome. Stages:
  * worktree -> fresh builder -> checks -> (one check fix round, fresh builder) -> fresh
  * reviewer bound to the commit -> (on a block, one review fix round, then a fresh
- * reviewer) -> merge develop in and re-check -> deliver: a needs-you card (or any card
- * with `deliver: "pr"`) opens a PR, a low card merges --no-ff and pushes. Never throws
- * for an expected failure; the outcome says why.
+ * reviewer) -> merge the base in and re-check -> deliver: a needs-you card (or any card
+ * with `deliver: "pr"`, or any card on a base that is not the integration branch) opens a
+ * PR, a low card merges --no-ff and pushes. Never throws for an expected failure; the
+ * outcome says why.
  */
 export async function runCard(
   deps: PipelineDeps,
@@ -127,11 +128,6 @@ export async function buildCard(
       endedAt: deps.now(),
     },
   });
-  try {
-    assertNotProtected(input.base ?? "develop");
-  } catch (e) {
-    return early(held("preflight", (e as Error).message));
-  }
   const wt = await createWorktree(
     deps.git,
     input.repoPath,
@@ -177,6 +173,7 @@ function openSession(
   const fixRoundKinds: FixRoundKind[] = [];
   const notes: string[] = [];
   const base = input.base ?? "develop";
+  const integration = input.config.integration ?? REPUSH_BRANCH;
   const platform = input.platform ?? process.platform;
   const { path: cwd, branch } = wt;
 
@@ -204,6 +201,7 @@ function openSession(
       maxTurns: (input.maxTurns ?? DEFAULT_TURNS)[role],
       timeoutMs: input.agentTimeoutMs ?? 30 * MINUTE,
       env: deps.env,
+      envPass: input.config.agentEnv?.pass,
       ...(input.config.agentPermissions
         ? { permissions: input.config.agentPermissions }
         : {}),
@@ -242,6 +240,7 @@ function openSession(
       filesInScope: input.filesInScope,
       riskPaths: input.config.riskPaths,
       commands: input.config.commands,
+      envPass: input.config.agentEnv?.pass,
       platform,
       cardPath: input.cardPath,
       timeoutMs: input.checkTimeoutMs ?? 20 * MINUTE,
@@ -389,15 +388,19 @@ function openSession(
           .filter(Boolean)
           .join("\n"),
       );
-    if (input.gate === "needs-you" || input.deliver === "pr")
+    if (
+      input.gate === "needs-you" ||
+      input.deliver === "pr" ||
+      !mayRepush(base, integration)
+    )
       return openPullRequest(deps, {
         cwd,
         branch,
         base,
         title: `card ${input.cardId}`,
-        body: prBody(input, reviewedSha, fixRoundKinds, notes),
+        body: prBody({ ...input, base }, reviewedSha, fixRoundKinds, notes),
       });
-    return mergeLow(deps, input.repoPath, branch, base);
+    return mergeLow(deps, input.repoPath, branch, base, integration);
   };
 
   const session: CardSession = {
@@ -421,13 +424,10 @@ async function linkIntoWorktree(
   platform: string,
 ): Promise<void> {
   const link = await linkDependencies(deps.fs, input.repoPath, cwd, platform);
-  if (link.status === "linked") await excludeLinkedDeps(deps.fs, deps.git, cwd);
-  if (link.status === "none" || link.status === "failed")
-    emit(deps, {
-      type: "note",
-      cardId: input.cardId,
-      detail: `dependencies not linked: ${link.detail}`,
-    });
+  if (link.status === "linked")
+    await excludeLinkedDeps(deps.fs, deps.git, cwd, !!link.packages);
+  const detail = linkNote(link);
+  if (detail) emit(deps, { type: "note", cardId: input.cardId, detail });
 }
 
 async function openPullRequest(
@@ -469,7 +469,7 @@ const describeFinding = (f: Finding): string =>
     .trim();
 
 function prBody(
-  input: Pick<CardRunInput, "cardPath" | "gate">,
+  input: Pick<CardRunInput, "cardPath" | "gate"> & { base: string },
   sha: string,
   rounds: FixRoundKind[],
   notes: string[],
@@ -477,7 +477,7 @@ function prBody(
   const lines = [
     `Card: ${input.cardPath}`,
     `Gate: ${input.gate}`,
-    `Reviewed commit: ${sha} (a fresh reviewer approved it; the runner's checks passed after develop was merged in)`,
+    `Reviewed commit: ${sha} (a fresh reviewer approved it; the runner's checks passed after ${input.base} was merged in)`,
   ];
   if (rounds.length > 0) lines.push(`Fix rounds: ${rounds.join(", ")}`);
   if (notes.length > 0)
@@ -494,17 +494,24 @@ function prBody(
 }
 
 /**
- * The low-card merge: a local `merge --no-ff` into develop, then a push. This is not
- * `gh pr merge`. It refuses main and staging, and needs develop checked out and clean.
+ * The low-card merge: a local `merge --no-ff` into the integration branch (default
+ * develop), then a push. This is not `gh pr merge`. It refuses any other base, main and
+ * staging unless one is the integration branch, and needs the base checked out and clean.
  */
 export async function mergeLow(
   deps: PipelineDeps,
   repoPath: string,
   branch: string,
   base: string,
+  integration: string = REPUSH_BRANCH,
 ): Promise<Outcome> {
+  if (!mayRepush(base, integration))
+    return held(
+      "preflight",
+      `refusing to merge into ${base}: only the integration branch ${integration} is merged locally`,
+    );
   try {
-    assertNotProtected(base);
+    assertNotProtected(base, integration);
   } catch (e) {
     return held("preflight", (e as Error).message);
   }
@@ -528,6 +535,7 @@ export async function mergeLow(
     repoPath,
     base,
     fastForward: true,
+    integration,
   });
   if (sync.status !== "up-to-date" && sync.status !== "fast-forwarded")
     return held("push-failed", `not pushing ${base}: ${sync.detail}`);

@@ -100,15 +100,21 @@ const slash = (p: string) => p.split("\\").join("/");
 
 /**
  * In-memory link-capable fs for `PipelineDeps.fs`. `dirs` exist as folders; `symlink` and
- * `unlink` are recorded; `failSymlink` makes the link fail with that message.
+ * `unlink` are recorded; `failSymlink` makes the link fail with that message (or, as a
+ * function of the link path, only for some links). `listDir` names the children the
+ * `dirs` and links imply.
  */
 export function fakeLinkFs(
-  o: { dirs?: string[]; failSymlink?: string } = {},
+  o: {
+    dirs?: string[];
+    failSymlink?: string | ((path: string) => string | undefined);
+  } = {},
 ): NonNullable<PipelineDeps["fs"]> & {
   symlinks: Array<{ target: string; path: string; type: string }>;
   unlinked: string[];
   isLink(path: string): Promise<boolean>;
   unlink(path: string): Promise<void>;
+  listDir(path: string): Promise<string[]>;
 } {
   const dirs = new Set((o.dirs ?? []).map(slash));
   const links = new Set<string>();
@@ -120,7 +126,11 @@ export function fakeLinkFs(
     readText: () => Promise.resolve("---\nname: x\n---\nRole rules."),
     exists: (p) => Promise.resolve(dirs.has(slash(p)) || links.has(slash(p))),
     symlink: (target, path, type) => {
-      if (o.failSymlink) return Promise.reject(new Error(o.failSymlink));
+      const fail =
+        typeof o.failSymlink === "function"
+          ? o.failSymlink(slash(path))
+          : o.failSymlink;
+      if (fail) return Promise.reject(new Error(fail));
       symlinks.push({ target: slash(target), path: slash(path), type });
       links.add(slash(path));
       return Promise.resolve();
@@ -130,6 +140,15 @@ export function fakeLinkFs(
       unlinked.push(slash(p));
       links.delete(slash(p));
       return Promise.resolve();
+    },
+    listDir: (p) => {
+      const prefix = `${slash(p)}/`;
+      const names = new Set<string>();
+      for (const d of [...dirs, ...links])
+        if (d.startsWith(prefix))
+          names.add(d.slice(prefix.length).split("/")[0] ?? "");
+      names.delete("");
+      return Promise.resolve([...names].sort());
     },
   };
 }

@@ -55,6 +55,16 @@ export interface RachetariJson {
     minutesPerDay: number;
   };
   riskPaths: Record<string, string[]>;
+  /**
+   * The integration branch: the only branch a low card is merged into locally and pushed
+   * (default `develop`; a trunk-based repo sets `main`). Any other base gets a PR.
+   */
+  integration?: string;
+  /**
+   * Names of test-scoped variables passed from the runner's environment to agents and
+   * checks, such as `DATABASE_URL_TEST` (agent-env.ts). Never production secrets.
+   */
+  agentEnv?: { pass: string[] };
 }
 
 /** What this run has used so far. */

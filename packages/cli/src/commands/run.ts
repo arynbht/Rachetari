@@ -2,8 +2,8 @@ import { join, resolve } from "node:path";
 
 import { parseCard, validateCard } from "@arynbht/rachetari-card";
 import {
+  agentEnvProblems,
   mergedOnBase,
-  assertNotProtected,
   cardPackageValidator,
   type CardRunInput,
   type GitRunner,
@@ -37,7 +37,11 @@ export interface RunFlags {
   maxMinutes?: string;
   /** Actually run. Without it, print the plan. */
   go?: boolean;
-  /** The branch cards merge into. Only `develop` is accepted. */
+  /**
+   * The branch cards are built on. Default: rachetari.json `integration` (default
+   * `develop`). Any other existing branch (main, staging, hotfix/x) is accepted, and then
+   * every card on it is delivered as a PR.
+   */
   base?: string;
   json?: boolean;
 }
@@ -79,6 +83,8 @@ const RUN_LEVEL = new Set(["drive", "review-budget"]);
 interface Plan {
   repoPath: string;
   base: string;
+  /** rachetari.json `integration`: the only branch low cards merge into locally. */
+  integration: string;
   resume: boolean;
   cards: LoopCard[];
   skipped: Array<{ file: string; reason: string }>;
@@ -117,8 +123,20 @@ async function loadConfig(
   )
     throw new Error(`${path} has no riskPaths`);
   const models = j.models as { roles?: unknown } | undefined;
+  const integration = j.integration;
+  if (integration !== undefined && !isBranchName(integration))
+    throw new Error(
+      `${path}: integration must be a branch name, such as "develop" or "main"`,
+    );
+  const envProblems = agentEnvProblems(j.agentEnv);
+  if (envProblems.length > 0)
+    throw new Error(`${path}: ${envProblems.join("; ")}`);
   return {
     riskPaths: j.riskPaths as Record<string, string[]>,
+    ...(typeof integration === "string" ? { integration } : {}),
+    ...(j.agentEnv !== undefined
+      ? { agentEnv: { pass: (j.agentEnv as { pass: string[] }).pass } }
+      : {}),
     ...(models && typeof models === "object" && models.roles
       ? { models: { roles: models.roles as never } }
       : {}),
@@ -131,6 +149,16 @@ async function loadConfig(
     ...oneOf(path, j, "deliver", ["merge", "pr"] as const),
     ...oneOf(path, j, "review", ["end", "per-card"] as const),
   };
+}
+
+/** A plausible git branch name: no spaces, no leading `-`, no `..`. */
+function isBranchName(v: unknown): v is string {
+  return (
+    typeof v === "string" &&
+    /^[A-Za-z0-9._/-]+$/.test(v) &&
+    !v.startsWith("-") &&
+    !v.includes("..")
+  );
 }
 
 /** An optional rachetari.json choice: absent is fine, anything outside `allowed` refuses. */
@@ -196,7 +224,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     `repo: ${p.repoPath}`,
     `base: ${p.base}${p.resume ? " (resuming .rachetari/run.json)" : ""}`,
     `limits: ${p.limits.maxCards ?? "none"} card(s), ${p.limits.maxMinutes ?? "none"} minute(s)`,
-    `review: ${p.mode.review === "end" ? "at the end (build and pre-check every card first)" : "per card"}; low cards: ${p.mode.deliver === "pr" ? "open a PR" : "merge into the base"}`,
+    `review: ${p.mode.review === "end" ? "at the end (build and pre-check every card first)" : "per card"}; low cards: ${p.mode.deliver === "pr" ? "open a PR" : "merge into the base"}${p.base === p.integration ? "" : ` (${p.base} is not the integration branch ${p.integration}, so every card opens a PR)`}`,
     `cards (${p.cards.length}):`,
     ...p.cards.map(
       (c) =>
@@ -261,21 +289,14 @@ class Refusal extends Error {
   }
 }
 
-/** The base and limits; main, staging and anything but develop are refused. */
-function checkFlags(flags: RunFlags): { base: string; limits: Plan["limits"] } {
-  const base = flags.base ?? "develop";
-  try {
-    assertNotProtected(base);
-  } catch (e) {
-    throw new Refusal((e as Error).message);
-  }
-  if (base !== "develop")
-    throw new Refusal(`refusing base "${base}": cards merge into develop only`);
+/** The limits, and a `--base` that is at least a branch name. */
+function checkFlags(flags: RunFlags): { limits: Plan["limits"] } {
+  if (flags.base !== undefined && !isBranchName(flags.base))
+    throw new Refusal(`refusing base "${flags.base}": not a branch name`);
   try {
     const maxCards = positive("--max-cards", flags.maxCards);
     const maxMinutes = positive("--max-minutes", flags.maxMinutes);
     return {
-      base,
       limits: {
         ...(maxCards ? { maxCards } : {}),
         ...(maxMinutes ? { maxMinutes } : {}),
@@ -284,6 +305,29 @@ function checkFlags(flags: RunFlags): { base: string; limits: Plan["limits"] } {
   } catch (e) {
     throw new Refusal((e as Error).message);
   }
+}
+
+/**
+ * The base: `--base`, else the integration branch. It must be a local branch. Only the
+ * integration branch takes local merges; on any other base every card opens a PR, and
+ * nothing is merged into or pushed to that base.
+ */
+async function resolveBase(
+  env: RunEnv,
+  repo: string,
+  flags: RunFlags,
+  integration: string,
+): Promise<string> {
+  const base = flags.base ?? integration;
+  const r = await env.git.run(
+    ["rev-parse", "--verify", "--quiet", `refs/heads/${base}`],
+    repo,
+  );
+  if (r.code !== 0)
+    throw new Refusal(
+      `refusing base "${base}": there is no local branch ${base} (fetch it and create it first)`,
+    );
+  return base;
 }
 
 /** The explicit `--cards` ids, in order. */
@@ -407,8 +451,10 @@ async function execute(
  * `rachetari run [--resume] [--cards a,b] [--max-cards n] [--max-minutes n] [--go]`.
  * Builds the loop's real dependency set (see `createRealRunEnv`), prints the plan, and
  * with `--go` runs it. Dry run unless `--go`. Refuses when preflight fails, when the base
- * is not `develop` (main and staging are never targets), and when a bypass permission
- * mode is configured. The runner has no command that merges or readies a PR.
+ * is not a local branch, and when a bypass permission mode is configured. Low cards merge
+ * locally only into the integration branch (rachetari.json `integration`, default
+ * `develop`); on any other base (main, staging, hotfix/x) every card opens a PR. The
+ * runner has no command that merges or readies a PR.
  * Exit: 0 done or a clean stop, 1 refused or bad input, 2 stopped and needs you.
  */
 export async function runRun(
@@ -418,7 +464,7 @@ export async function runRun(
 ): Promise<number> {
   const repo = resolve(path);
   try {
-    const { base, limits } = checkFlags(flags);
+    const { limits } = checkFlags(flags);
     const rachetariJsonPath = join(repo, "rachetari.json");
     let config: CardRunInput["config"];
     let permissions: Plan["permissions"];
@@ -433,6 +479,8 @@ export async function runRun(
     } catch (e) {
       throw new Refusal((e as Error).message);
     }
+    const integration = config.integration ?? "develop";
+    const base = await resolveBase(env, repo, flags, integration);
     const saved = parseRunState(
       await env.store.readText(join(repo, ".rachetari", "run.json")),
     );
@@ -466,6 +514,7 @@ export async function runRun(
     const plan: Plan = {
       repoPath: repo,
       base,
+      integration,
       resume: !!flags.resume,
       cards,
       skipped,
@@ -474,7 +523,7 @@ export async function runRun(
       limits,
       mode: {
         review: config.review ?? "end",
-        deliver: config.deliver ?? "merge",
+        deliver: base === integration ? (config.deliver ?? "merge") : "pr",
       },
     };
     env.out(

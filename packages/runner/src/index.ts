@@ -4,7 +4,9 @@ export {
   AGENT_ENV_LOGIN,
   AGENT_ENV_API_KEY,
   agentDenyRules,
+  agentEnvProblems,
   buildAgentEnv,
+  ENV_NAME,
   type AgentEnvOptions,
 } from "./preflight/agent-env.js";
 export {

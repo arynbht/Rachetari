@@ -37,7 +37,12 @@ import {
 import { createMachineCare } from "./recovery.js";
 import { renderQuestions, renderReport } from "./report.js";
 import { retryInfra, type RetryContext } from "./retry.js";
-import { repushDevelop, REPUSH_BRANCH, syncDevelop } from "./repush.js";
+import {
+  mayRepush,
+  repushDevelop,
+  REPUSH_BRANCH,
+  syncDevelop,
+} from "./repush.js";
 import type {
   CardState,
   LoopDeps,
@@ -66,7 +71,8 @@ export async function runLoop(
 ): Promise<RunSummary> {
   const now = deps.pipeline.now;
   const wait = deps.wait ?? realWait;
-  const base = input.base ?? "develop";
+  const integration = input.config.integration ?? REPUSH_BRANCH;
+  const base = input.base ?? integration;
   const sessionStart = now();
   const { statePath, reportPath, questionsPath } = loopPaths(input);
   const state: RunState = resumeState ?? freshState(input, sessionStart);
@@ -138,6 +144,7 @@ export async function runLoop(
       repoPath: input.repoPath,
       base,
       mergeSha: sha,
+      integration,
     });
     if (r.status === "pushed" || r.status === "already-pushed") return true;
     cs.step = "cleanup";
@@ -284,7 +291,13 @@ export async function runLoop(
         ...(dropWork ? { dropWork } : {}),
       }),
     mergeLow: (cs) =>
-      mergeLow(deps.pipeline, input.repoPath, `card/${cs.card.cardId}`, base),
+      mergeLow(
+        deps.pipeline,
+        input.repoPath,
+        `card/${cs.card.cardId}`,
+        base,
+        integration,
+      ),
     attach: (cs) => attachFn(pipeline, cardInput(cs)),
     rebuild: runOnce,
   };
@@ -322,12 +335,13 @@ export async function runLoop(
 
   let synced = false;
   const syncBase = async (): Promise<StopReason | undefined> => {
-    if (synced || base !== REPUSH_BRANCH) return undefined;
+    if (synced || !mayRepush(base, integration)) return undefined;
     synced = true;
     const sync = await syncDevelop(deps.pipeline.git, {
       repoPath: input.repoPath,
       base,
       fastForward: true,
+      integration,
     });
     if (sync.status !== "diverged" && sync.status !== "fetch-failed")
       return undefined;

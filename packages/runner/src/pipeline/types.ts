@@ -89,7 +89,7 @@ export interface DiffFinding {
 }
 
 export interface CheckRun {
-  id: "lint" | "typecheck" | "tests" | "scope";
+  id: "setup" | "lint" | "typecheck" | "tests" | "e2e" | "scope";
   ok: boolean;
   /** Failures plus the tail only. */
   tail: string;
@@ -111,6 +111,10 @@ export interface CheckCommands {
   lint: string[];
   typecheck: string[];
   tests: string[];
+  /** Run in order in the card worktree before lint (compose up, migrate the test database). */
+  setup?: string[][];
+  /** One end-to-end command, run after tests. Absent: not run. */
+  e2e?: string[];
 }
 
 export type Gate = "low" | "needs-you";
@@ -199,7 +203,7 @@ export interface CardRunInput {
   cardPath: string;
   filesInScope: string[];
   gate: Gate;
-  config: Pick<RachetariJson, "riskPaths"> & {
+  config: Pick<RachetariJson, "riskPaths" | "integration" | "agentEnv"> & {
     models?: { roles?: Partial<Record<Role, RoleModel>> };
     commands?: Partial<CheckCommands>;
     /** rachetari.json `agentPermissions` (see permissions.ts). */
@@ -210,7 +214,10 @@ export interface CardRunInput {
     review?: "end" | "per-card";
   };
   platform?: string;
-  /** Default `develop`. Never `main` or `staging`. */
+  /**
+   * Default `develop`. A base other than `config.integration` (default `develop`) is
+   * never merged into: every card on it is delivered as a PR.
+   */
   base?: string;
   /** `pr`: a reviewed low card opens a PR instead of merging. Default `merge`. */
   deliver?: "merge" | "pr";
