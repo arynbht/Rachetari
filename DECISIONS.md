@@ -236,3 +236,18 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
   remote script is copied, run or allow-listed, so nothing runs on its own. A skill
   whose instructions need its hook to work is shelved with the reason.
 - **Reverse:** allow-list a named skill's hook in `.claude/settings.json` (agent config).
+
+## D-21 · owner, 2026-12-21 · Which pstack lessons to take, and doing them now
+
+- **Question:** pstack (michael-denyer/pstack-claude) has 74 skills, 22 playbooks and 4
+  agents. Which are worth taking into Rachetari, and when?
+- **Options:** (a) list them all, refine to what fits this project, and work through the
+  refined list now; (b) list only, owner picks later.
+- **Chose:** (a). The owner: "I want a full list of PSTACK items that are helpful, and
+  then a more refined list of what would be helpful for this project. Then, start
+  working through everything". Both lists are in `docs/pstack-lessons.md` §2 and §3;
+  the refined list was done in its order on 2026-12-21. Wiring `NOW.md` and `/pickup`
+  into `CLAUDE.md` (agent config) was taken as covered by "start working through
+  everything", since it is item 1 of that list.
+- **Reverse:** revert the commits named in §3; `NOW.md` and `/pickup` go with
+  `cbbceeb`.
