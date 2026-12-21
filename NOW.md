@@ -11,8 +11,7 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
   draft PR #129 against `develop`: #125, #127, #128, #126's packages, refit 4.15 and
   4.18, the pstack list, the rename (D-22), role files (D-23), config (D-24), the
   four-reviewer review, and fixes for review steps 1 to 7.
-- What's left of the review: step 7's shell extras (owner's call), its parked refactors,
-  and step 8 (fast lane, 4.19 metrics, `rachetari status`). See the status at the end of
+- What's left of the review: step 7's parked refactors, and step 8 (fast lane, 4.19 metrics, `rachetari status`). See the status at the end of
   `docs/review-2026-12-21.md`.
 - Checks on 2026-12-21: `pnpm check` passes (107 test files, 788 passed, 3 skipped;
   coverage 61% lines, 87% branches, 86% functions). Desktop e2e and a real
@@ -23,8 +22,11 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 ## Threads
 
 - [open PR #129] This branch, against `develop` (draft). Contains #125, #127 and #128.
-- [waiting on owner] The shell extras: live dev shell, Map view, Mermaid in Docs, Settings.
-- [waiting on owner] A Turso copy of card events for a live cross-device view, beside 4.19.
+- [done] Shell extras dropped (live dev shell, Mermaid, Settings page); the Map tab
+  stays as the floorplan view and the theme is a sidebar button (D-25).
+- [done] `/plan` starts from a floorplan map: `plan.mjs map`, then build, refresh or use
+  it (D-25). UNTESTED with a real map: the plugin isn't installed in the cloud session.
+- [waiting on owner] Create `staging` from `main`: sessions can't (proxy and hook).
 - [planned, not started] Review step 8: fast lane, 4.19 metrics, `rachetari status`.
 - [planned, not started] Refit 4.16 lanes, 4.17 stacked cards, 4.20 to 4.23.
 - [planned, not started] Comment sweeps, one package each, starting with engine.
@@ -33,10 +35,9 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 ## Owner's open calls
 
 - Mark PR #129 ready and merge it into `develop`? Your settings deny both to sessions.
-- Drop the shell extras (live dev shell, Map view, Mermaid in Docs, Settings page)?
-- Copy card events to Turso for a live view, with git staying the source of truth? Rotate
-  the token pasted on 2026-12-09 first.
-- Create a `staging` branch, or drop it from `SCOPE.md`?
+- Run `git push origin origin/main:refs/heads/staging` to create `staging`, and add it to
+  the ruleset that blocks deleting and force-pushing.
+- Try `/plan` on an in-progress repo with the floorplan plugin installed.
 
 ## Owner's rulings this session, word for word
 
@@ -54,6 +55,8 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
   Ignore turso." (D-22, D-23, D-24)
 - "Also make sure you create a PR for everything and get it into develop"
 - "Start fixing everything in sequence"
+- "Create the staging branch. We'll remove Turso, it was just a thought. We can remove
+  the desktop extras, but I would still like to have a place to see Floorplan." (D-25)
 
 ## Next move
 
