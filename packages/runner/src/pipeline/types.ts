@@ -205,10 +205,16 @@ export interface CardRunInput {
     commands?: Partial<CheckCommands>;
     /** rachetari.json `agentPermissions` (see permissions.ts). */
     agentPermissions?: AgentPermissionsConfig;
+    /** rachetari.json `deliver` (refit 4.15). */
+    deliver?: "merge" | "pr";
+    /** rachetari.json `review`: judge at the end of the run (default) or per card (4.18). */
+    review?: "end" | "per-card";
   };
   platform?: string;
   /** Default `develop`. Never `main` or `staging`. */
   base?: string;
+  /** `pr`: a reviewed low card opens a PR instead of merging (refit 4.15). Default `merge`. */
+  deliver?: "merge" | "pr";
   maxTurns?: { builder: number; reviewer: number };
   agentTimeoutMs?: number;
   checkTimeoutMs?: number;

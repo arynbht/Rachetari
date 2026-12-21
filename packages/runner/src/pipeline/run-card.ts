@@ -17,7 +17,11 @@ import type {
   Verdict,
 } from "./types.js";
 import { linkDependencies } from "./link-deps.js";
-import { assertNotProtected, createWorktree } from "./worktree.js";
+import {
+  assertNotProtected,
+  createWorktree,
+  worktreePath,
+} from "./worktree.js";
 import { userChanges } from "../preflight/checks.js";
 
 const DEFAULT_TURNS = { builder: 60, reviewer: 30 };
@@ -37,49 +41,133 @@ const held = (reason: HeldReason, detail: string): Outcome => ({
   detail,
 });
 
+/** How a card is delivered once reviewed: `low` cards merge, or open a PR (refit 4.15). */
+export type Delivery = "merge" | "pr";
+
+/**
+ * A card built and pre-checked, waiting for its review (refit 4.18). Opaque to the loop:
+ * it holds the card's worktree, its agents so far and its fix rounds.
+ */
+export interface CardSession {
+  readonly cardId: string;
+  /** The judge, then delivery. Never throws for an expected failure. */
+  judgeAndDeliver(): Promise<CardRunResult>;
+}
+
+export type BuildResult =
+  | { stage: "pre-checked"; session: CardSession }
+  | { stage: "done"; result: CardRunResult };
+
+type ReadRole = (role: Role) => Promise<string>;
+
+const defaultReadRole =
+  (deps: PipelineDeps, input: CardRunInput): ReadRole =>
+  (role) =>
+    deps.fs.readText(`${input.repoPath}/.claude/agents/${role}.md`);
+
 /**
  * One card, start to outcome (refit 4.2). Every effect is in `deps`. Stages:
  * worktree -> fresh builder -> checks -> (one check fix round, fresh builder) -> fresh
  * reviewer bound to the commit -> (on a block, one review fix round, then a fresh
- * reviewer) -> merge develop in and re-check -> low: merge --no-ff and push, needs-you:
- * open the PR. Never throws for an expected failure; the outcome says why.
+ * reviewer) -> merge develop in and re-check -> deliver: a needs-you card (or any card
+ * with `deliver: "pr"`) opens a PR, a low card merges --no-ff and pushes. Never throws
+ * for an expected failure; the outcome says why.
  */
 export async function runCard(
   deps: PipelineDeps,
   input: CardRunInput,
-  readRole: (role: Role) => Promise<string> = (role) =>
-    deps.fs.readText(`${input.repoPath}/.claude/agents/${role}.md`),
+  readRole: ReadRole = defaultReadRole(deps, input),
 ): Promise<CardRunResult> {
+  const built = await buildCard(deps, input, readRole);
+  return built.stage === "done"
+    ? built.result
+    : built.session.judgeAndDeliver();
+}
+
+/**
+ * The first half (refit 4.18): worktree, builder, checks and the check fix round. A card
+ * that passes is pre-checked and waits, in its worktree, for `judgeAndDeliver`.
+ */
+export async function buildCard(
+  deps: PipelineDeps,
+  input: CardRunInput,
+  readRole: ReadRole = defaultReadRole(deps, input),
+): Promise<BuildResult> {
   const startedAt = deps.now();
+  const early = (outcome: Outcome): BuildResult => ({
+    stage: "done",
+    result: {
+      cardId: input.cardId,
+      outcome,
+      agents: [],
+      fixRounds: 0,
+      startedAt,
+      endedAt: deps.now(),
+    },
+  });
+  try {
+    assertNotProtected(input.base ?? "develop");
+  } catch (e) {
+    return early(held("preflight", (e as Error).message));
+  }
+  const wt = await createWorktree(
+    deps.git,
+    input.repoPath,
+    input.cardId,
+    input.base ?? "develop",
+  );
+  if (!wt.ok) return early(held("worktree-failed", wt.error));
+  const platform = input.platform ?? process.platform;
+  await linkIntoWorktree(deps, input, wt.path, platform);
+  return openSession(deps, input, readRole, wt, startedAt).build();
+}
+
+/**
+ * Picks a pre-checked card up again after a restart: its worktree and branch are still
+ * there. Undefined when they are not, and the card has to be built again.
+ */
+export async function attachCard(
+  deps: PipelineDeps,
+  input: CardRunInput,
+  readRole: ReadRole = defaultReadRole(deps, input),
+): Promise<CardSession | undefined> {
+  let path: string;
+  try {
+    path = worktreePath(input.repoPath, input.cardId);
+  } catch {
+    return undefined;
+  }
+  const branch = `card/${input.cardId}`;
+  const cur = await deps.git.run(["rev-parse", "--abbrev-ref", "HEAD"], path);
+  if (cur.code !== 0 || cur.stdout.trim() !== branch) return undefined;
+  return openSession(deps, input, readRole, { path, branch }, deps.now())
+    .session;
+}
+
+function openSession(
+  deps: PipelineDeps,
+  input: CardRunInput,
+  readRole: ReadRole,
+  wt: { path: string; branch: string },
+  startedAt: number,
+) {
   const agents: AgentResult[] = [];
-  let fixRounds = 0;
   const fixRoundKinds: FixRoundKind[] = [];
   const notes: string[] = [];
   const base = input.base ?? "develop";
   const platform = input.platform ?? process.platform;
+  const { path: cwd, branch } = wt;
 
   const finish = (outcome: Outcome): CardRunResult => ({
     cardId: input.cardId,
     outcome,
     agents,
-    fixRounds,
+    fixRounds: fixRoundKinds.length,
     ...(fixRoundKinds.length > 0 ? { fixRoundKinds } : {}),
     ...(notes.length > 0 ? { notes } : {}),
     startedAt,
     endedAt: deps.now(),
   });
-
-  try {
-    assertNotProtected(base);
-  } catch (e) {
-    return finish(held("preflight", (e as Error).message));
-  }
-
-  const wt = await createWorktree(deps.git, input.repoPath, input.cardId, base);
-  if (!wt.ok) return finish(held("worktree-failed", wt.error));
-  const { path: cwd, branch } = wt;
-
-  await linkIntoWorktree(deps, input, cwd, platform);
 
   const agent = async (role: Role, brief: string): Promise<AgentResult> => {
     const roleModel =
@@ -130,18 +218,7 @@ export async function runCard(
     return held("builder-failed", detail);
   };
   const checks = async (): Promise<ChecksReport> => {
-    const rep = await runChecksFor();
-    emit(deps, {
-      type: "check-finished",
-      cardId: input.cardId,
-      ok: rep.ok,
-      failed: rep.runs.filter((x) => !x.ok).map((x) => x.id),
-      ...(skippedChecks(rep).length > 0 ? { skipped: skippedChecks(rep) } : {}),
-    });
-    return rep;
-  };
-  const runChecksFor = (): Promise<ChecksReport> =>
-    runChecks(deps, {
+    const rep = await runChecks(deps, {
       cwd,
       base,
       filesInScope: input.filesInScope,
@@ -151,6 +228,15 @@ export async function runCard(
       cardPath: input.cardPath,
       timeoutMs: input.checkTimeoutMs ?? 20 * MINUTE,
     });
+    emit(deps, {
+      type: "check-finished",
+      cardId: input.cardId,
+      ok: rep.ok,
+      failed: rep.runs.filter((x) => !x.ok).map((x) => x.id),
+      ...(skippedChecks(rep).length > 0 ? { skipped: skippedChecks(rep) } : {}),
+    });
+    return rep;
+  };
   /** Commits what an agent left uncommitted, so the diff and the sha cover it. */
   const commitLeftovers = async (msg: string): Promise<void> => {
     const s = await deps.git.run(["status", "--porcelain"], cwd);
@@ -160,14 +246,8 @@ export async function runCard(
   };
   const head = async (): Promise<string> =>
     (await deps.git.run(["rev-parse", "HEAD"], cwd)).stdout.trim();
-
-  // 2. Fresh builder.
   const brief = (extra = "") =>
     `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}${extra}`;
-  const b = await agent("builder", brief());
-  let stop = agentStop(b);
-  if (stop) return finish(stop);
-  await commitLeftovers(`card ${input.cardId}: builder changes`);
 
   /**
    * One fix round by a fresh builder, then the checks again. Returns the hold when the
@@ -178,7 +258,6 @@ export async function runCard(
     why: string,
   ): Promise<Outcome | undefined> => {
     fixRoundKinds.push(kind);
-    fixRounds = fixRoundKinds.length;
     const fb = await agent("builder", brief(`\nFix round (${kind}): ${why}`));
     const s = agentStop(fb);
     if (s) return s;
@@ -195,73 +274,87 @@ export async function runCard(
     );
   };
 
-  // 3-4. Checks; a question or a file out of scope holds, a failure gets one fix round.
-  const report = await checks();
-  const first = diffHold(report);
-  if (first) return finish(first);
-  if (!report.ok) {
-    const o = await fixRound(
-      "check",
-      `the checks failed.\n${failureTail(report)}`,
-    );
-    if (o) return finish(o);
-  }
-
-  // 5. Fresh reviewer, verdict bound to the commit. A block gets one fix round, then a
-  // fresh reviewer; a second block holds the card.
-  let reviewedSha: string;
-  for (;;) {
-    reviewedSha = await head();
-    const r = await agent(
-      "reviewer",
-      brief(`\nCommit to review: ${reviewedSha}`),
-    );
-    stop = agentStop(r);
-    if (stop) return finish(stop);
-    const verdict: Verdict | undefined = parseVerdict(r.text, reviewedSha);
-    if (!verdict) return finish(held("review-unusable", "no readable verdict"));
-    const blocking = verdict.findings.filter((f) => f.severity === "blocking");
-    emit(deps, {
-      type: "verdict",
-      cardId: input.cardId,
-      approved: verdict.approved,
-      blocking: blocking.length,
+  /** Fresh builder, checks, one check fix round. A question or out-of-scope file holds. */
+  const build = async (): Promise<BuildResult> => {
+    const done = (o: Outcome): BuildResult => ({
+      stage: "done",
+      result: finish(o),
     });
-    if ((await head()) !== reviewedSha)
-      return finish(
-        held(
-          "head-moved-during-review",
-          `verdict is for ${reviewedSha}, branch moved`,
-        ),
+    const b = await agent("builder", brief());
+    const stop = agentStop(b);
+    if (stop) return done(stop);
+    await commitLeftovers(`card ${input.cardId}: builder changes`);
+    const report = await checks();
+    const first = diffHold(report);
+    if (first) return done(first);
+    if (!report.ok) {
+      const o = await fixRound(
+        "check",
+        `the checks failed.\n${failureTail(report)}`,
       );
-    notes.splice(
-      0,
-      notes.length,
-      ...verdict.findings
-        .filter((f) => f.severity !== "blocking")
-        .map(describeFinding),
-    );
-    if (verdict.approved) break;
-    const findings = blocking.map(describeFinding).join("\n");
-    if (fixRoundKinds.includes("review"))
-      return finish(held("review-blocked", findings));
-    const o = await fixRound(
-      "review",
-      `the reviewer blocked commit ${reviewedSha}. Fix these findings, and only these:\n${findings}`,
-    );
-    if (o) return finish(o);
-  }
+      if (o) return done(o);
+    }
+    return { stage: "pre-checked", session };
+  };
 
-  // 6. Integration: develop into the card branch, then the checks again.
-  const merged = await deps.git.run(["merge", "--no-edit", base], cwd);
-  if (merged.code !== 0) {
-    await deps.git.run(["merge", "--abort"], cwd);
-    return finish(held("merge-conflict", merged.stdout.trim().slice(0, 300)));
-  }
-  const again = await checks();
-  if (!again.ok)
-    return finish(
-      held(
+  /**
+   * Fresh reviewer, verdict bound to the commit. A block gets one fix round, then a fresh
+   * reviewer; a second block holds the card. Returns the reviewed sha, or the hold.
+   */
+  const judge = async (): Promise<{ sha: string } | { outcome: Outcome }> => {
+    for (;;) {
+      const sha = await head();
+      const r = await agent("reviewer", brief(`\nCommit to review: ${sha}`));
+      const stop = agentStop(r);
+      if (stop) return { outcome: stop };
+      const verdict: Verdict | undefined = parseVerdict(r.text, sha);
+      if (!verdict)
+        return { outcome: held("review-unusable", "no readable verdict") };
+      const blocking = verdict.findings.filter(
+        (f) => f.severity === "blocking",
+      );
+      emit(deps, {
+        type: "verdict",
+        cardId: input.cardId,
+        approved: verdict.approved,
+        blocking: blocking.length,
+      });
+      if ((await head()) !== sha)
+        return {
+          outcome: held(
+            "head-moved-during-review",
+            `verdict is for ${sha}, branch moved`,
+          ),
+        };
+      notes.splice(
+        0,
+        notes.length,
+        ...verdict.findings
+          .filter((f) => f.severity !== "blocking")
+          .map(describeFinding),
+      );
+      if (verdict.approved) return { sha };
+      const findings = blocking.map(describeFinding).join("\n");
+      if (fixRoundKinds.includes("review"))
+        return { outcome: held("review-blocked", findings) };
+      const o = await fixRound(
+        "review",
+        `the reviewer blocked commit ${sha}. Fix these findings, and only these:\n${findings}`,
+      );
+      if (o) return { outcome: o };
+    }
+  };
+
+  /** Integration (develop into the card, checks again), then delivery. */
+  const deliver = async (reviewedSha: string): Promise<Outcome> => {
+    const merged = await deps.git.run(["merge", "--no-edit", base], cwd);
+    if (merged.code !== 0) {
+      await deps.git.run(["merge", "--abort"], cwd);
+      return held("merge-conflict", merged.stdout.trim().slice(0, 300));
+    }
+    const again = await checks();
+    if (!again.ok)
+      return held(
         "integration-checks-failed",
         [
           ...again.stopAndAsk.map((f) => `${f.kind}: ${f.path}`),
@@ -269,21 +362,27 @@ export async function runCard(
         ]
           .filter(Boolean)
           .join("\n"),
-      ),
-    );
-
-  // 7. Deliver.
-  if (input.gate === "needs-you")
-    return finish(
-      await openPullRequest(deps, {
+      );
+    if (input.gate === "needs-you" || input.deliver === "pr")
+      return openPullRequest(deps, {
         cwd,
         branch,
         base,
         title: `card ${input.cardId}`,
-        body: prBody(input.cardPath, reviewedSha, fixRoundKinds, notes),
-      }),
-    );
-  return finish(await mergeLow(deps, input.repoPath, branch, base));
+        body: prBody(input, reviewedSha, fixRoundKinds, notes),
+      });
+    return mergeLow(deps, input.repoPath, branch, base);
+  };
+
+  const session: CardSession = {
+    cardId: input.cardId,
+    async judgeAndDeliver() {
+      const j = await judge();
+      if ("outcome" in j) return finish(j.outcome);
+      return finish(await deliver(j.sha));
+    },
+  };
+  return { build, session };
 }
 
 /** The fresh worktree has no node_modules; link the main checkout's so the checks can run. */
@@ -344,12 +443,16 @@ const describeFinding = (f: Finding): string =>
     .trim();
 
 function prBody(
-  cardPath: string,
+  input: Pick<CardRunInput, "cardPath" | "gate">,
   sha: string,
   rounds: FixRoundKind[],
   notes: string[],
 ): string {
-  const lines = [`Card: ${cardPath}`, `Reviewed commit: ${sha}`];
+  const lines = [
+    `Card: ${input.cardPath}`,
+    `Gate: ${input.gate}`,
+    `Reviewed commit: ${sha} (a fresh reviewer approved it; the runner's checks passed after develop was merged in)`,
+  ];
   if (rounds.length > 0) lines.push(`Fix rounds: ${rounds.join(", ")}`);
   if (notes.length > 0)
     lines.push(
@@ -357,6 +460,10 @@ function prBody(
       "Notes from review (not blocking):",
       ...notes.map((n) => `- ${n}`),
     );
+  lines.push(
+    "",
+    "The criteria and their evidence are in the card file on this branch.",
+  );
   return lines.join("\n");
 }
 
