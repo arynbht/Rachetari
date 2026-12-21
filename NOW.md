@@ -20,10 +20,10 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 
 ## Threads
 
-- [open PR #125] WorkStep trial findings (contained in this branch's PR).
-- [open PR #127] Pilots postmortem (contained in this branch's PR).
-- [open PR #128] Dinner-test PR 1, runner outcome classes (contained in this branch's PR).
-- [in flight claude/hopeful-lovelace-mqxzmi] Everything above; PR against `develop`.
+- [open PR #125] WorkStep trial findings (contained in #129).
+- [open PR #127] Pilots postmortem (contained in #129).
+- [open PR #128] Dinner-test PR 1, runner outcome classes (contained in #129).
+- [open PR #129] This branch, everything above, against `develop` (draft).
 - [planned, not started] Review flaws 1 to 3 plus a real-git test, then the first real
   run (`docs/review-2026-12-21.md`, "Recommended order").
 - [planned, not started] One card format (v2) across `/card`, the desktop and `/done`.
@@ -33,7 +33,7 @@ Last written: 2026-12-21, cloud session, branch `claude/hopeful-lovelace-mqxzmi`
 
 ## Owner's open calls
 
-- Mark the PR ready and merge it into `develop`? Your settings deny both to sessions.
+- Mark PR #129 ready and merge it into `develop`? Your settings deny both to sessions.
 - Fix review flaws 1 to 3 next, which changes the test that asserts flaw 1?
 - Archive the history files and the manual line's agents (`docs/archive/`)?
 
