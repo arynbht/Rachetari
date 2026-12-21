@@ -122,14 +122,15 @@ describe("sizeCheck", () => {
     const r = sizeCheck(
       [
         card("T-1", {
-          files: ["a", "b", "c", "d", "e", "f"],
+          files: "abcdefghijk".split(""),
           criteria: Array(6).fill({ text: "x", check: "y" }),
           lines: 301,
         }),
+        card("T-2", { files: "abcdefghij".split("") }),
       ],
       { lines: 1500, cards: 5 },
     );
-    expect(r.tooBig).toEqual([{ id: "T-1", why: "6 files, 6 criteria, 301 lines" }]);
+    expect(r.tooBig).toEqual([{ id: "T-1", why: "11 files, 6 criteria, 301 lines" }]);
     expect(r.ok).toBe(false);
   });
 });

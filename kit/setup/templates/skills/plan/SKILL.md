@@ -31,9 +31,10 @@ Day doc: $ARGUMENTS
    Then write, for the top of your reply in step 6, two or three sentences on what I want
    the day to achieve, in your own words. If you can't, the doc is unclear: say what is
    missing.
-2. Split the outcome into cards, "Must" first. Each card has at most 5 files, at most 5
+2. Split the outcome into cards, "Must" first. Each card has at most 10 files, at most 5
    criteria and about 300 lines or fewer, and every criterion has a check that can be
-   run. Take "What done means" and "What not to touch" into the criteria and "Out of
+   run. Prefer a vertical slice (migration, schema, route, component and their tests in
+   one card) to a chain of cards that each touch one layer. Take "What done means" and "What not to touch" into the criteria and "Out of
    scope". Use "Decisions already made" instead of asking about them again. With a map,
    keep each card inside one part where you can; a card that crosses parts depends on
    the card that changes the flow between them, and its "Why" names the parts.

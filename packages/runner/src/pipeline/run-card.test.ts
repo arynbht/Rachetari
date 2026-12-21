@@ -236,6 +236,33 @@ describe("runCard", () => {
     ).toEqual(["push -u origin card/c1"]);
   });
 
+  it("a migration the card names: no stop, delivered as a PR that names it", async () => {
+    const bodies: string[] = [];
+    const { git } = fakeGit(gitRules("A\tdb/migrations/002.sql"));
+    const { proc } = fakeProc((x) =>
+      x.bin === "claude"
+        ? { stdout: claudeJson({ result: isReviewer(x) ? approve : "built" }) }
+        : {},
+    );
+    const r = await runCard(
+      fakePipelineDeps(git, proc, {
+        prs: {
+          open: (a) => {
+            bodies.push(a.body);
+            return Promise.resolve({ ok: true as const, url: "u" });
+          },
+        },
+      }),
+      {
+        ...input,
+        filesInScope: ["db/migrations/002.sql"],
+        config: { riskPaths: { migrations: ["**/migrations/**"] } },
+      },
+    );
+    expect(r.outcome).toEqual({ kind: "pr-opened", url: "u" });
+    expect(bodies[0]).toContain("- migration: db/migrations/002.sql");
+  });
+
   it("refuses a protected base and holds when develop is not checked out", async () => {
     const a = await scenario({ inp: { base: "main" } }).run();
     expect(a.outcome).toMatchObject({ reason: "preflight" });

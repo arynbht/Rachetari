@@ -29,6 +29,35 @@ export function parseNameStatus(out: string): ChangedFile[] {
 const TEST_FILE = /(^|\/)(__tests__\/|[^/]+\.(test|spec)\.[cm]?[jt]sx?$)/;
 const norm = (p: string) => p.split("\\").join("/");
 
+export const isTestFile = (path: string): boolean => TEST_FILE.test(norm(path));
+
+const SKIP =
+  /\b(?:x(?:it|test|describe)|(?:it|test|describe)\.skip(?:If)?)\s*\(/;
+
+/**
+ * Test files whose added lines skip a test (`it.skip(`, `xit(`, `describe.skipIf(`...),
+ * read from `git diff -U0` of the changed test files.
+ */
+export function detectSkippedTests(patch: string): DiffFinding[] {
+  const found: DiffFinding[] = [];
+  let file: string | undefined;
+  for (const line of patch.split(/\r?\n/)) {
+    if (line.startsWith("+++ ")) file = line.slice(4).replace(/^b\//, "");
+    else if (
+      file &&
+      line.startsWith("+") &&
+      SKIP.test(line) &&
+      !found.some((f) => f.path === file)
+    )
+      found.push({
+        kind: "test-skipped",
+        path: file,
+        detail: "a test is skipped",
+      });
+  }
+  return found;
+}
+
 /** A scope entry is an exact file, a folder or a glob. */
 export function inScope(path: string, scope: string[]): boolean {
   const p = norm(path);
@@ -56,9 +85,45 @@ const GROUP_KIND: Record<string, DiffFinding["kind"]> = {
   ciAgentConfig: "ci-agent-config",
 };
 
+type Matchers = ReadonlyArray<readonly [string, (p: string) => boolean]>;
+
+/** One finding per risk group the path matches; a migration in scope is `forOwner`. */
+function riskFindings(
+  path: string,
+  matchers: Matchers,
+  filesInScope: string[],
+): DiffFinding[] {
+  return matchers
+    .filter(([, match]) => match(norm(path)))
+    .map(([group]) => {
+      const kind = GROUP_KIND[group] ?? "risk-path";
+      const planned = kind === "migration" && inScope(path, filesInScope);
+      return {
+        kind,
+        path,
+        detail: planned
+          ? `a migration the card names (risk group "${group}")`
+          : `matches risk group "${group}"`,
+        ...(planned ? { forOwner: true as const } : {}),
+      };
+    });
+}
+
+/** The PR body's lines for findings the card planned (empty when there are none). */
+export const forOwnerLines = (found: DiffFinding[]): string[] =>
+  found.length === 0
+    ? []
+    : [
+        "",
+        "For you to check before merging (the card names them, so the runner did not stop):",
+        ...found.map((f) => `- ${f.kind}: ${f.path}`),
+      ];
+
 /**
  * Detectors for the stop-and-ask diffs (CLAUDE.md rule 4) plus the scope check.
  * A path is reported once per matching risk group, so a file in two groups shows twice.
+ * A changed test is no finding (rule 4: the commit names it); a deleted one is, and
+ * `detectSkippedTests` finds a skipped one. A migration in Files in scope is `forOwner`.
  */
 export function detectDiffFindings(
   files: ChangedFile[],
@@ -74,33 +139,17 @@ export function detectDiffFindings(
   );
   for (const f of files) {
     const paths = f.oldPath ? [f.path, f.oldPath] : [f.path];
-    for (const path of paths) {
-      for (const [group, match] of matchers) {
-        if (match(norm(path)))
-          found.push({
-            kind: GROUP_KIND[group] ?? "risk-path",
-            path,
-            detail: `matches risk group "${group}"`,
-          });
-      }
-    }
-    if (
-      TEST_FILE.test(norm(f.path)) ||
-      (f.oldPath && TEST_FILE.test(f.oldPath))
-    ) {
-      if (f.status === "D")
-        found.push({
-          kind: "test-deleted",
-          path: f.path,
-          detail: "existing test deleted",
-        });
-      else if (f.status === "M" || f.status === "R")
-        found.push({
-          kind: "test-changed",
-          path: f.path,
-          detail: "existing test changed",
-        });
-    }
+    for (const path of paths)
+      found.push(...riskFindings(path, matchers, filesInScope));
+    const gone =
+      (f.status === "D" && isTestFile(f.path)) ||
+      (f.status === "R" && isTestFile(f.oldPath ?? "") && !isTestFile(f.path));
+    if (gone)
+      found.push({
+        kind: "test-deleted",
+        path: f.oldPath ?? f.path,
+        detail: "existing test deleted",
+      });
     if (
       norm(f.path) !== card &&
       !inScope(f.path, filesInScope) &&

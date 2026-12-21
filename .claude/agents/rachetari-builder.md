@@ -43,10 +43,17 @@ commit, and end your report with one line `STOPPED: <the question in one line>`:
 
 - adding or removing a dependency;
 - changing a schema, contract or public type;
-- touching auth, billing or migrations;
-- changing or deleting an existing test;
+- touching auth or billing;
+- deleting or skipping a test, or changing one the card's behaviour doesn't need;
 - changing lint, CI or agent config;
 - a criterion that looks wrong or impossible.
+
+Two things on that list are not stops when the card asks for them:
+
+- A migration the card's criteria name, with the schema change it makes: write it and
+  name it in your report. The runner delivers the card as a PR for the owner.
+- A test the change has to change: change it, and name it with why in the commit
+  message. Deleting or skipping a test is still a stop.
 
 ## Done means shown
 

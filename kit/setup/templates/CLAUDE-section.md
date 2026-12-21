@@ -15,9 +15,13 @@
    (never edit `BACKLOG.md`; the merger appends it there), then you carry on with the
    card. Do not fix it, even if it's small.
 4. **Stop and ask before:** adding a dependency; changing a schema, contract or public
-   type; touching auth, billing or migrations; changing or deleting an existing test;
-   changing lint, CI or agent config; or when a criterion looks wrong or impossible.
-   Write the question under "Questions for me" in the card and stop.
+   type; touching auth or billing; deleting or skipping a test, or changing one the
+   requested behaviour doesn't need; changing lint, CI or agent config; or when a
+   criterion looks wrong or impossible. Write the question under "Questions for me" in
+   the card and stop. A migration the card's criteria name, with the schema change it
+   makes, is not a stop: the owner approved it with the card. Write it and name it in
+   the draft PR body for the owner. A test the change has to change is changed, and
+   named with why in the commit message.
 5. **Done means shown.** Tick a criterion only after running its check, and paste the
    command and result under "Evidence". Run tests, lint and typecheck. Anything you did
    not run is marked UNTESTED.

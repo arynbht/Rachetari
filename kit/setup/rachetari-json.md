@@ -11,9 +11,9 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 ```json
 {
   "version": 1,
-  "kit": "0.1.0",
+  "kit": "0.2.0",
   "reviewBudget": { "linesPerRun": 1500, "cardsPerRun": 5, "minutesPerDay": 45 },
-  "riskPaths": { "auth": ["**/auth/**", "**/*auth*"], "...": [] },
+  "riskPaths": { "auth": ["**/auth/**", "**/oauth/**", "**/auth.*", "..."], "...": [] },
   "models": {
     "budget": "medium",
     "roles": {
@@ -36,9 +36,9 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 | `reviewBudget.linesPerRun`  | whole number > 0                       | `1500`                      | A run stops when its reviewable lines reach this (about five 300-line cards).                                                   |
 | `reviewBudget.cardsPerRun`  | whole number > 0                       | `5`                         | A run stops after this many cards.                                                                                              |
 | `reviewBudget.minutesPerDay`| whole number > 0                       | `45`                        | Your review time a day (section 2's target).                                                                                    |
-| `riskPaths.auth`            | glob list                              | auth folders and files      | A card touching any risk path is `needs-you` and never runs unattended.                                                         |
+| `riskPaths.auth`            | glob list                              | auth folders and files      | A card touching any risk path is `needs-you` and never runs unattended. Kit 0.2.0 names `auth/` and `oauth/` folders and files named `auth.*`, `auth-*`, `auth_*`, `*.auth.*`, `*-auth.*`, `*_auth.*` and `oauth.*`; kit 0.1.0's `**/*auth*` also caught `author.ts`. |
 | `riskPaths.personalData`    | glob list                              | `pii`, `privacy` folders    | Personal data. Repo-specific: add your own paths.                                                                               |
-| `riskPaths.migrations`      | glob list                              | migration folders, `*.sql`  | Schema and data migrations.                                                                                                     |
+| `riskPaths.migrations`      | glob list                              | migration folders, `*.sql`  | Schema and data migrations. The runner delivers a card whose Files in scope name the migration as a PR for you instead of holding it. |
 | `riskPaths.contracts`       | glob list                              | `contracts/`, proto, OpenAPI, GraphQL | Public contracts and schemas.                                                                                         |
 | `riskPaths.ciAgentConfig`   | glob list                              | `.github/`, `.claude/`, `CLAUDE.md`, `AGENTS.md`, this file | CI and agent config.                                                                            |
 | `riskPaths.dependencies`    | glob list                              | manifests and lockfiles     | Dependency changes, for npm, pnpm, yarn, Python, Go, Rust and Ruby.                                                             |

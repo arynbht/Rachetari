@@ -31,6 +31,7 @@ import {
 } from "./fast-lane.js";
 import { excludeLinkedDeps, linkDependencies } from "./link-deps.js";
 import { describeFinding, prBody } from "./pr-body.js";
+import { diffHold, stoppedLine } from "./diff-hold.js";
 import {
   assertNotProtected,
   createWorktree,
@@ -423,7 +424,11 @@ function openSession(
           .filter(Boolean)
           .join("\n"),
       );
-    if (gate === "needs-you" || input.deliver === "pr")
+    if (
+      gate === "needs-you" ||
+      input.deliver === "pr" ||
+      again.forOwner.length > 0
+    )
       return openPullRequest(deps, {
         cwd,
         branch,
@@ -434,6 +439,7 @@ function openSession(
           reviewedSha,
           fixRoundKinds,
           notes,
+          again.forOwner,
         ),
       });
     return mergeLow(deps, input.repoPath, branch, base);
@@ -480,26 +486,6 @@ async function openPullRequest(
   return pr.ok
     ? { kind: "pr-opened", url: pr.url }
     : held("pr-failed", pr.error);
-}
-
-function stoppedLine(text: string): string | undefined {
-  return /^\s*STOPPED:\s*(.+)$/m.exec(text)?.[1]?.trim();
-}
-
-function diffHold(report: ChecksReport): Outcome | undefined {
-  if (report.stopAndAsk.length > 0)
-    return held(
-      "stop-and-ask",
-      report.stopAndAsk
-        .map((f) => `${f.kind}: ${f.path} (${f.detail})`)
-        .join("\n"),
-    );
-  if (report.outOfScope.length > 0)
-    return held(
-      "out-of-scope",
-      `outside Files in scope: ${report.outOfScope.map((f) => f.path).join(", ")}`,
-    );
-  return undefined;
 }
 
 /**

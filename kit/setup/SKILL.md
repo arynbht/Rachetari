@@ -60,7 +60,7 @@ answer, pick none. On a re-run, refresh the ones whose files are there without a
 
 Checklist and stage · Branches and rulesets (develop flow) · CI template · CD template ·
 Machine baseline · Fit files (`DESIGN.md`, `CONSTRAINTS.md`) · Floorplan map · Skills
-library (with `quality/deslop`, which `/done` runs) · Day and night folders.
+library (with `quality/deslop`, which `/done --sweep` runs) · Day and night folders.
 
 Run the picked ones in the order of the "Opt-ins" section.
 
@@ -140,10 +140,10 @@ Never write `plan.json` or the map yourself.
 
 Show me `~/.claude/kit-skills/INDEX.md` and ask which areas this repo needs. Copy those
 into the repo's `skills/`, and always copy `quality/deslop` into `skills/quality/deslop/`
-as well, whatever areas I pick, because `/done` runs it. List everything copied in
+as well, whatever areas I pick, because `/done --sweep` runs it. List everything copied in
 `skills/INDEX.md`. If the library isn't installed on this machine, say so, say that deslop
-wasn't copied and `/done` will skip it, and carry on without it. Without this opt-in,
-`/done` skips deslop too: say so in the report.
+wasn't copied and `/done --sweep` will skip it, and carry on without it. Without this
+opt-in, `/done --sweep` skips deslop too: say so in the report.
 
 ### Fit files
 

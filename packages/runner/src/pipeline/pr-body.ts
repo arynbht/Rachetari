@@ -1,4 +1,10 @@
-import type { CardRunInput, Finding, FixRoundKind } from "./types.js";
+import { forOwnerLines } from "./diff.js";
+import type {
+  CardRunInput,
+  DiffFinding,
+  Finding,
+  FixRoundKind,
+} from "./types.js";
 
 /** One review finding as a line: where, what, and the evidence. */
 export const describeFinding = (f: Finding): string =>
@@ -11,6 +17,7 @@ export function prBody(
   sha: string,
   rounds: FixRoundKind[],
   notes: string[],
+  forOwner: DiffFinding[] = [],
 ): string {
   const lines = [
     `Card: ${input.cardPath}`,
@@ -18,6 +25,7 @@ export function prBody(
     `Reviewed commit: ${sha} (a fresh reviewer approved it; the runner's checks passed after develop was merged in)`,
   ];
   if (rounds.length > 0) lines.push(`Fix rounds: ${rounds.join(", ")}`);
+  lines.push(...forOwnerLines(forOwner));
   if (notes.length > 0)
     lines.push(
       "",

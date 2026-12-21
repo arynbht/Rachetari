@@ -25,7 +25,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const LIMITS = { files: 5, criteria: 5, lines: 300 };
+export const LIMITS = { files: 10, criteria: 5, lines: 300 };
 export const PRIORITIES = ["must", "should", "could"];
 
 /** A glob as a RegExp: `**` crosses folders, `*` and `?` don't. Dotfiles match. */
