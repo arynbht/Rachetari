@@ -34,8 +34,13 @@ It copies `/setup` and the commands (`/card`, `/park`, `/done`, `/handoff`, `/pi
 `pnpm kit:install --check` can tell whether a machine is current. Copy `skills/` to
 `~/.claude/kit-skills/` too if you want the library `/setup` offers from.
 
-Then, in any repo, run `/setup`. It writes the kit files without overwriting anything,
-drafts the repo checklist and states the repo's stage. After that, `/card <request>`
+Then, in any repo, run `/setup`. Without overwriting anything, it writes a minimal kit:
+the `CLAUDE.md` section, the card template and backlog, the commands, the runner's role
+files, `rachetari.json` and the ignore lines. It asks whether cards integrate into
+`develop` (then `staging` and `main`) or straight into `main` (trunk), then offers the
+rest in one question: the checklist and stage, `develop`/`staging` branches and rulesets,
+CI and CD templates, the machine baseline, `DESIGN.md` and `CONSTRAINTS.md` drafts, the
+floorplan map, the skills library, and the `days/` and `nights/` folders. After that, `/card <request>`
 starts a card, `/plan` turns a spec into approved cards, and `rachetari run` builds them.
 
 ## Working on this repo
