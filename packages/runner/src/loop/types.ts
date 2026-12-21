@@ -79,6 +79,8 @@ export interface RunState {
    */
   usage: { cards: number; reviewableLines: number; agentRamGb?: number };
   cards: CardState[];
+  /** Stash entries the runner made of a dirty main checkout; listed for the owner. */
+  stashes?: string[];
 }
 
 export interface RunSummary {

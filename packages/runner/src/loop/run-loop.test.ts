@@ -600,6 +600,10 @@ describe("runLoop outcome classes (dinner test)", () => {
     expect(stash?.args).toContain(`rachetari ${sum.state.runId} before a`);
     expect(stash?.args).toContain(":(exclude).rachetari");
     expect(sum.state.cards[0]?.recovered?.join(" ")).toContain("stashed");
+    // Owner decision (PR #128, Q1): the stash is listed in the question list.
+    const q = s.mem.files.get("/r/app/.rachetari/questions.md") ?? "";
+    expect(q).toContain("## Stashed for you");
+    expect(q).toContain(`rachetari ${sum.state.runId} before a`);
   });
 
   it("stops what a card left running, by pid, and checks its port is free", async () => {

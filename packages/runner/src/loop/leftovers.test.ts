@@ -9,6 +9,8 @@ import { createProcessRunner } from "../pipeline/process.js";
 import {
   createProcessTable,
   findLeftovers,
+  parseLsof,
+  parseSs,
   sweepLeftovers,
 } from "./leftovers.js";
 
@@ -114,4 +116,23 @@ describe("createProcessTable (real processes)", () => {
       }
     }
   }, 60_000);
+});
+
+describe("listener parsing", () => {
+  it("reads ss lines", () => {
+    expect(
+      parseSs(
+        'LISTEN 0 511 127.0.0.1:5173 0.0.0.0:* users:(("node",pid=4242,fd=21))\n',
+      ),
+    ).toEqual([{ pid: 4242, port: 5173 }]);
+  });
+
+  it("reads lsof -F pn output, IPv4 and IPv6, once per pid and port", () => {
+    expect(
+      parseLsof("p372\nn127.0.0.1:44715\np482\nn*:5173\nn[::1]:5173\n"),
+    ).toEqual([
+      { pid: 372, port: 44715 },
+      { pid: 482, port: 5173 },
+    ]);
+  });
 });

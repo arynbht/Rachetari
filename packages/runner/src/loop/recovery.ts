@@ -136,6 +136,7 @@ export function createMachineCare(ctx: {
       ],
       repoPath,
     );
+    if (r.code === 0) state.stashes = [...(state.stashes ?? []), msg];
     return r.code === 0
       ? `stashed the main checkout's changes as "${msg}" (git stash list; git stash pop to restore)`
       : `stash failed: ${r.stderr.trim().slice(0, 200)}`;

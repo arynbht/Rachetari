@@ -115,5 +115,18 @@ export function renderQuestions(state: RunState): string {
       ? "None. Nothing is waiting for you."
       : `${entries.length} question(s). Answer under each; the cards listed under Unblocks run once you do.`
   }`;
-  return `${[head, ...entries].join("\n\n")}\n`;
+  // Owner decision 2026-12-21 (PR #128, Q1): a stash of the main checkout is kept, and
+  // listed here so it is seen on return.
+  const stashes = state.stashes?.length
+    ? [
+        [
+          "## Stashed for you",
+          "",
+          "The main checkout had uncommitted changes, so the runner stashed them before retrying. Nothing is lost; `git stash list` shows them, `git stash pop` restores the latest.",
+          "",
+          ...state.stashes.map((m) => `- \`${m}\``),
+        ].join("\n"),
+      ]
+    : [];
+  return `${[head, ...entries, ...stashes].join("\n\n")}\n`;
 }

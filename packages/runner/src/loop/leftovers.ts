@@ -171,15 +171,11 @@ export function createProcessTable(
   return {
     processes,
     async listeners() {
+      // `ss` is Linux-only and not always installed; macOS and slim images have `lsof`.
       const r = await run("ss", ["-ltnpH"]);
-      if (r.code !== 0) return [];
-      return r.stdout.split("\n").flatMap((l) => {
-        const port = /:(\d+)\s/.exec(l)?.[1];
-        return [...l.matchAll(/pid=(\d+)/g)].map((m) => ({
-          pid: Number(m[1]),
-          port: Number(port),
-        }));
-      });
+      if (r.code === 0) return parseSs(r.stdout);
+      const l = await run("lsof", ["-nP", "-iTCP", "-sTCP:LISTEN", "-F", "pn"]);
+      return l.code === 0 ? parseLsof(l.stdout) : [];
     },
     async killTree(pid) {
       const all = await processes();
@@ -195,4 +191,30 @@ export function createProcessTable(
       }
     },
   };
+}
+
+/** `ss -ltnpH` lines: the local address's port, and each `pid=` on the line. */
+export function parseSs(out: string): Array<{ pid: number; port: number }> {
+  return out.split("\n").flatMap((l) => {
+    const port = /:(\d+)\s/.exec(l)?.[1];
+    return [...l.matchAll(/pid=(\d+)/g)].map((m) => ({
+      pid: Number(m[1]),
+      port: Number(port),
+    }));
+  });
+}
+
+/** `lsof -F pn` output: a `p<pid>` line, then one `n<address>:<port>` line per socket. */
+export function parseLsof(out: string): Array<{ pid: number; port: number }> {
+  const found: Array<{ pid: number; port: number }> = [];
+  let pid = 0;
+  for (const line of out.split("\n")) {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    else if (line.startsWith("n") && pid > 0) {
+      const port = /:(\d+)$/.exec(line.trim())?.[1];
+      if (port && !found.some((f) => f.pid === pid && f.port === Number(port)))
+        found.push({ pid, port: Number(port) });
+    }
+  }
+  return found;
 }
