@@ -279,7 +279,7 @@ const api = {
   },
 
   shell: {
-    /** The header's status: the live shell's commit, and the repo on show's fetch. */
+    /** The header's status: the repo on show's background fetch. */
     async status() {
       const raw: unknown = await ipcRenderer.invoke(IpcChannel.ShellStatus);
       return ShellStatus.parse(raw);

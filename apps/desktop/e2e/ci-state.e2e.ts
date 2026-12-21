@@ -72,7 +72,6 @@ async function open(env: Record<string, string> = {}): Promise<Page> {
   launched = await launchApp({
     repos: [{ path: fx.repo, name: "kit-repo" }],
     env: {
-      RACHETARI_LIVE_STATUS: "",
       RACHETARI_GH: JSON.stringify([process.execPath, FAKE]),
       RACHETARI_CI_MIN_MS: "500",
       FAKE_GH_DATA: dataFile,

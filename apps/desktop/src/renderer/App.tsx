@@ -1,4 +1,4 @@
-import { FolderPlus, House, Settings as SettingsIcon, X } from "lucide-react";
+import { FolderPlus, House, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Checklist } from "@/components/Checklist";
@@ -6,10 +6,10 @@ import { History } from "@/components/History";
 import { Home } from "@/components/Home";
 import { Now } from "@/components/Now";
 import { RepoMap } from "@/components/RepoMap";
-import { Settings } from "@/components/Settings";
 import { Tasks } from "@/components/Tasks";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
+import { ThemeButton } from "@/components/ThemeButton";
 import { applyTheme } from "@/lib/theme";
 
 type View = "now" | "tasks" | "checklist" | "history" | "map";
@@ -105,7 +105,6 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>(DEFAULT_VIEW);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   // The applied theme setting; drives the OS-preference listener below.
   const [theme, setTheme] = useState<Theme>("dark");
   // Views the user has opened for the current repo. A view stays mounted once
@@ -220,7 +219,6 @@ export function App() {
   const fetchSeq = useRef(0);
 
   function handleSelect(path: string): void {
-    setSettingsOpen(false);
     setSelected(path);
     setError(null);
     setView(DEFAULT_VIEW);
@@ -267,13 +265,10 @@ export function App() {
         <div className="px-2 pb-1">
           <Button
             size="sm"
-            variant={!selected && !settingsOpen ? "secondary" : "ghost"}
+            variant={!selected ? "secondary" : "ghost"}
             className="w-full justify-start"
-            onClick={() => {
-              setSettingsOpen(false);
-              setSelected(null);
-            }}
-            aria-current={!selected && !settingsOpen ? "page" : undefined}
+            onClick={() => setSelected(null)}
+            aria-current={!selected ? "page" : undefined}
           >
             <House className="h-4 w-4" />
             Home
@@ -330,16 +325,7 @@ export function App() {
           )}
         </nav>
         <div className="px-2 pb-2">
-          <Button
-            size="sm"
-            variant={settingsOpen ? "secondary" : "ghost"}
-            className="w-full justify-start"
-            onClick={() => setSettingsOpen(true)}
-            aria-current={settingsOpen ? "page" : undefined}
-          >
-            <SettingsIcon className="h-4 w-4" />
-            Settings
-          </Button>
+          <ThemeButton theme={theme} onChange={setTheme} />
         </div>
         <p className="px-4 pb-3 text-xs text-muted-foreground">
           GitHub sign-in isn&apos;t built: it&apos;s shelved (see SHELVED.md).
@@ -350,9 +336,7 @@ export function App() {
           placed inside it, like the sr-only table captions: otherwise they sit
           outside its scroll, stretch the window and give it a second scrollbar. */}
       <main className="relative flex-1 overflow-y-auto">
-        {settingsOpen ? (
-          <Settings onThemeChange={setTheme} />
-        ) : selectedRepo ? (
+        {selectedRepo ? (
           // The map needs room to breathe; other tabs read best narrower.
           <div
             className={`mx-auto space-y-5 p-6 ${

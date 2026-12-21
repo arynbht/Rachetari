@@ -97,9 +97,4 @@ export default tseslint.config(
     files: ["apps/desktop/src/renderer/components/Now.tsx"],
     rules: { complexity: ["error", 30] },
   },
-  {
-    // Shrink checkOnce (live-shell.mjs) under the lint limits (complexity 26).
-    files: ["apps/desktop/scripts/live-shell.mjs"],
-    rules: { complexity: ["error", 28] },
-  },
 );

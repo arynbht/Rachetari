@@ -1,14 +1,11 @@
-import { CircleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import type { ShellStatus as ShellStatusT } from "../../shared/ipc";
 import { span, useNow } from "../lib/time";
 
-// The shell's own state, on the display branch's line: the commit the live
-// shell runs ("running abc1234") before it, the repo on show's background
-// fetch ("fetched 40 s ago", or why it failed) after it, and a warning when
-// the live shell is behind develop. None of it is an alert: the repo's own
-// error box stays the only one.
+// The shell's own state, on the display branch's line: the repo on show's
+// background fetch ("fetched 40 s ago", or why it failed) after it. It is not
+// an alert: the repo's own error box stays the only one.
 
 /** The status main last told, kept current by its pushes. */
 function useShellStatus(): ShellStatusT | null {
@@ -42,19 +39,12 @@ const Dot = () => <span aria-hidden>·</span>;
 
 export function ShellStatus({ children }: { children: ReactNode }) {
   const status = useShellStatus();
-  const live = status?.live ?? null;
   const fetch = status?.fetch ?? null;
   const now = useNow(Boolean(fetch?.fetchedAt));
 
   return (
     <>
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs font-medium text-muted-foreground">
-        {live && (
-          <>
-            <span>running {live.running}</span>
-            <Dot />
-          </>
-        )}
         <span>{children}</span>
         {fetch && (
           <>
@@ -75,12 +65,6 @@ export function ShellStatus({ children }: { children: ReactNode }) {
           </>
         )}
       </p>
-      {live?.behind && (
-        <p className="mt-1 flex items-center gap-1.5 text-xs text-amber-400">
-          <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          {live.behind}
-        </p>
-      )}
     </>
   );
 }

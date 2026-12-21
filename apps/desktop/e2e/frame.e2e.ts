@@ -69,17 +69,21 @@ test("the tab bar moves with the arrow keys, Home and End, and wraps", async () 
   await expect(selected).toHaveText("Now");
 });
 
-test("Settings holds only the theme, and the theme applies", async () => {
+test("the theme button cycles dark, light and system, and the theme applies", async () => {
   const { page } = launched;
-  await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(page.getByText(/Anthropic/)).toHaveCount(0);
-  await expect(page.getByText(/Check for updates/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
+  const theme = page.getByRole("button", { name: /^Theme: / });
+  await expect(theme).toHaveText("Theme: Dark");
+  await expect(page.locator("html")).toHaveClass(/dark/);
 
-  await page.getByLabel("Theme").selectOption("light");
+  await theme.click();
+  await expect(theme).toHaveText("Theme: Light");
   await expect(page.locator("html")).not.toHaveClass(/dark/);
-  await shot("frame-settings-light");
-  await page.getByLabel("Theme").selectOption("dark");
+  await shot("frame-theme-light");
+  await theme.click();
+  await expect(theme).toHaveText("Theme: System");
+  await theme.click();
+  await expect(theme).toHaveText("Theme: Dark");
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(await runAxe(page)).toEqual([]);
 });
