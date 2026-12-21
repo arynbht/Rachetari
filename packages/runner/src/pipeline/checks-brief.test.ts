@@ -23,4 +23,10 @@ describe("describeChecks (trial F28)", () => {
     expect(text).toContain("typecheck: skipped (not configured)");
     expect(text).toContain("tests: pnpm vitest run --changed develop");
   });
+
+  it("tests what changed since the card's base, not always develop", () => {
+    expect(describeChecks("linux", undefined, "main")).toContain(
+      "tests: pnpm vitest run --changed main",
+    );
+  });
 });

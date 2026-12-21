@@ -11,15 +11,19 @@ import type { RachetariJson } from "../preflight/types.js";
 
 /**
  * `pnpm` is pnpm.cmd on Windows. The process runner knows how to run a .cmd there
- * (see process.ts), so the name stays `pnpm.cmd`.
+ * (see process.ts), so the name stays `pnpm.cmd`. Affected tests are those changed
+ * since `base`, the branch the card is built on.
  */
-export function defaultCommands(platform: string): CheckCommands {
+export function defaultCommands(
+  platform: string,
+  base = "develop",
+): CheckCommands {
   const pnpm = platform === "win32" ? "pnpm.cmd" : "pnpm";
   return {
     lint: [pnpm, "lint"],
     typecheck: [pnpm, "typecheck"],
     // Affected tests only: vitest picks the tests that import a changed file.
-    tests: [pnpm, "vitest", "run", "--changed", "develop"],
+    tests: [pnpm, "vitest", "run", "--changed", base],
   };
 }
 
@@ -30,8 +34,9 @@ export function defaultCommands(platform: string): CheckCommands {
 export function describeChecks(
   platform: string,
   commands: Partial<CheckCommands> | undefined,
+  base?: string,
 ): string {
-  const cmds = { ...defaultCommands(platform), ...commands };
+  const cmds = { ...defaultCommands(platform, base), ...commands };
   return (["lint", "typecheck", "tests"] as const)
     .map((id) => {
       const argv = cmds[id];
@@ -82,7 +87,7 @@ export async function runChecks(
   deps: Pick<PipelineDeps, "git" | "proc" | "env">,
   o: RunChecksOptions,
 ): Promise<ChecksReport> {
-  const cmds = { ...defaultCommands(o.platform), ...o.commands };
+  const cmds = { ...defaultCommands(o.platform, o.base), ...o.commands };
   const runs: CheckRun[] = [];
   for (const id of ["lint", "typecheck", "tests"] as const) {
     const [bin, ...args] = cmds[id];

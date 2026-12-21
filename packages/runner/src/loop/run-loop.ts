@@ -153,6 +153,19 @@ export async function runLoop(
     return false;
   };
 
+  /** The card's changed lines; after a merge, base...card is empty, so the merge's own (F12). */
+  const measureLines = async (cs: CardState): Promise<void> => {
+    const range =
+      cs.outcome?.kind === "merged"
+        ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
+        : [`${base}...card/${cs.card.cardId}`];
+    const numstat = await deps.pipeline.git.run(
+      ["diff", "--numstat", ...range],
+      input.repoPath,
+    );
+    cs.lines = numstat.code === 0 ? sumLines(numstat.stdout) : 0;
+  };
+
   const countDelivered = (cs: CardState): void => {
     state.usage.cards += 1;
     state.usage.reviewableLines += cs.lines ?? 0;
@@ -175,6 +188,7 @@ export async function runLoop(
     if (b.state === "merged") {
       cs.outcome = { kind: "merged", sha: b.sha };
       if (!(await repush(cs, b.sha))) return "hold";
+      await measureLines(cs);
       countDelivered(cs);
       announce(cs.card.cardId, cs.outcome);
       await finishCard(cs);
@@ -300,16 +314,7 @@ export async function runLoop(
       result.outcome.reason === "usage-limit"
     )
       return leaveRunningForResume();
-    // After a merge, base...card is empty: count the merge commit's own change (F12).
-    const range =
-      cs.outcome.kind === "merged"
-        ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
-        : [`${base}...card/${cardId}`];
-    const numstat = await deps.pipeline.git.run(
-      ["diff", "--numstat", ...range],
-      input.repoPath,
-    );
-    cs.lines = numstat.code === 0 ? sumLines(numstat.stdout) : 0;
+    await measureLines(cs);
     if (delivered(cs.outcome)) countDelivered(cs);
     await finishCard(cs);
     return {};

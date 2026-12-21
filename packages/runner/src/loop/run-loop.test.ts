@@ -404,6 +404,31 @@ describe("crash safety", () => {
     expect(sum.cards[0]?.outcome).toEqual({ kind: "merged", sha: "sha9" });
   });
 
+  it("resume counts the lines of a card the crashed run had already merged", async () => {
+    const g = fakeGit([
+      [(a) => has(a, "log"), { stdout: "sha9\n" }],
+      [(a) => has(a, "rev-parse"), { stdout: "tip\n" }],
+      [(a) => has(a, "rev-list"), { stdout: "0\n" }],
+      [(a) => has(a, "diff", "--numstat"), { stdout: "40\t2\tsrc/a.ts\n" }],
+    ]);
+    const s = setup({}, { git: g });
+    const st = parseRunState(
+      JSON.stringify({
+        v: 1,
+        runId: "r",
+        startedAt: 0,
+        status: "running",
+        usage: { cards: 0, reviewableLines: 0 },
+        cards: [{ card: card("a"), status: "running", step: "run" }],
+      }),
+    )!;
+    const sum = await resume(s.deps, input(["a"]), st);
+    expect(sum.state.cards[0]?.lines).toBe(42);
+    expect(sum.usage.reviewableLines).toBe(42);
+    const diff = g.calls.find((c) => c.args[1] === "--numstat");
+    expect(diff?.args).toEqual(["diff", "--numstat", "sha9^1", "sha9"]);
+  });
+
   it("resume skips cards that are done", async () => {
     const s = setup({});
     const first = await runLoop(
