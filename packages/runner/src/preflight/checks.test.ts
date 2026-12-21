@@ -1,0 +1,339 @@
+import { describe, expect, it } from "vitest";
+
+import { defaultCardValidator } from "./card.js";
+import {
+  checkCard,
+  checkCleanCheckout,
+  checkDrive,
+  checkReviewBudget,
+  checkSlots,
+} from "./checks.js";
+import { fakeDeps } from "./fakes.js";
+import { runPreflight } from "./run.js";
+
+const REPO = "E:/Projects/app";
+const RJ = `${REPO}/rachetari.json`;
+const MJ = "C:/Users/me/.rachetari/machine.json";
+const machine = {
+  version: 1,
+  slots: 3,
+  limitPercent: 80,
+  agent: { cpuPercent: 13, ramGb: 3 },
+};
+const rachetari = {
+  version: 1,
+  reviewBudget: { linesPerRun: 1500, cardsPerRun: 5, minutesPerDay: 45 },
+  riskPaths: { auth: ["**/auth/**"], deps: ["**/package.json"], none: [] },
+};
+const usage = { runningAgents: 0, reviewableLines: 0, cards: 0 };
+// A card that is valid under the card package: a draft, and the same card made ready.
+const template = `---
+format: 2
+id: T-0001
+status: draft
+risk: low
+branch: card/T-0001
+held_by: nobody
+created: 2026-12-08
+source: prompt
+---
+# T-0001 · feat(x): do the thing
+
+## Why
+
+It is missing.
+
+## Assumptions
+
+- none
+
+## Acceptance criteria
+
+- [ ] A1: Works · check: \`pnpm test\`
+
+## Files in scope
+
+- \`src/a.ts\`
+
+## Out of scope
+
+- Other things.
+
+## Constraints
+
+- No new dependencies.
+
+## Skills
+
+- none
+
+## Stop and ask
+
+- Anything else.
+
+## Next step
+
+Start at A1.
+
+## Decisions
+
+- none
+
+## Questions for me
+
+- none
+
+## Parked
+
+- none
+
+## Done
+
+- [ ] Every criterion ticked
+- [ ] Draft PR opened: #
+
+### Evidence
+
+none
+`;
+const goodCard = template.replace("status: draft", "status: ready");
+
+const files = {
+  [`${REPO}/x`]: "",
+  [RJ]: JSON.stringify(rachetari),
+  [MJ]: JSON.stringify(machine),
+};
+
+describe("checkDrive", () => {
+  it("fails when the drive is not mounted", async () => {
+    const r = await checkDrive(fakeDeps(), REPO);
+    expect(r.status).toBe("fail");
+    expect(r.reason).toContain("E:");
+  });
+  it("passes when the repo path exists", async () => {
+    expect((await checkDrive(fakeDeps({ files }), REPO)).status).toBe("pass");
+  });
+});
+
+describe("checkCleanCheckout", () => {
+  it("passes on empty porcelain", async () => {
+    expect((await checkCleanCheckout(fakeDeps(), REPO)).status).toBe("pass");
+  });
+  it("fails on changes", async () => {
+    const r = await checkCleanCheckout(
+      fakeDeps({ git: { stdout: " M a.ts\n?? b.ts\n" } }),
+      REPO,
+    );
+    expect(r.status).toBe("fail");
+    expect(r.reason).toContain("2 uncommitted");
+  });
+  it("fails on a timeout and on a git error", async () => {
+    expect(
+      (
+        await checkCleanCheckout(
+          fakeDeps({ git: { timedOut: true, code: 1 } }),
+          REPO,
+        )
+      ).reason,
+    ).toContain("timed out");
+    expect(
+      (
+        await checkCleanCheckout(
+          fakeDeps({ git: { code: 128, stderr: "not a repo" } }),
+          REPO,
+        )
+      ).status,
+    ).toBe("fail");
+  });
+});
+
+describe("checkSlots", () => {
+  it("passes with a free slot and headroom", async () => {
+    expect((await checkSlots(fakeDeps({ files }), usage, MJ)).status).toBe(
+      "pass",
+    );
+  });
+  it("finds machine.json under RACHETARI_HOME", async () => {
+    const deps = fakeDeps({
+      files: { "D:/rh/machine.json": JSON.stringify(machine) },
+      env: { RACHETARI_HOME: "D:/rh" },
+    });
+    expect((await checkSlots(deps, usage)).status).toBe("pass");
+  });
+  it("fails when machine.json is missing, unreadable or newer", async () => {
+    expect((await checkSlots(fakeDeps(), usage, MJ)).reason).toContain(
+      "missing",
+    );
+    expect(
+      (await checkSlots(fakeDeps({ files: { [MJ]: "{" } }), usage, MJ)).reason,
+    ).toContain("unreadable");
+    expect(
+      (
+        await checkSlots(
+          fakeDeps({
+            files: { [MJ]: JSON.stringify({ ...machine, version: 2 }) },
+          }),
+          usage,
+          MJ,
+        )
+      ).reason,
+    ).toContain("newer");
+  });
+  it("fails with every slot busy", async () => {
+    const r = await checkSlots(
+      fakeDeps({ files }),
+      { ...usage, runningAgents: 3 },
+      MJ,
+    );
+    expect(r.status).toBe("fail");
+  });
+  it("fails on live CPU or RAM", async () => {
+    expect(
+      (await checkSlots(fakeDeps({ files, cpu: 70 }), usage, MJ)).reason,
+    ).toContain("CPU");
+    expect(
+      (await checkSlots(fakeDeps({ files, freeRamGb: 2 }), usage, MJ)).reason,
+    ).toContain("RAM");
+  });
+  it("RAM is measured, never machine.json's assumed figure (trial F10)", async () => {
+    // machine.json assumes 3 GB per agent; 2.4 GB free refused the trial's first card.
+    const at = (free: number, agentRamGb?: number) =>
+      checkSlots(
+        fakeDeps({ files, freeRamGb: free }),
+        { ...usage, ...(agentRamGb !== undefined ? { agentRamGb } : {}) },
+        MJ,
+      );
+    expect((await at(2.4)).status).toBe("pass");
+    expect((await at(1.9)).reason).toContain("under 2.0 GB (the floor)");
+    expect((await at(2.4, 2.6)).reason).toContain(
+      "under 2.6 GB (the most one card used this run)",
+    );
+    expect((await at(3, 2.6)).status).toBe("pass");
+  });
+});
+
+describe("checkReviewBudget", () => {
+  it("passes with budget left", async () => {
+    expect(
+      (await checkReviewBudget(fakeDeps({ files }), RJ, usage)).status,
+    ).toBe("pass");
+  });
+  it("fails when cards or lines are used up", async () => {
+    expect(
+      (await checkReviewBudget(fakeDeps({ files }), RJ, { ...usage, cards: 5 }))
+        .reason,
+    ).toContain("card");
+    expect(
+      (
+        await checkReviewBudget(fakeDeps({ files }), RJ, {
+          ...usage,
+          reviewableLines: 1500,
+        })
+      ).reason,
+    ).toContain("line");
+  });
+  it("fails when rachetari.json is missing", async () => {
+    expect((await checkReviewBudget(fakeDeps(), RJ, usage)).status).toBe(
+      "fail",
+    );
+  });
+});
+
+describe("defaultCardValidator", () => {
+  it("accepts the kit template once ready, and reads its files", () => {
+    const v = defaultCardValidator.validate(goodCard);
+    expect(v).toMatchObject({ valid: true, approved: true });
+    expect(v.filesInScope).toContain("src/a.ts");
+  });
+  it("a draft is valid but not approved", () => {
+    expect(defaultCardValidator.validate(template).approved).toBe(false);
+  });
+  it("names a missing heading", () => {
+    const v = defaultCardValidator.validate(
+      goodCard.replace("## Why", "## Because"),
+    );
+    expect(v.valid).toBe(false);
+    expect(v.problems.join()).toContain("## Why");
+  });
+});
+
+describe("checkCard", () => {
+  it("passes a valid, approved card outside risk paths", async () => {
+    expect((await checkCard(fakeDeps({ files }), RJ, goodCard)).status).toBe(
+      "pass",
+    );
+  });
+  it("fails an invalid or unapproved card", async () => {
+    expect((await checkCard(fakeDeps({ files }), RJ, "nope")).reason).toContain(
+      "not valid",
+    );
+    expect(
+      (await checkCard(fakeDeps({ files }), RJ, template)).reason,
+    ).toContain("not approved");
+  });
+  it("fails a card whose scope touches a risk path", async () => {
+    const card = goodCard.replace(
+      "- `src/a.ts`\n",
+      "- `src/auth/login.ts`\n- `package.json`\n",
+    );
+    const r = await checkCard(fakeDeps({ files }), RJ, card);
+    expect(r.status).toBe("fail");
+    expect(r.reason).toContain("auth");
+  });
+  it("uses an injected validator", async () => {
+    const validator = {
+      validate: () => ({
+        valid: true,
+        approved: true,
+        filesInScope: ["db/a.sql"],
+        problems: [],
+      }),
+    };
+    const deps = fakeDeps({
+      files: {
+        ...files,
+        [RJ]: JSON.stringify({ ...rachetari, riskPaths: { m: ["**/*.sql"] } }),
+      },
+    });
+    expect((await checkCard(deps, RJ, "", validator)).status).toBe("fail");
+  });
+});
+
+describe("runPreflight", () => {
+  const input = {
+    repoPath: REPO,
+    rachetariJsonPath: RJ,
+    cardText: goodCard,
+    usage,
+    machineJsonPath: MJ,
+  };
+  it("returns one result per check and ok when all pass", async () => {
+    const r = await runPreflight(fakeDeps({ files }), input);
+    expect(r.results.map((x) => x.id)).toEqual([
+      "drive",
+      "clean-checkout",
+      "review-budget",
+      "card",
+      "slots",
+    ]);
+    expect(r.ok).toBe(true);
+  });
+  it("is not ok when one check fails, and still reports the rest", async () => {
+    const r = await runPreflight(
+      fakeDeps({ files, git: { stdout: " M a" } }),
+      input,
+    );
+    expect(r.ok).toBe(false);
+    expect(r.results).toHaveLength(5);
+  });
+  it("skips repo checks when the drive is down", async () => {
+    const r = await runPreflight(
+      fakeDeps({ files: { [MJ]: JSON.stringify(machine) } }),
+      input,
+    );
+    expect(r.ok).toBe(false);
+    expect(
+      r.results.filter((x) => x.reason.startsWith("skipped")),
+    ).toHaveLength(3);
+  });
+});

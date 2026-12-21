@@ -1,5 +1,3 @@
-<!-- Paste this section into the repo's CLAUDE.md. Remove any "start every task with /rivetari" line. -->
-
 ## How work is done here
 
 1. **Pull, then read `CARD.md`.** Fetch and fast-forward the card's branch first. The card

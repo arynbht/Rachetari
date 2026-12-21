@@ -1,0 +1,20 @@
+{
+  "name": "@arynbht/rachetari-card",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Card format v2: one parser and a validator (refit plan 5.4). No runtime dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {}
+}

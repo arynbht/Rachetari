@@ -20,7 +20,8 @@
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "test": "tsc --build && vitest run --passWithNoTests",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "kit:install": "node kit/install.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

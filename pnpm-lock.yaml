@@ -121,8 +121,16 @@ importers:
         specifier: ^5.4.11
         version: 5.4.21(@types/node@24.19.4)
 
+  packages/card: {}
+
   packages/cli:
     dependencies:
+      '@arynbht/rachetari-card':
+        specifier: workspace:*
+        version: link:../card
+      '@arynbht/rachetari-runner':
+        specifier: workspace:*
+        version: link:../runner
       '@arynbht/rivetari-engine':
         specifier: workspace:*
         version: link:../engine
@@ -141,6 +149,19 @@ importers:
       '@octokit/rest':
         specifier: ^22.0.1
         version: 22.0.1
+
+  packages/runner:
+    dependencies:
+      '@arynbht/rachetari-card':
+        specifier: workspace:*
+        version: link:../card
+      picomatch:
+        specifier: ^4.0.7
+        version: 4.0.7
+    devDependencies:
+      '@types/picomatch':
+        specifier: ^4.0.3
+        version: 4.0.3
 
   packages/runtime:
     dependencies:
