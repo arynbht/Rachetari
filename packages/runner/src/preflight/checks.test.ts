@@ -281,6 +281,27 @@ describe("checkCard", () => {
     expect(r.status).toBe("fail");
     expect(r.reason).toContain("auth");
   });
+  it("passes a migration the card names, unless another risk group has it too", async () => {
+    const card = goodCard.replace(
+      "- `src/a.ts`\n",
+      "- `db/migrations/2.sql`\n",
+    );
+    const check = (riskPaths: Record<string, string[]>) =>
+      checkCard(
+        fakeDeps({
+          files: {
+            ...files,
+            [RJ]: JSON.stringify({ ...rachetari, riskPaths }),
+          },
+        }),
+        RJ,
+        card,
+      );
+    const migrations = ["**/migrations/**"];
+    expect((await check({ migrations })).status).toBe("pass");
+    const both = await check({ migrations, billing: ["db/**"] });
+    expect(both.reason).toContain('risk path group "billing"');
+  });
   it("uses an injected validator", async () => {
     const validator = {
       validate: () => ({

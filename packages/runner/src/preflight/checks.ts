@@ -202,7 +202,7 @@ async function missingSkills(
 }
 
 /**
- * The card is valid, approved, touches no risk path, and every skill it names exists
+ * The card is valid, approved, touches no risk path but migrations, and every skill it names exists
  * (trial F25: builders told to read skills that weren't there said nothing). The repo
  * is the folder that holds rachetari.json.
  */
@@ -220,7 +220,8 @@ export async function checkCard(
   if (!cfg || !cfg.riskPaths)
     return fail(id, `cannot read risk paths from ${rachetariJsonPath}`);
   for (const [group, globs] of Object.entries(cfg.riskPaths)) {
-    if (globs.length === 0) continue;
+    // A named migration is approved with the card (CLAUDE.md rule 4) and ends as a PR.
+    if (group === "migrations" || globs.length === 0) continue;
     const isRisk = picomatch(globs, { dot: true });
     const hit = v.filesInScope.find((f) => isRisk(f));
     if (hit)
