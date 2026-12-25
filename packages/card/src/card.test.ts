@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { checkCard, parseCard } from "./index.js";
+import { checkCard, MAX_CRITERIA, MAX_FILES, parseCard } from "./index.js";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const repoFile = (p: string) => readFileSync(join(root, p), "utf8");
@@ -220,6 +220,22 @@ describe("checkCard, v2", () => {
       ]),
     );
   });
+  it("warns about files past the cap /plan uses, not before it (trial F42)", () => {
+    // Read as text: the kit is plain JavaScript outside this package.
+    const plan = repoFile("kit/setup/templates/skills/plan/plan.mjs");
+    expect(plan).toContain(
+      `LIMITS = { files: ${MAX_FILES}, criteria: ${MAX_CRITERIA},`,
+    );
+    const withFiles = (n: number) =>
+      V2.replace(
+        /## Files in scope\n\n[\s\S]*?\n\n## Out/,
+        `## Files in scope\n\n${"- `src/a.ts`\n".repeat(n)}\n## Out`,
+      );
+    const warned = (n: number) =>
+      checkCard(withFiles(n)).warnings.map((w) => w.code);
+    expect(warned(MAX_FILES)).not.toContain("files-many");
+    expect(warned(MAX_FILES + 1)).toContain("files-many");
+  });
   it("warns, without failing, on size and open questions", () => {
     const many = V2.replace(
       "- [ ] A3:",
@@ -272,6 +288,24 @@ describe("v1 fixtures from the repo", () => {
         expect.arrayContaining(["criteria-placeholder", "files-empty"]),
       );
     }
+  });
+});
+
+describe("angle brackets in a criterion", () => {
+  const withA1 = (text: string) =>
+    V2.replace("A1: Dates read back the same", `A1: ${text}`);
+  it("accepts them inside code, where they are part of the criterion", () => {
+    for (const text of [
+      "a button named `Machine taken: <exercise name>` is present",
+      "`vite dev` serves `/api/<name>` from `api/<name>.ts`",
+    ])
+      expect(codes(checkCard(withA1(text))), text).toEqual([]);
+  });
+  it("still rejects an unfilled placeholder", () => {
+    for (const text of ["<what must be true>", "`<what must be true>`"])
+      expect(codes(checkCard(withA1(text))), text).toEqual([
+        "criteria-placeholder",
+      ]);
   });
 });
 

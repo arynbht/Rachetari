@@ -55,6 +55,15 @@ Windows, `osascript` on macOS, `notify-send` on Linux. Set `notify.url` in
 Claude Code `Notification` hook that runs `rachetari notify`. It reads the hook's message
 on stdin.
 
+### Answering a question
+
+A builder that needs a decision stops, and its card is held as `builder-question`. Write
+your answer after `Answer:` in `.rachetari/questions.md`, then run `rachetari run
+--resume`: it shows which cards carry on and which still wait, and `--go` starts them. The
+card, fast-lane cards included, continues on its own branch and worktree, and the cards
+that waited on it run after it. Answers to other kinds of hold are not read. Do this before
+starting another run in the repo, which replaces the saved one.
+
 ### The fast lane
 
 `rachetari fast "fix the typo in the footer" [--files a,b] [--go]` runs one small change

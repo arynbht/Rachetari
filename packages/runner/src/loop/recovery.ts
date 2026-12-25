@@ -61,7 +61,8 @@ export function createMachineCare(ctx: {
     cs: CardState,
     before: Set<number>,
   ): Promise<void> => {
-    if (!deps.procs) return;
+    // An unreadable table at the start says nothing about whose a process is: stop none.
+    if (!deps.procs || before.size === 0) return;
     const found = findLeftovers({
       before,
       now: await deps.procs.processes(),

@@ -1,5 +1,27 @@
 /** Small readers for rachetari.json values `rachetari run` takes. */
 
+import { DEFAULT_ROLE_MODELS } from "@arynbht/rachetari-runner";
+
+/**
+ * rachetari.json `models.roles`, without a reviewer that is only the kit's default:
+ * `/setup` writes one into every repo, and a named reviewer turns off the lighter one a
+ * small diff gets. The owner keeps the default for every diff by listing
+ * `models.roles.reviewer` in `userOwned`.
+ */
+export function chosenRoles(
+  roles: Record<string, unknown>,
+  userOwned: unknown,
+): Record<string, unknown> {
+  const r = roles.reviewer as { model?: unknown; effort?: unknown } | undefined;
+  const kit = DEFAULT_ROLE_MODELS.reviewer;
+  const owned =
+    Array.isArray(userOwned) && userOwned.includes("models.roles.reviewer");
+  if (owned || r?.model !== kit.model || r.effort !== kit.effort) return roles;
+  const rest = { ...roles };
+  delete rest.reviewer;
+  return rest;
+}
+
 /** rachetari.json `budget.cardUsd` (refit 4.19): absent, or dollars above 0. */
 export function cardBudget(
   path: string,

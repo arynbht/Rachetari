@@ -18,7 +18,6 @@ import {
   type PrOpener,
   type ProcessRunner,
   type ProcessTable,
-  parseRunState,
   permissionArgs,
   resolvePermissions,
   resume,
@@ -30,7 +29,14 @@ import {
   type StateStore,
 } from "@arynbht/rachetari-runner";
 import type { Notifier } from "./notify.js";
-import { cardBudget, isBranchName, oneOf } from "./run-config.js";
+import { roleFileProblems } from "./role-files.js";
+import {
+  answerLines,
+  nothingToRun,
+  readSavedRun,
+  type SavedRun,
+} from "./run-answers.js";
+import { cardBudget, chosenRoles, isBranchName, oneOf } from "./run-config.js";
 
 export interface RunFlags {
   resume?: boolean;
@@ -97,8 +103,13 @@ interface Plan {
   resume: boolean;
   cards: LoopCard[];
   skipped: Array<{ file: string; reason: string }>;
+  /** A resume's cards held on a builder's question: answered since, or still waiting. */
+  answered: SavedRun["answered"];
+  waiting: SavedRun["waiting"];
   preflight: Array<{ cardId: string; report: PreflightReport }>;
   permissions: Record<"builder" | "reviewer", string[]>;
+  /** Roles without their current file, and the fix; empty when all is well. */
+  roleFiles: string[];
   limits: { maxCards?: number; maxMinutes?: number };
   /** How cards are judged and delivered (rachetari.json `review`, `deliver`). */
   mode: { review: "end" | "per-card"; deliver: "merge" | "pr" };
@@ -131,7 +142,7 @@ async function loadConfig(
     !j.riskPaths
   )
     throw new Error(`${path} has no riskPaths`);
-  const models = j.models as { roles?: unknown } | undefined;
+  const models = j.models as { roles?: Record<string, unknown> } | undefined;
   const integration = j.integration;
   if (integration !== undefined && !isBranchName(integration))
     throw new Error(
@@ -147,7 +158,7 @@ async function loadConfig(
       ? { agentEnv: { pass: (j.agentEnv as { pass: string[] }).pass } }
       : {}),
     ...(models && typeof models === "object" && models.roles
-      ? { models: { roles: models.roles as never } }
+      ? { models: { roles: chosenRoles(models.roles, j.userOwned) as never } }
       : {}),
     ...cardBudget(path, j.budget),
     ...(j.commands && typeof j.commands === "object"
@@ -212,11 +223,12 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     `cards (${p.cards.length}):`,
     ...p.cards.map(
       (c) =>
-        `  ${c.cardId}  ${c.gate}  ${c.cardPath}  [${c.filesInScope.join(", ")}]`,
+        `  ${c.cardId}  ${c.gate}  ${c.cardPath}  [${c.filesInScope.join(", ")}]${c.dependsOn?.length ? `  after ${c.dependsOn.join(", ")}` : ""}`,
     ),
   ];
   if (p.skipped.length)
     l.push("skipped:", ...p.skipped.map((s) => `  ${s.file}: ${s.reason}`));
+  l.push(...answerLines(p));
   l.push("preflight:");
   for (const { cardId, report } of p.preflight)
     for (const r of report.results)
@@ -224,6 +236,8 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   l.push("agent permission flags:");
   for (const role of ["builder", "reviewer"] as const)
     l.push(`  ${role}: ${p.permissions[role].join(" ")}`);
+  if (p.roleFiles.length)
+    l.push("role files:", ...p.roleFiles.map((x) => `  ${x}`));
   if (failed) l.push("preflight failed: refusing to run.");
   else if (p.preflight.some((x) => !x.report.ok))
     l.push(
@@ -338,7 +352,7 @@ async function selectCards(
   env: RunEnv,
   flags: RunFlags,
   repo: string,
-  saved: RunState | undefined,
+  { state: saved, waiting }: SavedRun,
   base: string,
 ): Promise<{ cards: LoopCard[]; skipped: Plan["skipped"] }> {
   const skipped: Plan["skipped"] = [];
@@ -372,7 +386,7 @@ async function selectCards(
         else cards.push(c.card);
       }
   }
-  if (cards.length === 0) throw new Refusal("no cards to run");
+  if (cards.length === 0) throw new Refusal(nothingToRun(waiting));
   return { cards, skipped };
 }
 
@@ -468,9 +482,7 @@ export async function runRun(
     }
     const integration = config.integration ?? "develop";
     const base = await resolveBase(env, repo, flags, integration);
-    const saved = parseRunState(
-      await env.store.readText(join(repo, ".rachetari", "run.json")),
-    );
+    const saved = await readSavedRun(env.store, repo, !!flags.resume);
     const { cards, skipped } = await selectCards(env, flags, repo, saved, base);
 
     const preflightDeps: PreflightDeps = {
@@ -505,8 +517,11 @@ export async function runRun(
       resume: !!flags.resume,
       cards,
       skipped,
+      answered: saved.answered,
+      waiting: saved.waiting,
       preflight: results,
       permissions,
+      roleFiles: await roleFileProblems(env.fs, repo),
       limits,
       mode: {
         review: config.review ?? "end",
@@ -522,7 +537,7 @@ export async function runRun(
     if (!flags.go) return 0;
     return await execute(env, flags, {
       preflightDeps,
-      resumeState: flags.resume ? saved : undefined,
+      resumeState: flags.resume ? saved.state : undefined,
       input: {
         repoPath: repo,
         rachetariJsonPath,

@@ -73,7 +73,8 @@ export function renderReport(state: RunState, questionsPath?: string): string {
   return `${[head, ...body].join("\n\n")}\n`;
 }
 
-function dependents(state: RunState, id: string): string[] {
+/** The cards that wait on `id`, directly or through another card. */
+export function dependents(state: RunState, id: string): string[] {
   const out: string[] = [];
   const want = new Set([id]);
   for (const c of state.cards)
@@ -89,7 +90,8 @@ const RECOMMENDED: Record<string, string> = {
     "Yes if the files belong to this change: add them to the card's Files in scope. Otherwise no, and give them a card of their own.",
   "stop-and-ask":
     "Read that part of the diff first. Approve only what the card asked for.",
-  "builder-question": "Answer in one line, then resume the card.",
+  "builder-question":
+    "Fill in the Answer line below, then run `rachetari run --resume` for the plan, and add `--go` to start. The card carries on from its branch.",
   "card-refused":
     "Keep the risk path for a manual session, unless you approve it for this card by name.",
 };
@@ -105,34 +107,44 @@ function waitingLine(kinds: string[], stashes: number): string {
     : "Nothing is waiting for you.";
 }
 
+/** The kind of question a held card waits on, as its section names it. */
+export function questionKind(o: Outcome | undefined): string | undefined {
+  if (o?.kind !== "held") return undefined;
+  const k = holdClass(o);
+  if (k === "scope") return "scope";
+  return k === "question" ? o.reason : undefined;
+}
+
 /**
  * The one list the owner reads on return. It opens with what waits on them, then each
  * card held on a question (or a file outside its scope): what is asked, the recommended
- * answer, and what an answer unblocks.
+ * answer, and what an answer unblocks. `answers` are what the owner wrote already, by card.
  */
-export function renderQuestions(state: RunState): string {
+export function renderQuestions(
+  state: RunState,
+  answers?: ReadonlyMap<string, string>,
+): string {
   const kinds: string[] = [];
   const entries = state.cards.flatMap((c) => {
     const o = c.outcome;
-    const k = o && holdClass(o);
-    if (!o || o.kind !== "held" || (k !== "question" && k !== "scope"))
-      return [];
-    const kind = k === "scope" ? "scope" : o.reason;
+    const kind = questionKind(o);
+    if (o?.kind !== "held" || !kind) return [];
     kinds.push(`${c.card.cardId} (${kind})`);
     const waiting = dependents(state, c.card.cardId);
     const recommended = RECOMMENDED[kind];
+    const answer = answers?.get(c.card.cardId);
     return [
       [
         `## ${c.card.cardId} · ${kind}`,
         "",
-        k === "scope"
+        kind === "scope"
           ? `Question: may this card change these files? ${o.detail}`
           : `Question: ${o.detail}`,
         "",
         ...(recommended ? [`Recommended: ${recommended}`, ""] : []),
         `Unblocks: ${[c.card.cardId, ...waiting].join(", ")}`,
         "",
-        "Answer:",
+        answer ? `Answer: ${answer}` : "Answer:",
       ].join("\n"),
     ];
   });
@@ -140,7 +152,7 @@ export function renderQuestions(state: RunState): string {
   const head = `# Questions from run ${state.runId}\n\n${lead}${
     entries.length === 0
       ? ""
-      : ` Answer under each; the cards listed under Unblocks run once you do.`
+      : ` Answer under each. \`rachetari run --resume\` reads the answers to a builder-question and runs the cards it unblocks; settle the other kinds in the card or its branch.`
   }`;
   // Owner decision 2026-12-21 (PR #128, Q1): a stash of the main checkout is kept, and
   // listed here so it is seen on return.

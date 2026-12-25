@@ -64,6 +64,10 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 | `notes`                     | list of text                           | not written                 | Free notes added with `--note`. The kit never reads them.                                                                      |
 | `riskPaths.custom`          | glob list                              | not written                 | Your own risk paths, added with `--add-risk-path`. Counts as a risk path like the others.                                      |
 
+A diff of 50 lines or fewer gets a lighter reviewer (`sonnet`, medium) while `reviewer` is
+the kit's default (`opus`, high). To keep the default for small diffs too, add
+`"models.roles.reviewer"` to `userOwned`.
+
 `model` is a Claude Code model name or alias (`opus`, `sonnet`, `haiku`, or a full id).
 `effort` is `low`, `medium`, `high`, `xhigh` or `max`.
 
