@@ -5,6 +5,7 @@ import {
   checkReviewBudget,
   checkSlots,
 } from "./checks.js";
+import { checkInstalled } from "./installed.js";
 import type {
   CheckResult,
   PreflightDeps,
@@ -33,6 +34,8 @@ export async function runPreflight(
       });
   } else {
     results.push(await checkCleanCheckout(deps, input.repoPath));
+    const installed = await checkInstalled(deps, input.repoPath);
+    if (installed) results.push(installed);
     results.push(
       await checkReviewBudget(deps, input.rachetariJsonPath, input.usage),
     );
