@@ -18,6 +18,10 @@ describe("the structure rules reach the agents", () => {
     }
   });
 
+  it("an interactive session is told to read CONSTRAINTS.md", () => {
+    expect(read("./setup/templates/CLAUDE-section.md")).toContain("read `CONSTRAINTS.md`");
+  });
+
   it("the builder reads CONSTRAINTS.md, and the reviewer reports structure as notes only", () => {
     expect(read("./setup/templates/agents/builder.md")).toContain("Read `CONSTRAINTS.md`");
     expect(read("./setup/templates/agents/reviewer.md")).toMatch(/"Structure" section[\s\S]*always\s+as notes/);
