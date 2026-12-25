@@ -31,6 +31,7 @@ import {
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
 import { describeFinding, prBody } from "./pr-body.js";
 import { diffHold, stoppedLine } from "./diff-hold.js";
+import { takeScreenshots } from "./screenshots.js";
 import { answersBrief, openWorktree } from "./answered.js";
 import { assertNotProtected, attachedWorktree } from "./worktree.js";
 import { userChanges } from "../preflight/checks.js";
@@ -207,6 +208,8 @@ function openSession(
     endedAt: deps.now(),
   });
 
+  const pictured = (r: CardRunResult) => takeScreenshots(deps, input, cwd, r);
+
   const cap = input.config.budget?.cardUsd;
   const spentUsd = () =>
     (input.spentUsd ?? 0) + agents.reduce((sum, a) => sum + a.costUsd, 0);
@@ -317,9 +320,9 @@ function openSession(
   };
 
   const build = async (): Promise<BuildResult> => {
-    const done = (o: Outcome): BuildResult => ({
+    const done = async (o: Outcome): Promise<BuildResult> => ({
       stage: "done",
-      result: finish(o),
+      result: await pictured(finish(o)),
     });
     const b = await agent("builder", brief());
     const stop = agentStop(b);
@@ -442,11 +445,13 @@ function openSession(
     cardId: input.cardId,
     async judgeAndDeliver() {
       const j = await judge();
-      if ("outcome" in j) return finish(j.outcome);
-      return { ...finish(await deliver(j.sha)), reviewedSha: j.sha };
+      if ("outcome" in j) return pictured(finish(j.outcome));
+      const r = await pictured(finish(await deliver(j.sha)));
+      return { ...r, reviewedSha: j.sha };
     },
     async deliver(reviewedSha) {
-      return { ...finish(await deliver(reviewedSha)), reviewedSha };
+      const r = await pictured(finish(await deliver(reviewedSha)));
+      return { ...r, reviewedSha };
     },
   };
   return { build, session };

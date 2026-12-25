@@ -36,7 +36,13 @@ import {
   readSavedRun,
   type SavedRun,
 } from "./run-answers.js";
-import { cardBudget, chosenRoles, isBranchName, oneOf } from "./run-config.js";
+import {
+  cardBudget,
+  checkScreenshots,
+  chosenRoles,
+  isBranchName,
+  oneOf,
+} from "./run-config.js";
 
 export interface RunFlags {
   resume?: boolean;
@@ -162,7 +168,7 @@ async function loadConfig(
       : {}),
     ...cardBudget(path, j.budget),
     ...(j.commands && typeof j.commands === "object"
-      ? { commands: j.commands as never }
+      ? { commands: checkScreenshots(path, j.commands) as never }
       : {}),
     ...(j.agentPermissions && typeof j.agentPermissions === "object"
       ? { agentPermissions: j.agentPermissions as never }

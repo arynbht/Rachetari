@@ -122,6 +122,8 @@ export interface CheckCommands {
   setup?: string[][];
   /** One end-to-end command, run after tests. Absent: not run. */
   e2e?: string[];
+  /** Saves pictures of a finished card (screenshots.ts). Never a check. Absent: not run. */
+  screenshots?: string[];
 }
 
 export type Gate = "low" | "needs-you";

@@ -65,7 +65,9 @@ answer, pick none. On a re-run, refresh the ones whose files are there without a
 
 Checklist and stage · Branches and rulesets (develop flow) · CI template · CD template ·
 Machine baseline · Fit files (`DESIGN.md`, `CONSTRAINTS.md`) · Floorplan map · Skills
-library (with `quality/deslop`, which `/done --sweep` runs) · Day and night folders.
+library (with `quality/deslop`, which `/done --sweep` runs) · Day and night folders ·
+Screenshots of each finished card (only when the repo has UI; say that it adds a minute or
+more to every card).
 
 Run the picked ones in the order of the "Opt-ins" section.
 
@@ -170,6 +172,22 @@ When `CONSTRAINTS.md` already exists without one of those headings, show me the 
 section appended to it as a diff and wait for my yes, as for `CLAUDE.md`. If nobody is
 there to answer, write what is missing to `CONSTRAINTS.kit.md` beside it and say so. Never
 change a section whose heading is already there.
+
+### Screenshots
+
+Off unless I pick it, because it takes time on every card. When a card merges, opens a PR
+or stops for me, the runner runs one command that saves pictures of the screens, and the
+shell shows them. They stay on this machine, in `.rachetari/shots/<card>/`.
+
+- Use the repo's own screenshot command when it has one that can write its `.png` files to
+  the folder named by `RACHETARI_SHOTS_DIR`. Otherwise, when the repo already has
+  Playwright, write a short `scripts/card-shots.mjs`: it starts the app on test data, opens
+  the main screens at the size the app is made for, and saves one named picture of each.
+  Without Playwright, leave this off and say what is missing. Never add a dependency for it.
+- Run it once with `RACHETARI_SHOTS_DIR` set to a temporary folder. Tell me how long it
+  took and show me the pictures before you turn it on.
+- Turn it on with `node ${CLAUDE_SKILL_DIR}/rachetari-json.mjs --screenshots "<command>"`,
+  and tell me that `--screenshots off` turns it off.
 
 ### Day and night folders
 
