@@ -493,6 +493,33 @@ describe("rachetari run --resume", () => {
     expect(await t.run({ resume: true, go: true })).toBe(0);
     expect(t.ran.map((i) => i.cardId)).toEqual(["T-0002"]);
   });
+  it("refuses while the runner it would resume is alive, and clears its own record at the end (F45)", async () => {
+    const PROCS = "/r/app/.rachetari/run-procs.json";
+    const t = setup({
+      files: {
+        "/r/app/.rachetari/run.json": state(["T-0002"]),
+        [PROCS]: JSON.stringify({
+          v: 1,
+          runner: { pid: 77, at: 0 },
+          children: [],
+        }),
+      },
+    });
+    let live = [{ pid: 77, ppid: 1, cmd: "node", startedAt: 0 }];
+    t.env.procs = {
+      processes: () => Promise.resolve(live),
+      listeners: () => Promise.resolve([]),
+      killTree: () => Promise.reject(new Error("nothing to stop")),
+    };
+    expect(await t.run({ resume: true, go: true })).toBe(1);
+    expect(text(t.err)).toContain("a run is already going here (pid 77)");
+    expect(t.ran).toEqual([]);
+
+    live = [{ pid: 1, ppid: 0, cmd: "init", startedAt: 0 }];
+    expect(await t.run({ resume: true, go: true })).toBe(0);
+    expect(t.ran.map((i) => i.cardId)).toEqual(["T-0002"]);
+    expect(JSON.parse(t.files.get(PROCS)!)).toEqual({ v: 1, children: [] });
+  });
   it("dry run of a resume shows the plan and runs nothing", async () => {
     const t = setup({
       files: { "/r/app/.rachetari/run.json": state(["T-0002"]) },

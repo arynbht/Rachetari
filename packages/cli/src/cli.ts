@@ -18,6 +18,15 @@ async function notifyingEnv(path: string) {
   return env;
 }
 
+function pidExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) return "";
   const chunks: Buffer[] = [];
@@ -142,6 +151,7 @@ export function buildProgram(): Command {
         out: (t) => process.stdout.write(t),
         wait: (ms) => new Promise((r) => setTimeout(r, ms)),
         now: () => Date.now(),
+        alive: pidExists,
       });
     });
 

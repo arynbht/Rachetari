@@ -77,6 +77,43 @@ describe("rachetari status (refit 4.20)", () => {
     expect(statusText(undefined, undefined, 0)).toContain("no run yet");
   });
 
+  it("says a run crashed when its runner is gone, and stops watching it (F45)", async () => {
+    const shown = async (alive: boolean, flags: { json?: boolean }) => {
+      let text = "";
+      await runStatus(
+        "/r",
+        { watch: !alive, ...flags },
+        {
+          readText: (p) =>
+            Promise.resolve(
+              p.endsWith("run.json")
+                ? JSON.stringify(state)
+                : p.endsWith("run-procs.json")
+                  ? JSON.stringify({
+                      v: 1,
+                      runner: { pid: 7, at: 0 },
+                      children: [],
+                    })
+                  : undefined,
+            ),
+          out: (t) => (text += t),
+          wait: () => Promise.reject(new Error("still watching")),
+          now: () => 0,
+          alive: (pid) => alive && pid === 7,
+        },
+      );
+      return text;
+    };
+    expect(await shown(false, {})).toContain(
+      "run run-7: crashed (its runner, pid 7",
+    );
+    expect(JSON.parse(await shown(false, { json: true }))).toMatchObject({
+      runId: "run-7",
+      crashed: true,
+    });
+    expect(await shown(true, {})).toContain("run run-7: running,");
+  });
+
   it("--watch redraws on change and stops when the run ends", async () => {
     const out: string[] = [];
     const states = [state, state, { ...state, status: "complete" as const }];
@@ -94,6 +131,7 @@ describe("rachetari status (refit 4.20)", () => {
         out: (t) => out.push(t),
         wait: () => Promise.resolve(),
         now: () => 0,
+        alive: () => true,
       },
     );
     expect(code).toBe(0);
