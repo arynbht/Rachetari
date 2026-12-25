@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -74,7 +76,7 @@ describe("the fast lane (SCOPE.md, refit 5.6)", () => {
       "/wt",
     );
     expect(why).toBeUndefined();
-    expect(written).toEqual([["/wt/cards/F-1.md", "card"]]);
+    expect(written).toEqual([[join("/wt/cards/F-1.md"), "card"]]);
     expect(calls.map((c) => c.args.join(" "))).toEqual([
       "add -- cards/F-1.md",
       "commit -m card F-1: fast-lane card",

@@ -153,6 +153,34 @@ export async function attachCard(
   return wt && openSession(deps, input, readRole, wt, deps.now()).session;
 }
 
+/** The outcome a finished agent leaves its card with, or undefined when the card goes on. */
+function outcomeOfAgent(
+  input: CardRunInput,
+  r: AgentResult,
+  spentUsd: number,
+): Outcome | undefined {
+  const asked = r.role === "builder" ? stoppedLine(r.text) : undefined;
+  if (r.kind === "ok" && asked)
+    return held(
+      "builder-question",
+      `${asked} (the question is under "Questions for me" in ${input.cardPath} on card/${input.cardId})`,
+    );
+  const cap = input.config.budget?.cardUsd;
+  const capped = r.kind === "error" && cap !== undefined && spentUsd >= cap;
+  if (capped || (r.kind === "ok" && cap !== undefined && spentUsd > cap))
+    return held(
+      "over-budget",
+      `the agents cost $${spentUsd.toFixed(2)}, over budget.cardUsd $${cap.toFixed(2)} (${capped ? `the ${r.role} was stopped before it finished; its uncommitted work is in the card's worktree` : `the work is on card/${input.cardId}`})`,
+    );
+  if (r.kind === "ok") return undefined;
+  const detail = `${r.role}: ${r.error ?? r.kind}`;
+  if (r.kind === "usage-limit")
+    return { kind: "stopped", reason: "usage-limit", detail };
+  if (r.kind === "timeout")
+    return { kind: "stopped", reason: "timeout", detail };
+  return held("builder-failed", detail);
+}
+
 function openSession(
   deps: PipelineDeps,
   input: CardRunInput,
@@ -219,28 +247,8 @@ function openSession(
     });
     return r;
   };
-  const agentStop = (r: AgentResult): Outcome | undefined => {
-    const asked = r.role === "builder" ? stoppedLine(r.text) : undefined;
-    if (r.kind === "ok" && asked)
-      return held(
-        "builder-question",
-        `${asked} (the question is under "Questions for me" in ${input.cardPath} on card/${input.cardId})`,
-      );
-    const spent = spentUsd();
-    const capped = r.kind === "error" && cap !== undefined && spent >= cap;
-    if (capped || (r.kind === "ok" && cap !== undefined && spent > cap))
-      return held(
-        "over-budget",
-        `the agents cost $${spent.toFixed(2)}, over budget.cardUsd $${cap.toFixed(2)} (${capped ? `the ${r.role} was stopped before it finished; its uncommitted work is in the card's worktree` : `the work is on card/${input.cardId}`})`,
-      );
-    if (r.kind === "ok") return undefined;
-    const detail = `${r.role}: ${r.error ?? r.kind}`;
-    if (r.kind === "usage-limit")
-      return { kind: "stopped", reason: "usage-limit", detail };
-    if (r.kind === "timeout")
-      return { kind: "stopped", reason: "timeout", detail };
-    return held("builder-failed", detail);
-  };
+  const agentStop = (r: AgentResult): Outcome | undefined =>
+    outcomeOfAgent(input, r, spentUsd());
   const checks = async (): Promise<ChecksReport> => {
     const rep = await runChecks(deps, {
       cwd,
