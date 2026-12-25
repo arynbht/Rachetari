@@ -4,12 +4,15 @@ import {
   type AnsweredRun,
   applyAnswers,
   parseRunState,
+  retryNotStarted,
   type RunState,
   type StateStore,
 } from "@arynbht/rachetari-runner";
 
 export interface SavedRun extends Pick<AnsweredRun, "answered" | "waiting"> {
   state: RunState | undefined;
+  /** Cards held before they started, tried again. */
+  again: string[];
 }
 
 /** `.rachetari/run.json`; for a resume, with the answers in `questions.md` applied. */
@@ -20,9 +23,10 @@ export async function readSavedRun(
 ): Promise<SavedRun> {
   const read = (name: string) => store.readText(join(repo, ".rachetari", name));
   const state = parseRunState(await read("run.json"));
-  return state && resuming
-    ? applyAnswers(state, await read("questions.md"))
-    : { state, answered: [], waiting: [] };
+  if (!state || !resuming)
+    return { state, answered: [], waiting: [], again: [] };
+  const { state: retried, again } = retryNotStarted(state);
+  return { ...applyAnswers(retried, await read("questions.md")), again };
 }
 
 const WHERE = 'write it after "Answer:" in .rachetari/questions.md';
@@ -44,6 +48,9 @@ export function answerLines(r: Omit<SavedRun, "state">): string[] {
             (a) => `  ${a.cardId}: ${a.answer.replaceAll("\n", "\n    ")}`,
           ),
         ]
+      : []),
+    ...(r.again.length
+      ? [`trying again, held before they started: ${r.again.join(", ")}`]
       : []),
     ...(r.waiting.length
       ? [

@@ -29,7 +29,7 @@ import {
   type StateStore,
 } from "@arynbht/rachetari-runner";
 import type { Notifier } from "./notify.js";
-import { roleFileProblems } from "./role-files.js";
+import { missingRoles, roleFileProblems } from "./role-files.js";
 import {
   answerLines,
   nothingToRun,
@@ -105,6 +105,8 @@ interface Plan {
   skipped: Array<{ file: string; reason: string }>;
   /** A resume's cards held on a builder's question: answered since, or still waiting. */
   answered: SavedRun["answered"];
+  /** A resume's cards held before they started, tried again. */
+  again: SavedRun["again"];
   waiting: SavedRun["waiting"];
   preflight: Array<{ cardId: string; report: PreflightReport }>;
   permissions: Record<"builder" | "reviewer", string[]>;
@@ -518,6 +520,7 @@ export async function runRun(
       cards,
       skipped,
       answered: saved.answered,
+      again: saved.again,
       waiting: saved.waiting,
       preflight: results,
       permissions,
@@ -535,6 +538,9 @@ export async function runRun(
     );
     if (failed) return 1;
     if (!flags.go) return 0;
+    const noRole = await missingRoles(env.fs, repo);
+    if (noRole.length > 0)
+      throw new Refusal(`no role file for the ${noRole.join(" and ")}`);
     return await execute(env, flags, {
       preflightDeps,
       resumeState: flags.resume ? saved.state : undefined,
