@@ -104,9 +104,9 @@ export function mergeConfig(existing, { owned = [] } = {}) {
 
 /**
  * Parses the option values into edits, or says what is wrong. `budget` is
- * "lines=400,cards=3,minutes=45"; the rest are lists.
+ * "lines=400,cards=3,minutes=45"; `screenshots` is a command or "off"; the rest are lists.
  */
-export function parseOptions({ riskPaths = [], budget, notes = [] } = {}) {
+export function parseOptions({ riskPaths = [], budget, notes = [], screenshots } = {}) {
   const edits = { riskPaths, notes, budget: {}, problems: [] };
   for (const part of budget ? budget.split(",") : []) {
     const [name, raw] = part.split("=").map((x) => x.trim());
@@ -117,6 +117,10 @@ export function parseOptions({ riskPaths = [], budget, notes = [] } = {}) {
   }
   for (const g of riskPaths) if (!g.trim()) edits.problems.push("--add-risk-path: an empty glob");
   for (const n of notes) if (!n.trim()) edits.problems.push("--note: empty text");
+  if (screenshots !== undefined) {
+    edits.screenshots = screenshots.trim() === "off" ? [] : screenshots.trim().split(/\s+/).filter(Boolean);
+    if (!screenshots.trim()) edits.problems.push('--screenshots: a command, such as "npm run shots", or "off"');
+  }
   return edits;
 }
 
@@ -138,6 +142,11 @@ export function applyEdits(config, edits) {
   if (edits.notes.length) {
     config.notes = addAll(Array.isArray(config.notes) ? config.notes : [], edits.notes);
     set.push("notes");
+  }
+  if (edits.screenshots) {
+    if (!isObject(config.commands)) config.commands = {};
+    config.commands.screenshots = edits.screenshots;
+    set.push("commands.screenshots");
   }
   return set;
 }
@@ -165,6 +174,7 @@ const isBranchName = (v) =>
  *                    [["docker","compose","up","-d"],["pnpm","db:migrate:test"]]. They run
  *                    before every check pass, so each must be safe to repeat.
  *   commands.e2e     one argv run after tests, when the other checks passed; absent: not run.
+ *   commands.screenshots  one argv that saves pictures of a finished card; absent: not run.
  */
 function checkFullStack(config, want) {
   const integration = get(config, "integration");
@@ -182,6 +192,8 @@ function checkFullStack(config, want) {
   want(setup === undefined || (Array.isArray(setup) && setup.every((s) => isArgv(s) && s.length > 0)), "commands.setup", "a list of argv lists, run in order");
   const e2e = get(config, "commands.e2e");
   want(e2e === undefined || isArgv(e2e), "commands.e2e", "a list of strings (empty means skipped)");
+  const shots = get(config, "commands.screenshots");
+  want(shots === undefined || isArgv(shots), "commands.screenshots", "a list of strings (empty means off)");
 }
 
 /** The optional one-of-a-few choices (refit 4.15, 4.18): absent, or a known value. */
@@ -231,11 +243,11 @@ export function checkConfig(config) {
   const cmds = get(config, "commands");
   want(isObject(cmds), "commands", "an object of argv lists");
   for (const [name, argv] of Object.entries(isObject(cmds) ? cmds : {}))
-    if (name !== "setup" && name !== "e2e")
+    if (!["setup", "e2e", "screenshots"].includes(name))
       want(
         COMMAND_NAMES.includes(name) && isArgv(argv),
         `commands.${name}`,
-        `one of ${COMMAND_NAMES.join(", ")}, setup or e2e, as a list of strings (empty means skipped)`,
+        `one of ${COMMAND_NAMES.join(", ")}, setup, e2e or screenshots, as a list of strings (empty means skipped)`,
       );
   checkChoices(config, want);
   checkFullStack(config, want);
@@ -308,6 +320,7 @@ if (isMain) {
         "add-risk-path": { type: "string", multiple: true },
         budget: { type: "string" },
         note: { type: "string", multiple: true },
+        screenshots: { type: "string" },
       },
     });
   } catch (error) {
@@ -317,7 +330,7 @@ if (isMain) {
   const { values, positionals } = parsed;
   const result = run(resolve(positionals[0] ?? "."), {
     dryRun: values["dry-run"],
-    options: { riskPaths: values["add-risk-path"], budget: values.budget, notes: values.note },
+    options: { riskPaths: values["add-risk-path"], budget: values.budget, notes: values.note, screenshots: values.screenshots },
   });
   for (const line of result.lines) console.log(line);
   process.exitCode = { ok: 0, problems: 1, error: 2 }[result.status];

@@ -60,3 +60,12 @@ export function oneOf<K extends string, V extends string>(
     );
   return { [key]: v } as Partial<Record<K, V>>;
 }
+
+/** rachetari.json `commands`, refused when `screenshots` isn't a list of strings. */
+export function checkScreenshots(path: string, commands: object): object {
+  const v = (commands as { screenshots?: unknown }).screenshots;
+  const isArgv = Array.isArray(v) && v.every((a) => typeof a === "string");
+  if (v !== undefined && !isArgv)
+    throw new Error(`${path}: commands.screenshots must be a list of strings`);
+  return commands;
+}
