@@ -105,7 +105,11 @@ export {
   type RepushResult,
   type RepushStatus,
 } from "./loop/repush.js";
-export { applyAnswers, type AnsweredRun } from "./loop/answers.js";
+export {
+  applyAnswers,
+  type AnsweredRun,
+  retryNotStarted,
+} from "./loop/answers.js";
 export { classCounts, renderQuestions, renderReport } from "./loop/report.js";
 export {
   createProcessTable,

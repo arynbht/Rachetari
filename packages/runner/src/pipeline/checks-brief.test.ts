@@ -11,7 +11,7 @@ describe("describeChecks (trial F28)", () => {
         "  tests: pnpm vitest run --changed develop",
       ].join("\n"),
     );
-    expect(describeChecks("win32", undefined)).toContain("lint: pnpm.cmd lint");
+    expect(describeChecks("win32", undefined)).toContain("lint: pnpm lint");
   });
 
   it("uses the repo's commands and marks a check turned off", () => {

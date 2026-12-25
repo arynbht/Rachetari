@@ -49,6 +49,44 @@ export async function writeQuestions(
   await store.writeAtomic(path, renderQuestions(state, kept));
 }
 
+/** Paths on the answer's own `Allow files:` line: files the owner adds to the card. */
+function allowedFiles(answer: string): string[] {
+  const list = /^\s*Allow files:(.*)$/im.exec(answer)?.[1] ?? "";
+  return list
+    .split(",")
+    .map((f) => f.replaceAll("`", "").trim().replaceAll("\\", "/"))
+    .filter(Boolean);
+}
+
+/** Holds from before any work on the card: trying again costs and loses nothing. */
+const NOT_STARTED: ReadonlySet<string> = new Set([
+  "preflight",
+  "worktree-failed",
+]);
+
+/**
+ * The saved run with the cards that never started, because of the machine or a leftover
+ * folder, pending again, and the cards held only because of them (trial F49).
+ */
+export function retryNotStarted(saved: RunState): {
+  state: RunState;
+  again: string[];
+} {
+  const reasonOf = (c: CardState) =>
+    c.outcome?.kind === "held" ? c.outcome.reason : undefined;
+  const again = saved.cards
+    .filter((c) => NOT_STARTED.has(reasonOf(c) ?? ""))
+    .map((c) => c.card.cardId);
+  const under = new Set(again.flatMap((id) => dependents(saved, id)));
+  const cards = saved.cards.map((c) =>
+    again.includes(c.card.cardId) ||
+    (under.has(c.card.cardId) && reasonOf(c) === "parent-held")
+      ? reopen(c)
+      : c,
+  );
+  return { state: { ...saved, cards }, again };
+}
+
 export interface AnsweredRun {
   state: RunState;
   /** Cards that carry on, with the answer read for each. */
@@ -91,8 +129,13 @@ export function applyAnswers(
     }
     answered.push({ cardId, answer });
     for (const d of dependents(saved, cardId)) freed.add(d);
+    const open = reopen(cs);
+    const filesInScope = [
+      ...new Set([...cs.card.filesInScope, ...allowedFiles(answer)]),
+    ];
     return {
-      ...reopen(cs),
+      ...open,
+      card: { ...cs.card, filesInScope },
       answers: [...(cs.answers ?? []), { question: o.detail, answer }],
     };
   });
