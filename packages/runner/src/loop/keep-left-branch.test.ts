@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -24,7 +25,10 @@ const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
 
 function cardWorktree() {
-  const root = mkdtempSync(join(tmpdir(), "rachetari-keep-"));
+  // The real path, as `rachetari` hands it over: a CI Windows tmpdir is a short name.
+  const root = mkdtempSync(
+    join(realpathSync.native(tmpdir()), "rachetari-keep-"),
+  );
   roots.push(root);
   const repo = join(root, "app");
   git(root, "init", "-q", "-b", "develop", repo);

@@ -1,6 +1,6 @@
 // The sweep of what merged work leaves behind, against real git with a real bare origin.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,7 +13,10 @@ import {
   type SweepItem,
 } from "./sweep.js";
 
-const root = mkdtempSync(join(tmpdir(), "rachetari-sweep-"));
+// The real path, as `rachetari` hands it over: a CI Windows tmpdir is a short name.
+const root = mkdtempSync(
+  join(realpathSync.native(tmpdir()), "rachetari-sweep-"),
+);
 const repo = join(root, "app");
 const wt = (name: string) => join(root, "app.wt", name);
 const runner = createGitRunner();

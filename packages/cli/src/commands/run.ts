@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import {
   cardPackageValidator,
@@ -26,6 +26,7 @@ import {
   type RunSummary,
   type StateStore,
 } from "@arynbht/rachetari-runner";
+import { repoDir } from "../repo-dir.js";
 import type { Notifier } from "./notify.js";
 import { type CleanEnv, sweepMergedCards } from "./clean.js";
 import { missingRoles, roleFileProblems } from "./role-files.js";
@@ -402,7 +403,7 @@ export async function runRun(
   flags: RunFlags,
   env: RunEnv,
 ): Promise<number> {
-  const repo = resolve(path);
+  const repo = repoDir(path);
   try {
     const { limits } = checkFlags(flags);
     const rachetariJsonPath = join(repo, "rachetari.json");

@@ -187,9 +187,14 @@ describe("a crashed run's record (real processes)", () => {
         },
         dir,
       );
+      // Two on Windows, where a console program comes with its own conhost.exe.
       expect(r).toEqual({
         ok: true,
-        notes: ["stopped 1 process(es) the crashed run left running"],
+        notes: [
+          expect.stringMatching(
+            /^stopped [12] process\(es\) the crashed run left running$/,
+          ),
+        ],
       });
       expect((await ended).code).not.toBe(0);
       await expect

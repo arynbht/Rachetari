@@ -4,9 +4,10 @@ import {
   type RunEvent,
   type RunState,
 } from "@arynbht/rachetari-runner";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { eventLine } from "./run.js";
+import { repoDir } from "../repo-dir.js";
 
 export interface StatusFlags {
   watch?: boolean;
@@ -87,7 +88,7 @@ export async function runStatus(
   flags: StatusFlags,
   env: StatusEnv & { now(): number },
 ): Promise<number> {
-  const dir = join(resolve(path), ".rachetari");
+  const dir = join(repoDir(path), ".rachetari");
   const read = async () => {
     const state = parseRunState(await env.readText(join(dir, "run.json")));
     const events = await env.readText(join(dir, "events.ndjson"));
