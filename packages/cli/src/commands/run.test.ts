@@ -258,6 +258,15 @@ describe("rachetari run, role files (trial F35, F40)", () => {
       "  reviewer: no role file, so its agent cannot start; copy ~/.claude/skills/setup/templates/agents/reviewer.md to .claude/agents/rachetari-reviewer.md and commit it",
     ]);
   });
+  it("refuses to start when a role has no file at all (trial F46)", async () => {
+    const t = setup({
+      files: { "/r/app/.claude/agents/rachetari-builder.md": "role" },
+    });
+    t.env.fs.exists = (p) => Promise.resolve(t.files.has(norm(p)));
+    expect(await t.run({ go: true })).toBe(1);
+    expect(text(t.err)).toContain("no role file for the reviewer");
+    expect(t.ran).toEqual([]);
+  });
   it("--json carries the same lines", async () => {
     const j = JSON.parse(await planWith([], { json: true })) as {
       roleFiles: string[];

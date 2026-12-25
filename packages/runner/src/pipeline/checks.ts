@@ -44,8 +44,9 @@ export function describeChecks(
   base?: string,
 ): string {
   const cmds = { ...defaultCommands(platform, base), ...commands };
+  // The agent types these in a shell, where `npm` works and the allowlist refuses `npm.cmd`.
   const line = (id: string, argv: readonly string[]) =>
-    `  ${id}: ${argv.length === 0 ? "skipped (not configured)" : argv.join(" ")}`;
+    `  ${id}: ${argv.length === 0 ? "skipped (not configured)" : argv.join(" ").replace(/^(\w+)\.cmd /, "$1 ")}`;
   const setup = setupSteps(commands);
   return [
     ...(setup.length > 0

@@ -7,7 +7,7 @@ import {
   fakeProc,
 } from "../pipeline/fakes.js";
 import type { CardRunInput, HeldReason, Outcome } from "../pipeline/types.js";
-import { applyAnswers, readAnswers } from "./answers.js";
+import { applyAnswers, readAnswers, retryNotStarted } from "./answers.js";
 import { renderQuestions } from "./report.js";
 import { resume } from "./run-loop.js";
 import { parseRunState } from "./store.js";
@@ -83,7 +83,40 @@ describe("readAnswers", () => {
   });
 });
 
+describe("retryNotStarted (trial F49)", () => {
+  it("reopens cards the machine held before they started, and those under them", () => {
+    const state = run([
+      card("a", held("worktree-failed")),
+      card("b", held("parent-held"), ["a"]),
+      card("c", held("preflight")),
+      card("d", held("checks-failed-twice")),
+      card("e", held("parent-held"), ["d"]),
+    ]);
+    const r = retryNotStarted(state);
+    expect(r.again).toEqual(["a", "c"]);
+    expect(r.state.cards.map((c) => c.status)).toEqual([
+      "pending",
+      "pending",
+      "pending",
+      "done",
+      "done",
+    ]);
+  });
+});
+
 describe("applyAnswers", () => {
+  it("adds the files the owner allows to the card's scope, and only those (trial F50)", () => {
+    const state = run([card("a", asked), card("b", asked)]);
+    const text = filled(state, {
+      a: "Answer: yes, change src/x.ts\nAllow files: `lib/a.test.ts`, src/",
+      b: "Answer: no, leave lib/b.ts alone",
+    });
+    const scope = applyAnswers(state, text).state.cards.map(
+      (c) => c.card.filesInScope,
+    );
+    expect(scope).toEqual([["src/", "lib/a.test.ts"], ["src/"]]);
+  });
+
   it("reopens only an answered builder's question; every other hold stays", () => {
     const reasons: HeldReason[] = [
       "out-of-scope",
