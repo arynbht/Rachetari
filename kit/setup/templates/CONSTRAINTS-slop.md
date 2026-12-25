@@ -7,7 +7,7 @@ names from a card's diff.
 - comments that restate the code, or narrate the change ("added", "now we", "fix")
 - try/catch that only logs, rethrows or swallows
 - null and type checks on values the types already guarantee
-- a helper, wrapper or abstraction used once
+- a helper, wrapper or abstraction used once, unless its name makes the caller clearer
 - unused exports, parameters, variables and branches; leftover debug logging
 - `any`, casts and suppressions used to quiet the type checker or linter
 - logic that duplicates an existing utility (search before writing)

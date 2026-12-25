@@ -37,6 +37,10 @@ Notes from me: $ARGUMENTS
   `~/.claude/skills/<name>/` is current (`node <kit>/install.mjs --check`) or `.gitignore`
   ignores `.claude/skills/` (or `.claude/`); in the second case with no current user-level
   copy, tell me to run `pnpm kit:install`.
+- `.editorconfig`, only when the repo has none. Describe the format the files already
+  have, from the formatter's config (such as `.prettierrc`) or else the source files:
+  indent style and size, final newline, trailing whitespace, and the line endings
+  `eol.mjs` finds. Leave out any setting the files disagree on, and reformat nothing.
 - The runner's role files, `templates/agents/<role>.md` to
   `.claude/agents/rachetari-<role>.md`, for `builder` and `reviewer`.
 - From the repo root run `node ${CLAUDE_SKILL_DIR}/rachetari-json.mjs`. Don't edit
@@ -148,7 +152,7 @@ opt-in, `/done --sweep` skips deslop too: say so in the report.
 
 ### Fit files
 
-Only if they're missing, with one exception: the `## Slop` section below. If the floorplan
+Only if they're missing, with one exception: the two sections below. If the floorplan
 opt-in drew a map, start from `node floorplan/query.mjs overview` (its parts, flows and
 file descriptions) and read the code only to confirm what the map says. Read the code and
 write down what it already does, not what it should do: `DESIGN.md` (tokens, components,
@@ -159,12 +163,13 @@ test style, what must not change). Mark each one you write `Status: draft, writt
 Write `DESIGN.md` only when the repo has UI. Without UI, skip it: don't write a
 placeholder or a "no UI" version, and say in your report that you skipped it and why.
 
-End every `CONSTRAINTS.md` you write with the `## Slop` section from
-`templates/CONSTRAINTS-slop.md`, copied as it is: its lines are defaults for me to edit for
-this repo. When `CONSTRAINTS.md` already exists without a `## Slop` heading, show me the
+End every `CONSTRAINTS.md` you write with two sections, copied as they are: `## Structure`
+from `templates/CONSTRAINTS-structure.md`, then `## Slop` from
+`templates/CONSTRAINTS-slop.md`. Their lines are defaults for me to edit for this repo.
+When `CONSTRAINTS.md` already exists without one of those headings, show me the missing
 section appended to it as a diff and wait for my yes, as for `CLAUDE.md`. If nobody is
-there to answer, write the section alone to `CONSTRAINTS.kit.md` beside it and say so.
-Never change a `CONSTRAINTS.md` that already has a `## Slop` heading.
+there to answer, write what is missing to `CONSTRAINTS.kit.md` beside it and say so. Never
+change a section whose heading is already there.
 
 ### Day and night folders
 

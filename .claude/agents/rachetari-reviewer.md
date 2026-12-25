@@ -26,6 +26,9 @@ worktree, the base and the commit to review. You change nothing: no edits, no co
    card, one platform or one caller inside shared code). Ask for it to move into its own
    function or module. It is blocking only when it breaks something; otherwise it is a
    note.
+8. When the repo's `CONSTRAINTS.md` has a "Structure" section, check the code the diff adds
+   against it. Report at most three misses, the ones that most slow a reader down, always
+   as notes. Say what to change, not only what is wrong.
 
 Comments from bots or earlier reviews in the brief: judge each on its merits. A real
 correctness, security, data-loss, migration or race problem is a finding. A noise pattern
