@@ -6,6 +6,7 @@ import { type CheckCardFlags, runCheckCard } from "./commands/check-card.js";
 import { type FastFlags, runFast } from "./commands/fast.js";
 import { hookMessage, realNotifier } from "./commands/notify.js";
 import { type StatusFlags, runStatus } from "./commands/status.js";
+import { runClean } from "./commands/clean.js";
 import { type ReleaseFlags, runReleaseCommand } from "./commands/release.js";
 import { type ReviewFlags, runReview } from "./commands/review.js";
 import { type RunFlags, runRun } from "./commands/run.js";
@@ -32,6 +33,19 @@ async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const c of process.stdin) chunks.push(c as Buffer);
   return Buffer.concat(chunks).toString("utf8");
+}
+
+function addCleanCommand(program: Command): void {
+  program
+    .command("clean")
+    .description(
+      "List the branches and worktrees merged work left behind, here and on origin, and what stays and why (dry run unless --go)",
+    )
+    .argument("[path]", "path to the repo", ".")
+    .option("--go", "delete the ones listed as merged")
+    .action(async (path: string, flags: { go?: boolean }) => {
+      process.exitCode = await runClean(path, flags, createRealRunEnv());
+    });
 }
 
 export function buildProgram(): Command {
@@ -154,6 +168,8 @@ export function buildProgram(): Command {
         alive: pidExists,
       });
     });
+
+  addCleanCommand(program);
 
   program
     .command("notify")

@@ -45,7 +45,8 @@ starts a card, `/plan` turns a spec into approved cards, and `rachetari run` bui
 
 ### Status and notifications
 
-`rachetari status [--watch]` prints one line per card of the current or last run: where it
+`rachetari clean` lists the branches and worktrees merged work left behind and why anything
+else stays; `--go` deletes them. `rachetari status [--watch]` prints one line per card of the current or last run: where it
 is, its PR or merge, its cost and its last event. Runs record events in
 `.rachetari/events.ndjson`, and one metrics line per delivered card in
 `.rachetari/metrics/cards.ndjson`. Both stay on this machine. `rachetari run` shows a

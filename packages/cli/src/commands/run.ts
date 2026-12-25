@@ -29,6 +29,7 @@ import {
   type StateStore,
 } from "@arynbht/rachetari-runner";
 import type { Notifier } from "./notify.js";
+import { type CleanEnv, sweepMergedCards } from "./clean.js";
 import { roleFileProblems } from "./role-files.js";
 import { takeOver } from "./take-over.js";
 import {
@@ -81,6 +82,8 @@ export interface RunEnv {
   procs?: ProcessTable;
   /** Tells the owner when a card holds or asks, and when the run ends (refit 4.20). */
   notifier?: Pick<Notifier, "event" | "flush">;
+  /** Every pull request of the repo, for the sweep of merged cards; without it, no sweep. */
+  listPulls?: CleanEnv["listPulls"];
   /** Test seams, passed through to the loop. */
   seams?: Pick<
     LoopDeps,
@@ -435,6 +438,7 @@ async function execute(
     },
     ...env.seams,
   };
+  await sweepMergedCards(env, loop.input);
   let summary: RunSummary;
   try {
     summary = loop.resumeState
