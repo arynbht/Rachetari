@@ -41,6 +41,8 @@ import {
   SettingsSaveRequest,
   SettingsView,
   ShellStatus,
+  ShotsRequest,
+  ShotsView,
   TaskDetail,
   TaskDetailRequest,
   TasksRequest,
@@ -253,6 +255,17 @@ const api = {
         AnswerApplyRequest.parse({ repoPath, branch, answer, diff }),
       );
       return AnswerResult.parse(raw);
+    },
+  },
+
+  shots: {
+    /** The pictures the runner saved of one card; empty when there are none. */
+    async get(repoPath: string, cardId: string) {
+      const raw: unknown = await ipcRenderer.invoke(
+        IpcChannel.ShotsGet,
+        ShotsRequest.parse({ repoPath, cardId }),
+      );
+      return ShotsView.parse(raw);
     },
   },
 

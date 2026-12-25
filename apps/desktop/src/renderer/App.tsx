@@ -1,101 +1,20 @@
-import { FolderPlus, House, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Checklist } from "@/components/Checklist";
+import { Header, type View } from "@/components/Header";
 import { History } from "@/components/History";
 import { Home } from "@/components/Home";
 import { Now } from "@/components/Now";
 import { RepoMap } from "@/components/RepoMap";
 import { Tasks } from "@/components/Tasks";
-import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
-import { ThemeButton } from "@/components/ThemeButton";
+import type { Tone } from "@/lib/now-cards";
 import { applyTheme } from "@/lib/theme";
-
-type View = "now" | "tasks" | "checklist" | "history" | "map";
-
-// Now opens first when a repo is picked, and Tasks sits beside it.
-const TABS: { id: View; label: string }[] = [
-  { id: "now", label: "Now" },
-  { id: "tasks", label: "Tasks" },
-  { id: "checklist", label: "Checklist" },
-  { id: "history", label: "History" },
-  { id: "map", label: "Map" },
-];
-
-/** The view a repo opens on. */
-const DEFAULT_VIEW: View = "now";
 
 import type { NowBadges, NowFocus, RepoEntry, Theme } from "../shared/ipc";
 
-/** The screen tab bar as an ARIA tablist: roving tabindex + arrow-key nav. */
-function TabBar({
-  view,
-  onSelect,
-}: {
-  view: View;
-  onSelect: (v: View) => void;
-}) {
-  const refs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({});
-
-  function onKeyDown(e: React.KeyboardEvent): void {
-    const i = TABS.findIndex((t) => t.id === view);
-    let next = i;
-    if (e.key === "ArrowRight") next = (i + 1) % TABS.length;
-    else if (e.key === "ArrowLeft") next = (i - 1 + TABS.length) % TABS.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = TABS.length - 1;
-    else return;
-    e.preventDefault();
-    const target = TABS[next];
-    if (!target) return;
-    onSelect(target.id);
-    refs.current[target.id]?.focus();
-  }
-
-  return (
-    <div
-      role="tablist"
-      aria-label="Repository views"
-      onKeyDown={onKeyDown}
-      className="flex gap-4 border-b border-border text-sm"
-    >
-      {TABS.map((t) => (
-        <button
-          key={t.id}
-          ref={(el) => {
-            refs.current[t.id] = el;
-          }}
-          type="button"
-          role="tab"
-          id={`tab-${t.id}`}
-          aria-selected={view === t.id}
-          aria-controls={`panel-${t.id}`}
-          tabIndex={view === t.id ? 0 : -1}
-          onClick={() => onSelect(t.id)}
-          className={`-mb-px rounded-t-sm border-b-2 px-1 pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-            view === t.id
-              ? "border-sky-500 text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** How many items wait on a person in a repo, beside its name in the sidebar. */
-function NeedsYouBadge({ count }: { count: number }) {
-  if (count === 0) return null;
-  return (
-    <span className="shrink-0 rounded-full bg-amber-500/20 px-1.5 text-xs font-medium tabular-nums text-amber-300">
-      {count}
-      <span className="sr-only"> waiting on you</span>
-    </span>
-  );
-}
+/** The view a repo opens on. */
+const DEFAULT_VIEW: View = "now";
 
 export function App() {
   // The preload exposes `window.rachetari`; if it failed to load, surface a clear
@@ -125,6 +44,13 @@ export function App() {
   const [nowFocus, setNowFocus] = useState<{ id: string; seq: number } | null>(
     null,
   );
+  // The checklist area to open in Health.
+  const [healthFocus, setHealthFocus] = useState<{
+    area: string;
+    seq: number;
+  } | null>(null);
+  // The colour of the card at the top of Now, which the header shares.
+  const [nowTone, setNowTone] = useState<Tone>("next");
   const focusSeq = useRef(0);
   // What a clicked notification does, renewed each render so the listener,
   // which outlives renders, acts on the repo selected now.
@@ -134,6 +60,11 @@ export function App() {
     showView("now");
     setNowFocus({ id, seq: ++focusSeq.current });
   };
+
+  const openTask = useCallback((id: string) => {
+    setTasksFocus({ id, seq: ++focusSeq.current });
+    showView("tasks");
+  }, []);
 
   function showView(next: View): void {
     setView(next);
@@ -157,7 +88,7 @@ export function App() {
     );
   }, [bridgeReady]);
 
-  // Main reads the repo on show more often than the rest of the sidebar's.
+  // Main reads the repo on show more often than the others.
   useEffect(() => {
     if (!bridgeReady) return;
     window.rachetari.now.select(selected).catch((err: unknown) => {
@@ -165,7 +96,7 @@ export function App() {
     });
   }, [bridgeReady, selected]);
 
-  // The sidebar's badges, and a clicked notification bringing its item up.
+  // What waits in each repo, and a clicked notification bringing its item up.
   useEffect(() => {
     if (!bridgeReady) return;
     let active = true;
@@ -225,6 +156,8 @@ export function App() {
     setOpened(new Set<View>([DEFAULT_VIEW])); // fresh state for the new repo
     setNowFocus(null);
     setTasksFocus(null);
+    setHealthFocus(null);
+    setNowTone("next");
     // Opening a repo fetches it, so the other machine's card branches appear.
     // A fetch can fail late (it may run up to its time limit): by then another
     // repo, or this one again, may have been opened, so a stale failure is dropped.
@@ -240,7 +173,7 @@ export function App() {
   if (!bridgeReady) {
     return (
       <div className="flex h-screen items-center justify-center p-6 text-center">
-        <p className="max-w-sm text-sm text-rose-300" role="alert">
+        <p className="max-w-sm text-sm text-bad" role="alert">
           The application bridge failed to load (preload error). Restart the
           app.
         </p>
@@ -248,214 +181,111 @@ export function App() {
     );
   }
 
+  const elsewhere = badges
+    .filter((b) => b.repoPath !== selected)
+    .reduce((n, b) => n + b.count, 0);
+  const onNow = selectedRepo !== null && view === "now";
+  const panel = (id: View) => ({
+    id: `panel-${id}`,
+    role: "tabpanel",
+    "aria-labelledby": `tab-${id}`,
+    tabIndex: 0,
+    hidden: view !== id,
+    className: "focus-visible:outline-none",
+  });
+
   return (
-    <div className="flex h-screen">
-      <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-card/30">
-        <div className="flex items-center justify-between p-4">
-          <h1 className="text-sm font-semibold tracking-tight">Rachetari</h1>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void handleAdd()}
-          >
-            <FolderPlus className="h-4 w-4" />
-            Add
-          </Button>
-        </div>
-        <div className="px-2 pb-1">
-          <Button
-            size="sm"
-            variant={!selected ? "secondary" : "ghost"}
-            className="w-full justify-start"
-            onClick={() => setSelected(null)}
-            aria-current={!selected ? "page" : undefined}
-          >
-            <House className="h-4 w-4" />
-            Home
-          </Button>
-        </div>
-        <nav className="flex-1 overflow-y-auto px-2 pb-2">
-          {repos.length === 0 ? (
-            <p className="px-2 py-4 text-xs text-muted-foreground">
-              No repositories yet. Add a local folder to audit it.
-            </p>
-          ) : (
-            <ul className="space-y-0.5">
-              {repos.map((repo) => (
-                <li key={repo.path}>
-                  <div
-                    className={`group flex items-center gap-2 rounded-md px-2 py-1.5 ${
-                      repo.path === selected
-                        ? "bg-accent text-accent-foreground"
-                        : "hover:bg-accent/50"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleSelect(repo.path)}
-                      aria-current={repo.path === selected ? "true" : undefined}
-                      className="min-w-0 flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      title={repo.path}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span className="truncate text-sm">{repo.name}</span>
-                        <NeedsYouBadge
-                          count={
-                            badges.find((b) => b.repoPath === repo.path)
-                              ?.count ?? 0
-                          }
-                        />
-                      </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {repo.path}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleRemove(repo.path)}
-                      aria-label={`Remove ${repo.name}`}
-                      className="shrink-0 rounded p-1 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </nav>
-        <div className="px-2 pb-2">
-          <ThemeButton theme={theme} onChange={setTheme} />
-        </div>
-        <p className="px-4 pb-3 text-xs text-muted-foreground">
-          GitHub sign-in isn&apos;t built: it&apos;s shelved (see SHELVED.md).
-        </p>
-      </aside>
+    <div
+      data-tone={onNow ? nowTone : "next"}
+      className="flex h-screen flex-col"
+    >
+      <Header
+        repoName={selectedRepo?.name ?? null}
+        view={view}
+        onSelect={showView}
+        elsewhere={elsewhere}
+        onAllRepos={() => setSelected(null)}
+        theme={theme}
+        onTheme={setTheme}
+      />
 
       {/* relative makes main the containing block for anything absolutely
           placed inside it, like the sr-only table captions: otherwise they sit
           outside its scroll, stretch the window and give it a second scrollbar. */}
-      <main className="relative flex-1 overflow-y-auto">
-        {selectedRepo ? (
-          // The map needs room to breathe; other tabs read best narrower.
-          <div
-            className={`mx-auto space-y-5 p-6 ${
-              view === "map" ? "max-w-7xl" : "max-w-4xl"
-            }`}
+      <main
+        className={`relative flex min-h-0 flex-1 flex-col overflow-y-auto ${onNow ? "" : "tone-page rounded-t-xl"}`}
+      >
+        {error && (
+          <p
+            className="tone-page mx-9 my-3 shrink-0 rounded-lg px-3.5 py-2.5 text-sm text-bad"
+            role="alert"
           >
-            <div className="min-w-0">
-              <h2 className="truncate text-xl font-semibold">
-                {selectedRepo.name}
-              </h2>
-              <p className="truncate text-xs text-muted-foreground">
-                {selectedRepo.path}
-              </p>
-            </div>
-
-            {error && (
-              <p
-                className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-rose-300"
-                role="alert"
-              >
-                {error}
-              </p>
-            )}
-
-            <TabBar view={view} onSelect={showView} />
-
-            {/* Each panel stays mounted once opened (hidden when inactive), so
-                switching tabs preserves its state; `opened` resets per repo. */}
+            {error}
+          </p>
+        )}
+        {selectedRepo ? (
+          // Each panel stays mounted once opened (hidden when inactive), so
+          // switching tabs keeps its state; `opened` resets per repo, and key
+          // starts the newly selected repo's views afresh.
+          <div key={selectedRepo.path} className="contents">
             {opened.has("now") && (
               <div
-                id="panel-now"
-                role="tabpanel"
-                aria-labelledby="tab-now"
-                tabIndex={0}
-                hidden={view !== "now"}
+                {...panel("now")}
+                className="min-h-0 flex-1 focus-visible:outline-none"
               >
-                {/* key starts the newly selected repo's view afresh. */}
                 <Now
-                  key={selectedRepo.path}
                   repoPath={selectedRepo.path}
                   focus={nowFocus}
-                  onOpenTask={(id) => {
-                    setTasksFocus({ id, seq: ++focusSeq.current });
-                    showView("tasks");
+                  onOpenTask={openTask}
+                  onOpenHealth={(area) => {
+                    if (area) setHealthFocus({ area, seq: ++focusSeq.current });
+                    showView("checklist");
                   }}
-                />
-              </div>
-            )}
-
-            {opened.has("tasks") && (
-              <div
-                id="panel-tasks"
-                role="tabpanel"
-                aria-labelledby="tab-tasks"
-                tabIndex={0}
-                hidden={view !== "tasks"}
-              >
-                {/* key starts a fresh read (and selection) when the repo changes. */}
-                <Tasks
-                  key={selectedRepo.path}
-                  repoPath={selectedRepo.path}
-                  focus={tasksFocus}
                   onOpenHistory={() => showView("history")}
+                  onTone={setNowTone}
                 />
               </div>
             )}
-
+            {opened.has("tasks") && (
+              <div {...panel("tasks")}>
+                <div className="mx-auto max-w-[1280px] px-9 py-6">
+                  <Tasks
+                    repoPath={selectedRepo.path}
+                    focus={tasksFocus}
+                    onOpenHistory={() => showView("history")}
+                  />
+                </div>
+              </div>
+            )}
             {opened.has("checklist") && (
-              <div
-                id="panel-checklist"
-                role="tabpanel"
-                aria-labelledby="tab-checklist"
-                tabIndex={0}
-                hidden={view !== "checklist"}
-              >
-                {/* key reads the newly selected repo's checklist afresh. */}
-                <Checklist
-                  key={selectedRepo.path}
-                  repoPath={selectedRepo.path}
-                />
+              <div {...panel("checklist")}>
+                <div className="mx-auto max-w-5xl px-9 py-6">
+                  <Checklist repoPath={selectedRepo.path} focus={healthFocus} />
+                </div>
               </div>
             )}
-
             {opened.has("history") && (
-              <div
-                id="panel-history"
-                role="tabpanel"
-                aria-labelledby="tab-history"
-                tabIndex={0}
-                hidden={view !== "history"}
-              >
-                {/* key reads the newly selected repo's history afresh. */}
-                <History
-                  key={selectedRepo.path}
-                  repoPath={selectedRepo.path}
-                  onOpenTask={(id) => {
-                    setTasksFocus({ id, seq: ++focusSeq.current });
-                    showView("tasks");
-                  }}
-                />
+              <div {...panel("history")}>
+                <div className="mx-auto max-w-5xl px-9 py-6">
+                  <History repoPath={selectedRepo.path} onOpenTask={openTask} />
+                </div>
               </div>
             )}
-
             {opened.has("map") && (
-              <div
-                id="panel-map"
-                role="tabpanel"
-                aria-labelledby="tab-map"
-                tabIndex={0}
-                hidden={view !== "map"}
-              >
-                {/* key loads the newly selected repo's map (and fences to it). */}
-                <RepoMap key={selectedRepo.path} repoPath={selectedRepo.path} />
+              <div {...panel("map")}>
+                <div className="mx-auto max-w-[1440px] px-9 py-6">
+                  <RepoMap repoPath={selectedRepo.path} />
+                </div>
               </div>
             )}
           </div>
         ) : (
-          // A repo opens on Now, as picking it from the sidebar does.
-          <Home repos={repos} onOpenRepo={handleSelect} />
+          <Home
+            repos={repos}
+            onOpenRepo={handleSelect}
+            onAdd={() => void handleAdd()}
+            onRemove={(path) => void handleRemove(path)}
+          />
         )}
       </main>
     </div>

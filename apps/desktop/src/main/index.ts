@@ -42,6 +42,8 @@ import {
   SettingsSaveRequest,
   SettingsView,
   ShellStatus,
+  ShotsRequest,
+  ShotsView,
   TaskDetail,
   TaskDetailRequest,
   TasksRequest,
@@ -64,6 +66,7 @@ import {
 import { readHistory, readNight } from "./engine/history";
 import { readHome } from "./engine/home";
 import { itemKey, NowHub } from "./engine/now";
+import { readShots } from "./engine/shots";
 import { taskDetail, tasksState } from "./engine/tasks";
 import { fetchRepo } from "./kit/source";
 import { registeredRepo } from "./store/registered";
@@ -326,10 +329,12 @@ function openExternalIfAllowed(url: string): void {
 
 function createWindow(): void {
   const window = new BrowserWindow({
-    width: 1140,
-    height: 780,
+    width: 1280,
+    height: 800,
+    minWidth: 860,
+    minHeight: 560,
     show: false,
-    backgroundColor: "#0b0f17",
+    backgroundColor: "#16181d",
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
       contextIsolation: true,
@@ -421,6 +426,14 @@ function createWindow(): void {
  */
 async function registered(asked: string): Promise<string> {
   return registeredRepo(asked, await listRepos());
+}
+
+function registerShots(): void {
+  ipcMain.handle(IpcChannel.ShotsGet, async (_event, raw: unknown) => {
+    const { repoPath: asked, cardId } = ShotsRequest.parse(raw);
+    const repoPath = await registered(asked);
+    return ShotsView.parse(await readShots(repoPath, cardId));
+  });
 }
 
 function registerIpcHandlers(): void {
@@ -539,6 +552,7 @@ function registerIpcHandlers(): void {
     return readDoc(repoPath, path);
   });
 
+  registerShots();
   ipcMain.handle(IpcChannel.MapGet, async (_event, raw: unknown) => {
     const { repoPath: asked } = MapGetRequest.parse(raw);
     const repoPath = await registered(asked);

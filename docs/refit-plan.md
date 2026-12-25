@@ -680,25 +680,25 @@ time, and ≥ 80% of its cards run without a question. The fast lane meets 5.6's
 **Gate 6:** one full release on a scratch repo, `develop` → `staging` → `main`, tagged,
 within the CI budget.
 
-### Phase 7: A live shell
+### Phase 7: The shell overhaul
 
-The shell lags because it can only show what has been committed: it re-reads the kit
-files from git every 2 s. Nothing it reads says "tests running", "reviewer at work" or
-"merging", and origin and CI refresh every 60 s (Checked). The fix gives it a live feed
-and keeps git as the record:
+The shell read only what card branches had committed, so during a real run it said nothing
+was running and nothing waited on the owner. The look is the owner's pick (D-26), and
+`DESIGN.md` has its rules. One PR each, in this order, each after pictures of the real app:
 
-- **7.1 The runner appends events** (card started, agent started, check started and
-  finished, verdict, merged, held, question, usage warning) to
-  `~/.rachetari/events/<repo>.ndjson`, which is local and not committed. The shell tails
-  it with a file watch.
-- **7.2 Now shows the lanes from events:** the current step, elapsed time, the last check
-  output, the review budget used, and Actions minutes this month.
-- **7.3 Keep fetching** for the other machine's state; skip polling during a local run.
-- **7.4 Measure:**
-  - The shell logs time from event to screen: target ≤ 2 s at the 95th percentile.
-  - A local counter of which views you open, to decide later what to cut.
+- **7.1 Read the run.** Planned cards and `.rachetari/run.json` and `events.ndjson` on Now
+  and Cards. Check: a step shows within 2 s; a run that went quiet isn't shown as alive.
+- **7.2 The new Now.** One card at the top, the board under it, the checklist's areas
+  always in sight; Home, Tasks and Checklist become All repos, Cards and Health. A card's
+  saved pictures show beside it. Check: no contrast failure on any screen in either theme.
+- **7.3 Answer a builder's question.** Now writes it into `.rachetari/questions.md`, shown
+  as a diff first. Check: a question answered without a terminal.
+- **7.4 Start and resume a run.** The plan is shown first and a second click starts it.
+  Check: a run finished without a terminal.
+- **Pause:** the owner uses it for a week, and that decides what comes next: watching files
+  instead of polling git, an installed app, and which views to cut.
 
-**No new views in this phase.**
+The shell never merges a PR or marks one ready.
 
 **Gate 7:** during a run, every step shows within 2 s, and nothing is left showing
 "running" after a crash.

@@ -1,5 +1,6 @@
-// A runner's run on the Now and Tasks tabs: the cards /plan wrote, each one's
+// A runner's run on the Now and Cards tabs: the cards /plan wrote, each one's
 // step as the runner's files change, and what a held card asks of the owner.
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -87,26 +88,39 @@ async function shot(name: string): Promise<void> {
 
 test("Now follows the run, and says what a held card needs", async () => {
   const { page } = launched;
-  const run = page.getByRole("region", { name: "Run", exact: true });
+  const top = page.getByRole("region", { name: "The card on show" });
+  const running = page.getByRole("region", { name: /^Running/ });
   await expect(
-    run.getByText(/Running as of its last event, 3 min/),
+    running.getByText("Started 20 min ago, 1 delivered, $0.87"),
   ).toBeVisible();
   await expect(
-    run.getByRole("button", { name: /T-0101.*Merged/ }),
+    page
+      .getByRole("region", { name: /^Merged/ })
+      .getByRole("button", { name: /^T-0101/ }),
   ).toBeVisible();
-  const writer = run.getByRole("button", { name: /^T-0102/ });
-  await expect(writer).toContainText("Building");
-  await expect(run.getByRole("button", { name: /^T-0103/ })).toContainText(
-    "Waiting for T-0102",
-  );
+  await expect(
+    page
+      .getByRole("region", { name: /^Next/ })
+      .getByRole("button", { name: /^T-0103.*After T-0102/ }),
+  ).toBeVisible();
 
-  const needs = page.getByRole("region", { name: /Needs you/ });
+  await page
+    .getByRole("region", { name: /^Needs you/ })
+    .getByRole("button", { name: /^T-0104/ })
+    .click();
   await expect(
-    needs.getByText("Round half up or half even?").first(),
+    top.getByRole("heading", { name: "Round half up or half even?" }),
   ).toBeVisible();
-  await expect(needs.getByText(/\.rachetari\/questions\.md/)).toBeVisible();
+  await expect(top.getByText(/\.rachetari\/questions\.md/)).toBeVisible();
   await shot("fixture-now");
   expect(await runAxe(page)).toEqual([]);
+
+  const writer = running.getByRole("button", { name: /^T-0102/ });
+  await expect(writer).toContainText("Building 3 min");
+  await writer.click();
+  await expect(
+    top.getByRole("heading", { name: "Being built." }),
+  ).toBeVisible();
 
   // The next step shows within about two seconds of the runner writing it.
   events +=
@@ -117,17 +131,25 @@ test("Now follows the run, and says what a held card needs", async () => {
     }) + eventLine(ago(0), "agent-started", "T-0102", { role: "reviewer" });
   writeRun(fx.repo, { events });
   const wrote = Date.now();
-  await expect(writer).toContainText("In review", { timeout: 10_000 });
-  await expect(writer).toContainText("$0.42");
+  await expect(
+    top.getByRole("heading", { name: "Being reviewed." }),
+  ).toBeVisible({ timeout: 10_000 });
+  await expect(writer).toContainText("Reviewing");
+  await expect(
+    top.getByRole("list", { name: "What has happened" }),
+  ).toContainText("Built");
+  await expect(running.getByText(/\$1\.29$/)).toBeVisible();
   expect(Date.now() - wrote).toBeLessThan(4_000);
 
   // Half-written, it keeps what it last read; gone, the cards stay.
   writeRun(fx.repo, { run: '{"v":1,"runId":"run-1","ca' });
   await page.waitForTimeout(2_500);
-  await expect(writer).toContainText("In review");
+  await expect(writer).toContainText("Reviewing");
   writeRun(fx.repo, { run: null, events: null });
-  await expect(run).toBeHidden({ timeout: 10_000 });
-  await expect(needs).toBeVisible();
+  await expect(page.getByRole("group", { name: "The run" })).toBeHidden({
+    timeout: 10_000,
+  });
+  await expect(page.getByRole("region", { name: /^Needs you/ })).toBeVisible();
 });
 
 test("a run that went quiet isn't shown as surely alive", async () => {
@@ -135,18 +157,52 @@ test("a run that went quiet isn't shown as surely alive", async () => {
   writeRun(fx.repo, {
     events: eventLine(ago(90), "agent-started", "T-0102", { role: "builder" }),
   });
-  const run = page.getByRole("region", { name: "Run", exact: true });
-  await expect(run.getByText(/last event, 90 min ago/)).toBeVisible();
-  await expect(run.getByText(/may have stopped or crashed/)).toBeVisible();
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await expect(
+    page
+      .getByRole("group", { name: "The run" })
+      .getByText(/No word for 90 min, so it may have stopped or crashed/),
+  ).toBeVisible();
+  await page
+    .getByRole("region", { name: /^Running/ })
+    .getByRole("button", { name: /^T-0102/ })
+    .click();
+  await expect(
+    page.getByText("No word for 90 min. The run may have stopped or crashed."),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Cards" }).click();
   await expect(
     page.getByRole("button", { name: /^T-0102.*Building, last heard 90 min/ }),
   ).toBeVisible();
 });
 
+test("a card's saved pictures show beside it, and open full size", async () => {
+  const { page } = launched;
+  const dir = join(fx.repo, ".rachetari", "shots", "T-0104");
+  mkdirSync(dir, { recursive: true });
+  // One white pixel.
+  writeFileSync(
+    join(dir, "1-new-screen.png"),
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  );
+  const needs = page.getByRole("region", { name: /^Needs you/ });
+  await needs.getByRole("button", { name: /^T-0004/ }).click();
+  await needs.getByRole("button", { name: /^T-0104/ }).click();
+  await page
+    .getByRole("button", { name: "New screen, open full size" })
+    .click();
+  const viewer = page.getByRole("dialog", { name: "Pictures of this card" });
+  await expect(viewer.getByRole("img", { name: "New screen" })).toBeVisible();
+  expect(await runAxe(page)).toEqual([]);
+  await viewer.getByRole("button", { name: "Close" }).click();
+  await expect(viewer).toBeHidden();
+});
+
 test("Tasks has each planned card once, in its column, and opens it", async () => {
   const { page } = launched;
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   const board = page.getByRole("region", { name: "Board", exact: true });
   await expect(
     board

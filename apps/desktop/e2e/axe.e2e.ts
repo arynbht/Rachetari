@@ -24,7 +24,9 @@ test.describe("accessibility (axe)", () => {
     const { page } = launched;
 
     // No repo selected: Home.
-    await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "All repos" }),
+    ).toBeVisible();
     await expect(
       page.getByRole("article", { name: "sample-repo" }),
     ).toBeVisible();
@@ -42,15 +44,15 @@ test.describe("accessibility (axe)", () => {
     ).toBeVisible();
     expect(await runAxe(page), "now").toEqual([]);
 
-    await page.getByRole("tab", { name: "Tasks" }).click();
+    await page.getByRole("tab", { name: "Cards" }).click();
     const tasks = page.locator("#panel-tasks");
     await expect(
-      tasks.getByRole("heading", { name: "Tasks", exact: true }),
+      tasks.getByRole("heading", { name: "Cards", exact: true }),
     ).toBeVisible();
     await expect(tasks.getByRole("region", { name: "Board" })).toBeVisible();
     expect(await runAxe(page), "tasks").toEqual([]);
 
-    await page.getByRole("tab", { name: "Checklist" }).click();
+    await page.getByRole("tab", { name: "Health" }).click();
     await expect(
       page
         .locator("#panel-checklist")

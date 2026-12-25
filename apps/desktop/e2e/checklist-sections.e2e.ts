@@ -15,7 +15,7 @@ test.beforeEach(async () => {
   fx = checklistFixture();
   launched = await launchApp({ repos: [{ path: fx.repo, name: "kit-repo" }] });
   await launched.page.getByRole("button", { name: /^kit-repo/ }).click();
-  await launched.page.getByRole("tab", { name: "Checklist" }).click();
+  await launched.page.getByRole("tab", { name: "Health" }).click();
 });
 
 test.afterEach(async () => {
@@ -84,9 +84,9 @@ test("Checklist reads CHECKLIST.md: the totals and one row per section, gaps fir
   // Each row's counts, labelled in their own columns.
   await expect(
     section(page, "testing").getByRole("button"),
-  ).toHaveAccessibleName("testing 1 pass 2 fail 1 unchecked 0 n/a");
+  ).toHaveAccessibleName("Testing 1 pass 2 fail 1 unchecked 0 n/a");
   await expect(section(page, "data").getByRole("button")).toHaveAccessibleName(
-    "data 1 pass 0 fail 0 unchecked 1 n/a",
+    "Data 1 pass 0 fail 0 unchecked 1 n/a",
   );
   await shot("checklist-sections");
   expect(await runAxe(page)).toEqual([]);
@@ -169,4 +169,25 @@ test("Alphabetical orders the sections A to Z and back", async () => {
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   expect(await order(page)).toEqual(GAPS_FIRST);
+});
+
+test("Now keeps all fifteen areas in sight, and one opens in Health", async () => {
+  const { page } = launched;
+  await page.getByRole("tab", { name: "Now" }).click();
+  const areas = page
+    .getByRole("list", { name: "Areas to keep right" })
+    .getByRole("button");
+  await expect(areas).toHaveCount(15);
+  await expect(areas.first()).toHaveAccessibleName(
+    "Testing 2 failing, 1 unchecked",
+  );
+  // In the window as it opens, with nothing scrolled.
+  for (const area of await areas.all()) await expect(area).toBeInViewport();
+  expect(await runAxe(page)).toEqual([]);
+
+  // A clear area opens too, though Health starts with those closed.
+  await areas.filter({ hasText: "Security" }).click();
+  const security = page.locator('[data-section="security"]');
+  await expect(security).toHaveAttribute("data-state", "open");
+  await expect(security.getByRole("button").first()).toBeFocused();
 });

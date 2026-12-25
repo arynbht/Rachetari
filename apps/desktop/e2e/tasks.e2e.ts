@@ -54,7 +54,7 @@ async function box(locator: Locator) {
 test("the board has five columns with the line's loads, and Next up and Done as bands", async () => {
   const { page } = launched;
   await atWindowSize(page);
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   const board = page.getByRole("region", { name: "Board" });
   await expect(board.locator("h4")).toHaveText([
     /^Next up 2\b/,
@@ -129,7 +129,7 @@ test("Done lists the latest five of 20, and History opens the History tab", asyn
   const { page } = launched;
   commitDoneCards(18);
   await atWindowSize(page);
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   const done = page
     .getByRole("region", { name: "Board" })
     .getByRole("region", { name: /^Done/ });
@@ -155,7 +155,7 @@ test("Done lists the latest five of 20, and History opens the History tab", asyn
 test("selecting a card collapses the board to the list, and Escape brings it back", async () => {
   const { page } = launched;
   await atWindowSize(page);
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   const board = page.getByRole("region", { name: "Board" });
   const card = (id: string) =>
     board.getByRole("button", { name: new RegExp(`^${id}`) });
@@ -231,7 +231,7 @@ test("selecting a card collapses the board to the list, and Escape brings it bac
 
 test("the selected-card list reaches every card, each with its status and holder", async () => {
   const { page } = launched;
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   await page
     .getByRole("region", { name: "Board" })
     .getByRole("button", { name: /^T-0003/ })
@@ -259,7 +259,7 @@ test("the selected-card list reaches every card, each with its status and holder
 test("Needs me shows only the waiting cards, each with what to do", async () => {
   const { page } = launched;
   await atWindowSize(page);
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   const toggle = page.getByRole("button", { name: /^Needs me/ });
   await expect(toggle).toHaveAccessibleName("Needs me 3");
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -289,7 +289,7 @@ test("Needs me shows only the waiting cards, each with what to do", async () => 
 
 test("a card opens in full: criteria, scope, skills, questions, evidence and commits", async () => {
   const { page } = launched;
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   await page
     .getByRole("region", { name: "Board" })
     .getByRole("button", { name: /T-0003/ })
@@ -312,9 +312,13 @@ test("a card opens in full: criteria, scope, skills, questions, evidence and com
   expect(await runAxe(page)).toEqual([]);
 });
 
-test("Open in Tasks from Now opens that card's record", async () => {
+test("Open the card from Now opens that card's record", async () => {
   const { page } = launched;
-  await page.getByRole("button", { name: "Open T-0005 in Tasks" }).click();
+  await page
+    .getByRole("region", { name: /^Needs you/ })
+    .getByRole("button", { name: /^T-0005/ })
+    .click();
+  await page.getByRole("button", { name: "Open the card" }).click();
   const record = page.getByRole("region", { name: "T-0005 record" });
   await expect(record).toBeVisible();
   await expect(
@@ -334,7 +338,7 @@ function pushCard(id: string, text: string): void {
 
 /** Open a card's record from the board. */
 async function openRecord(page: Page, id: string): Promise<Locator> {
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   await page
     .getByRole("region", { name: "Board" })
     .getByRole("button", { name: new RegExp(`^${id}`) })

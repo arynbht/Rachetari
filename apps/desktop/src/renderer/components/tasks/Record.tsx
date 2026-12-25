@@ -62,12 +62,12 @@ function OpenQuestions({
     <div
       role="group"
       aria-labelledby={id}
-      className="rounded-lg border border-amber-500/40 bg-amber-500/[0.06]"
+      className="rounded-lg border border-need/40 bg-need/[0.06]"
     >
-      <h4 id={id} className="px-3 pt-2.5 text-sm font-semibold text-amber-300">
+      <h4 id={id} className="px-3 pt-2.5 text-sm font-semibold text-need">
         {count}
       </h4>
-      <ol className="divide-y divide-amber-500/15">
+      <ol className="divide-y divide-need/15">
         {questions.map((q) => (
           <li key={q.n} className="flex gap-3 px-3 py-2">
             <span
@@ -80,9 +80,7 @@ function OpenQuestions({
               <p className="text-sm">{q.ask}</p>
               {q.recommended !== null ? (
                 <p className="text-xs">
-                  <span className="font-medium text-emerald-400">
-                    Recommended:
-                  </span>{" "}
+                  <span className="font-medium text-ok">Recommended:</span>{" "}
                   {q.recommended}
                 </p>
               ) : (
@@ -100,7 +98,7 @@ function OpenQuestions({
         ))}
       </ol>
       {todo && (
-        <p className="border-t border-amber-500/15 px-3 py-2 text-xs text-muted-foreground">
+        <p className="border-t border-need/15 px-3 py-2 text-xs text-muted-foreground">
           {todo}
         </p>
       )}
@@ -196,15 +194,14 @@ function RecordWaits({ waits }: { waits: TaskItem["needs"] }) {
       {waits.map((n) => (
         <li
           key={`${n.kind}:${n.todo}`}
-          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/[0.06] px-3 py-2 text-xs"
+          className="flex items-start gap-2 rounded-md border border-need/40 bg-need/[0.06] px-3 py-2 text-xs"
         >
           <CircleAlert
-            className="mt-0.5 size-3.5 shrink-0 text-amber-300"
+            className="mt-0.5 size-3.5 shrink-0 text-need"
             aria-hidden
           />
           <span className="min-w-0 flex-1 break-words">
-            <span className="font-medium text-amber-300">{n.label}:</span>{" "}
-            {n.todo}
+            <span className="font-medium text-need">{n.label}:</span> {n.todo}
           </span>
         </li>
       ))}
@@ -334,7 +331,7 @@ export function TaskRecord({
         className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3"
       >
         {error && (
-          <p className="text-sm text-rose-300" role="alert">
+          <p className="text-sm text-bad" role="alert">
             {error}
           </p>
         )}
@@ -371,7 +368,7 @@ export function TaskRecord({
                   onClick={() => setTab(t.id)}
                   className={`-mb-px border-b-2 px-0.5 pb-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     tab === t.id
-                      ? "border-sky-400 text-foreground"
+                      ? "border-run text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground"
                   }`}
                 >

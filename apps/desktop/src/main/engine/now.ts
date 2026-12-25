@@ -37,20 +37,28 @@ function checklistSections(
   checklist: Checklist | undefined,
 ): NonNullable<NowHealth["sections"]> | null {
   if (checklist?.source !== "CHECKLIST.md") return null;
-  const gaps = checklist.groups
+  const count = (g: Checklist["groups"][number], status: string) =>
+    g.lines.filter((l) => l.status === status).length;
+  const all = checklist.groups
     .map((g) => ({
       name: g.name,
-      fail: g.lines.filter((l) => l.status === "fail").length,
-      unchecked: g.lines.filter((l) => l.status === "unchecked").length,
+      pass: count(g, "pass"),
+      fail: count(g, "fail"),
+      unchecked: count(g, "unchecked"),
+      na: g.na,
     }))
-    .filter((s) => s.fail + s.unchecked > 0)
     .sort(
       (a, b) =>
         b.fail + b.unchecked - (a.fail + a.unchecked) ||
         b.fail - a.fail ||
         a.name.localeCompare(b.name),
     );
-  return { worst: gaps[0] ?? null };
+  const top = all[0];
+  const worst =
+    top && top.fail + top.unchecked > 0
+      ? { name: top.name, fail: top.fail, unchecked: top.unchecked }
+      : null;
+  return { worst, all };
 }
 
 /** What the repo's checklist, skills and last night say. */

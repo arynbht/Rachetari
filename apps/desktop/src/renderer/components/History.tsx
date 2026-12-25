@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Docs } from "@/components/Docs";
 import { Button } from "@/components/ui/button";
+import { RecentEvents } from "@/components/RecentEvents";
 import { Card } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
 import { renderMarkdown } from "@/lib/markdown";
@@ -16,18 +17,18 @@ type Done = HistoryView["done"][number];
 const OUTCOME_STYLE: Record<string, { label: string; badge: string }> = {
   done: {
     label: "Done",
-    badge: "bg-emerald-500/20 text-emerald-300",
+    badge: "bg-ok/20 text-ok",
   },
   unreadable: {
     label: "Unreadable",
-    badge: "bg-rose-500/20 text-rose-200",
+    badge: "bg-bad/20 text-bad",
   },
 };
 
 const outcomeOf = (t: Done) =>
   OUTCOME_STYLE[t.status.toLowerCase()] ?? {
     label: t.status,
-    badge: "bg-slate-500/20 text-slate-300",
+    badge: "bg-muted-foreground/20 text-muted-foreground",
   };
 
 /** One night report, rendered, once it's picked. */
@@ -46,7 +47,7 @@ function NightReport({ repoPath, date }: { repoPath: string; date: string }) {
   }, [repoPath, date]);
   if (error)
     return (
-      <p className="text-sm text-rose-300" role="alert">
+      <p className="text-sm text-bad" role="alert">
         {error}
       </p>
     );
@@ -107,7 +108,7 @@ export function History({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">History</h2>
+          <h2 className="text-2xl font-bold tracking-[-0.02em]">History</h2>
           {data && (
             <p className="text-xs text-muted-foreground tabular-nums">
               {data.done.length} finished · {data.nights.length} night{" "}
@@ -130,7 +131,7 @@ export function History({
 
       {error && (
         <p
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-rose-300"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-bad"
           role="alert"
         >
           {error}
@@ -286,6 +287,8 @@ export function History({
           </section>
         </div>
       ) : null}
+
+      <RecentEvents repoPath={repoPath} onOpenTask={onOpenTask} />
 
       {/* The repo's own docs, which had a tab of their own; task ledgers stay
           in Tasks, where each task's record already shows. */}

@@ -3,9 +3,11 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { sectionName } from "@/lib/now-cards";
 import { STATUS_META } from "@/lib/status";
 
 import type { ChecklistView } from "../../shared/ipc";
+import { Inline } from "./Inline";
 
 // The pieces of Checklist: totals, line row, section and group cards, and the
 // parts of the page they sit in.
@@ -72,12 +74,12 @@ export function LineRow({
           <span className="block text-sm font-medium">
             {line.text}
             {line.isNew && (
-              <span className="ml-2 rounded border border-sky-500/50 px-1 text-[11px] font-normal text-sky-300">
+              <span className="ml-2 rounded border border-run/50 px-1 text-[11px] font-normal text-run">
                 new
               </span>
             )}
           </span>
-          <span className="block truncate text-xs text-muted-foreground">
+          <span className="block break-words text-xs text-muted-foreground">
             {line.id && (
               <code className="mr-2 text-foreground/80">{line.id}</code>
             )}
@@ -137,7 +139,7 @@ export function SectionHeader({
     return (
       <h4 className={SECTION_GRID}>
         <span aria-hidden />
-        <span className="font-medium">{group.name}</span>
+        <span className="font-medium">{sectionName(group.name)}</span>
         <span className="col-span-4 text-xs">
           {group.na !== null ? `n/a: ${group.na}` : "not assessed"}
         </span>
@@ -156,7 +158,7 @@ export function SectionHeader({
         ) : (
           <ChevronRight className="h-4 w-4 text-muted-foreground" />
         )}
-        <span className="truncate font-medium">{group.name}</span>
+        <span className="truncate font-medium">{sectionName(group.name)}</span>
         {SECTION_COLUMNS.map((status) => {
           const n = count(group.lines, status);
           return (
@@ -179,15 +181,18 @@ export function SectionHeader({
 export function GroupCard({
   group,
   bySection = false,
+  startOpen,
   children,
 }: {
   group: Group;
   /** A CHECKLIST.md section: counts in columns, greyed when n/a or empty. */
   bySection?: boolean;
+  /** Open whatever its gaps are: it was asked for. */
+  startOpen: boolean;
   children: React.ReactNode;
 }) {
   const gaps = gapsOf(group);
-  const [open, setOpen] = useState(gaps > 0);
+  const [open, setOpen] = useState(startOpen || gaps > 0);
   if (bySection) {
     const state =
       group.na !== null
@@ -276,7 +281,7 @@ function StageSection({ view }: { view: ChecklistView }) {
         <p className="font-medium">{view.stage ?? "No stage written"}</p>
         {view.stageWhy && (
           <p className="text-xs text-muted-foreground">
-            What decides it: {view.stageWhy}
+            What decides it: <Inline text={view.stageWhy} />
           </p>
         )}
       </Card>
@@ -320,13 +325,17 @@ function LinesHeader({
   );
 }
 
+type Focus = { area: string; seq: number } | null;
+
 /** The sections (or stage groups) with their lines. */
 function LinesSection({
   view,
+  focus,
   alphabetical,
   onToggleAlphabetical,
 }: {
   view: ChecklistView;
+  focus: Focus;
   alphabetical: boolean;
   onToggleAlphabetical: () => void;
 }) {
@@ -347,7 +356,12 @@ function LinesSection({
       />
       <div className="space-y-2">
         {groups.map((group) => (
-          <GroupCard key={group.name} group={group} bySection={bySection}>
+          <GroupCard
+            key={`${group.name}#${focus?.area === group.name ? focus.seq : 0}`}
+            group={group}
+            bySection={bySection}
+            startOpen={focus?.area === group.name}
+          >
             {group.lines.map((line, i) => (
               <LineRow
                 key={`${line.id ?? ""}#${line.status}#${line.text}#${i}`}
@@ -368,12 +382,14 @@ export function ChecklistBody({
   loading,
   hasChecklist,
   alphabetical,
+  focus,
   onToggleAlphabetical,
 }: {
   view: ChecklistView | null;
   loading: boolean;
   hasChecklist: boolean;
   alphabetical: boolean;
+  focus: Focus;
   onToggleAlphabetical: () => void;
 }) {
   if (!view)
@@ -403,6 +419,7 @@ export function ChecklistBody({
       <StageSection view={view} />
       <LinesSection
         view={view}
+        focus={focus}
         alphabetical={alphabetical}
         onToggleAlphabetical={onToggleAlphabetical}
       />

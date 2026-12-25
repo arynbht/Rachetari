@@ -9,13 +9,17 @@ export interface StatusMeta {
 }
 
 export const STATUS_META: Record<ChecklistStatus, StatusMeta> = {
-  pass: { label: "Pass", dot: "bg-emerald-500", text: "text-emerald-400" },
-  fail: { label: "Fail", dot: "bg-rose-500", text: "text-rose-400" },
+  pass: { label: "Pass", dot: "bg-ok", text: "text-ok" },
+  fail: { label: "Fail", dot: "bg-bad", text: "text-bad" },
   unchecked: {
     label: "Unchecked",
-    dot: "bg-amber-500",
-    text: "text-amber-400",
+    dot: "bg-need",
+    text: "text-need",
   },
   // slate-400 (not 500) so the label clears WCAG AA contrast on the card bg.
-  "n/a": { label: "N/A", dot: "bg-slate-700", text: "text-slate-400" },
+  "n/a": {
+    label: "N/A",
+    dot: "bg-muted-foreground",
+    text: "text-muted-foreground",
+  },
 };

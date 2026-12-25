@@ -12,17 +12,19 @@ const LABEL = {
 } as const;
 
 const TONE = {
-  passed: "text-emerald-300",
-  failed: "text-amber-400",
-  running: "text-sky-300",
+  passed: "text-ok",
+  failed: "text-need",
+  running: "text-run",
 } as const;
 
 export function CiBadge({
   branch,
   state,
+  className = "",
 }: {
   branch: string | null;
   state: CiState;
+  className?: string;
 }) {
   if (!branch || !state || state.gh !== "ok") return null;
   const pr = state.prs.find((p) => p.branch === branch);
@@ -32,7 +34,7 @@ export function CiBadge({
       href={pr.url}
       target="_blank"
       rel="noreferrer"
-      className={`inline-block whitespace-nowrap rounded text-xs font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${TONE[pr.state]}`}
+      className={`inline-block whitespace-nowrap rounded text-xs font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${TONE[pr.state]} ${className}`}
     >
       {LABEL[pr.state]}
     </a>

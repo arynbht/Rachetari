@@ -50,7 +50,7 @@ export function CiLine() {
       CI on {branch.name}:{" "}
       {run ? (
         <>
-          <span className={run.state === "failed" ? "text-amber-400" : ""}>
+          <span className={run.state === "failed" ? "text-need" : ""}>
             {run.state}
           </span>{" "}
           <span aria-hidden>·</span> {run.sha7}

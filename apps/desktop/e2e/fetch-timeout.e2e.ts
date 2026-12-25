@@ -96,7 +96,9 @@ test("a fetch that hangs shows its message in that repo's error box, and opening
 
   await page.getByRole("button", { name: /^hang-repo/ }).click();
   await expect(page.getByRole("alert")).toHaveText(MESSAGE);
-  await expect(page.getByText("4 waiting", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Needs you 4" }),
+  ).toBeVisible();
   await connectionsClosed();
 
   // The remote answers now; another machine's draft arrives with the next fetch.
@@ -110,8 +112,9 @@ test("a fetch that hangs shows its message in that repo's error box, and opening
       gate: "needs you",
     }),
   );
+  await page.getByRole("button", { name: /^All repos/ }).click();
   await page.getByRole("button", { name: /^hang-repo/ }).click();
-  await expect(page.getByText("5 waiting", { exact: true })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Needs you 5" })).toBeVisible({
     timeout: 20_000,
   });
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -129,8 +132,9 @@ test("a late fetch failure doesn't show on the repo opened since", async () => {
   await page.getByRole("button", { name: /^hang-repo/ }).click();
   // The fetch has reached the remote that never answers.
   await expect.poll(() => connections).toBeGreaterThan(0);
+  await page.getByRole("button", { name: /^All repos/ }).click();
   await page.getByRole("button", { name: /^calm-repo/ }).click();
-  await expect(page.getByRole("heading", { name: "calm-repo" })).toBeVisible();
+  await expect(page.getByRole("banner")).toContainText("calm-repo");
 
   // Past the limit, the hanging repo's fetch has failed; calm-repo doesn't show it.
   await page.waitForTimeout(LIMIT_MS + 2000);

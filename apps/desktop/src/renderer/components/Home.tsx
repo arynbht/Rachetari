@@ -1,12 +1,17 @@
-import { RefreshCw } from "lucide-react";
+import { FolderPlus, RefreshCw, X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 
-import { KIND_LABEL } from "@/components/Now";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
+import { sectionName } from "@/lib/now-cards";
 
-import type { HomeRepo, HomeView, RepoEntry } from "../../shared/ipc";
+import type {
+  HomeRepo,
+  HomeView,
+  NeedsYouItem,
+  RepoEntry,
+} from "../../shared/ipc";
 
 // Home: the landing view before a repo is picked, one card per registered
 // repo. Each says which cards are live and who holds them, what needs the
@@ -14,6 +19,15 @@ import type { HomeRepo, HomeView, RepoEntry } from "../../shared/ipc";
 // gaps, and how its last night went, all read by main from the repo's kit
 // files. Everything follows the Now watchers as they change. Nothing here
 // acts: opening a repo is where things get done.
+
+const KIND_LABEL: Record<NeedsYouItem["kind"], string> = {
+  approve: "Card to approve",
+  question: "Question to answer",
+  held: "Held overnight",
+  "run-held": "Held by the runner",
+  merge: "PR waiting to merge",
+  unreadable: "Card can't be read",
+};
 
 /** The first few things a repo waits on; its Now view has the rest. */
 const NEEDS_SHOWN = 3;
@@ -46,12 +60,12 @@ function MostGaps({ now }: { now: HomeRepo["now"] }) {
   if (!worst) return <p className="text-muted-foreground">no gaps</p>;
   return (
     <p className="tabular-nums">
-      <span className="font-medium">{worst.name}</span>
-      <span className={worst.fail > 0 ? "text-rose-300" : undefined}>
+      <span className="font-medium">{sectionName(worst.name)}</span>
+      <span className={worst.fail > 0 ? "text-bad" : undefined}>
         {" "}
         · {worst.fail} failing
       </span>
-      <span className={worst.unchecked > 0 ? "text-amber-300" : undefined}>
+      <span className={worst.unchecked > 0 ? "text-need" : undefined}>
         {" "}
         · {worst.unchecked} unchecked
       </span>
@@ -59,33 +73,83 @@ function MostGaps({ now }: { now: HomeRepo["now"] }) {
   );
 }
 
-function RepoCard({ repo, onOpen }: { repo: HomeRepo; onOpen: () => void }) {
+/** The repo's name, which opens it, with how much waits there. */
+function RepoHead({
+  repo,
+  titleId,
+  onOpen,
+  onRemove,
+}: {
+  repo: HomeRepo;
+  titleId: string;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
+  const waiting = repo.now.needsYou.length;
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <h3 className="min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={onOpen}
+          title={`Open ${repo.name}`}
+          className="flex w-full items-baseline gap-2.5 rounded-md text-left text-[17px] font-semibold underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          <span id={titleId} className="truncate">
+            {repo.name}
+          </span>
+          {waiting > 0 && (
+            <span className="shrink-0 rounded-md bg-need-tint px-2 py-0.5 text-sm">
+              {waiting}
+              <span className="sr-only"> waiting on you</span>
+            </span>
+          )}
+        </button>
+        <span className="block truncate text-xs font-normal text-muted-foreground">
+          {repo.repoPath}
+        </span>
+      </h3>
+      <Button
+        size="icon"
+        variant="ghost"
+        onClick={onRemove}
+        aria-label={`Remove ${repo.name}`}
+        title="Take this repo off the list. Its files stay."
+      >
+        <X className="h-4 w-4" />
+      </Button>
+    </div>
+  );
+}
+
+function RepoCard({
+  repo,
+  onOpen,
+  onRemove,
+}: {
+  repo: HomeRepo;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
   const titleId = useId();
   const now = repo.now;
   const night = now.health.lastNight;
   return (
     <Card className="space-y-3 p-4" role="article" aria-labelledby={titleId}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 id={titleId} className="truncate text-sm font-semibold">
-            {repo.name}
-          </h3>
-          <p className="truncate text-xs text-muted-foreground">
-            {repo.repoPath}
-          </p>
-        </div>
-        <Button size="sm" variant="outline" onClick={onOpen}>
-          Open {repo.name}
-        </Button>
-      </div>
+      <RepoHead
+        repo={repo}
+        titleId={titleId}
+        onOpen={onOpen}
+        onRemove={onRemove}
+      />
 
       {now.error && (
-        <p className="text-xs text-rose-300" role="alert">
+        <p className="text-xs text-bad" role="alert">
           {now.error}
         </p>
       )}
 
-      <dl className="grid gap-3 text-xs sm:grid-cols-2">
+      <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <Fact label="Live cards">
           {!now.ready ? (
             <p className="text-muted-foreground">Reading…</p>
@@ -110,7 +174,7 @@ function RepoCard({ repo, onOpen }: { repo: HomeRepo; onOpen: () => void }) {
             <>
               <ul>
                 {now.needsYou.slice(0, NEEDS_SHOWN).map((n) => (
-                  <li key={`${n.id}#${n.kind}`} className="text-amber-300">
+                  <li key={`${n.id}#${n.kind}`} className="text-need">
                     {KIND_LABEL[n.kind]}: {n.id}
                     <span className="text-muted-foreground"> · {n.why}</span>
                   </li>
@@ -154,13 +218,28 @@ function RepoCard({ repo, onOpen }: { repo: HomeRepo; onOpen: () => void }) {
   );
 }
 
+function Totals({ repos }: { repos: HomeRepo[] }) {
+  const live = repos.reduce((n, r) => n + r.now.cards.length, 0);
+  const waiting = repos.reduce((n, r) => n + r.now.needsYou.length, 0);
+  return (
+    <p className="text-sm text-muted-foreground">
+      {repos.length} {repos.length === 1 ? "repository" : "repositories"} ·{" "}
+      {live} live {live === 1 ? "card" : "cards"} · {waiting} waiting on you
+    </p>
+  );
+}
+
 export function Home({
   repos,
   onOpenRepo,
+  onAdd,
+  onRemove,
 }: {
-  /** The sidebar's list: Home reads again when it changes. */
+  /** The registered repos: Home reads again when they change. */
   repos: RepoEntry[];
   onOpenRepo: (repoPath: string) => void;
+  onAdd: () => void;
+  onRemove: (repoPath: string) => void;
 }) {
   const [view, setView] = useState<HomeView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -198,47 +277,42 @@ export function Home({
     );
   }, []);
 
-  const waiting =
-    view?.repos.reduce((n, r) => n + r.now.needsYou.length, 0) ?? 0;
-  const live = view?.repos.reduce((n, r) => n + r.now.cards.length, 0) ?? 0;
-
   return (
-    <div className="mx-auto max-w-4xl space-y-5 p-6">
+    <div className="mx-auto max-w-5xl space-y-5 px-9 py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">Home</h2>
-          {view && view.repos.length > 0 && (
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {view.repos.length}{" "}
-              {view.repos.length === 1 ? "repository" : "repositories"} · {live}{" "}
-              live {live === 1 ? "card" : "cards"} · {waiting} waiting on you
-            </p>
-          )}
+          <h2 className="text-2xl font-bold tracking-[-0.02em]">All repos</h2>
+          {view && view.repos.length > 0 && <Totals repos={view.repos} />}
         </div>
-        {repos.length > 0 && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={loading}
-            onClick={() => void load()}
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-            />
-            Refresh
+        <div className="flex gap-2">
+          {repos.length > 0 && (
+            <Button
+              variant="secondary"
+              disabled={loading}
+              onClick={() => void load()}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </Button>
+          )}
+          <Button onClick={onAdd}>
+            <FolderPlus className="h-4 w-4" aria-hidden />
+            Add a repo
           </Button>
-        )}
+        </div>
       </div>
 
       {error && (
-        <p className="text-sm text-rose-300" role="alert">
+        <p className="text-sm text-bad" role="alert">
           {error}
         </p>
       )}
 
       {repos.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No repositories yet. Add a local folder on the left to get started.
+          No repositories yet. Add a local folder to get started.
         </p>
       ) : loading && !view ? (
         <p className="text-sm text-muted-foreground">Reading the repos…</p>
@@ -249,6 +323,7 @@ export function Home({
               key={repo.repoPath}
               repo={repo}
               onOpen={() => onOpenRepo(repo.repoPath)}
+              onRemove={() => onRemove(repo.repoPath)}
             />
           ))}
         </div>

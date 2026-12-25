@@ -150,7 +150,7 @@ export function Tasks({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3">
-            <h2 className="text-lg font-semibold leading-7">Tasks</h2>
+            <h2 className="text-2xl font-bold tracking-[-0.02em]">Cards</h2>
             <div>
               <DisplayBranchLine display={state?.display} />
             </div>
@@ -174,7 +174,7 @@ export function Tasks({
           Needs me{" "}
           <span
             className={`rounded-full px-1.5 text-xs font-medium tabular-nums ${
-              needsOnly ? "bg-background/30" : "bg-amber-500/20 text-amber-300"
+              needsOnly ? "bg-background/30" : "bg-need/20 text-need"
             }`}
           >
             {waiting}
@@ -184,7 +184,7 @@ export function Tasks({
 
       {(error ?? state?.error) && (
         <p
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-rose-300"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-bad"
           role="alert"
         >
           {error ?? state?.error}

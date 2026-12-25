@@ -35,10 +35,10 @@ function BoardCard({
 }) {
   const drafting = item.status === "drafting";
   const border = item.unreadable
-    ? "border-rose-500/70"
+    ? "border-bad/70"
     : item.column === "pr"
-      ? "border-sky-500/70"
-      : "border-border";
+      ? "border-run/70"
+      : "border-transparent";
   return (
     <button
       type="button"
@@ -46,7 +46,7 @@ function BoardCard({
       onClick={() => onSelect(item.key)}
       onKeyDown={onKeyDown}
       aria-current={selected ? "true" : undefined}
-      className={`flex w-full flex-col gap-1 rounded-md border bg-card p-2 text-left text-xs hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${border} ${
+      className={`flex w-full flex-col gap-1 rounded-md border bg-background p-2 text-left text-xs hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${border} ${
         selected ? "ring-2 ring-ring" : ""
       } ${drafting ? "text-muted-foreground" : ""}`}
     >
@@ -62,14 +62,14 @@ function BoardCard({
       </span>
       <span className="line-clamp-2 text-sm font-medium">{item.title}</span>
       {item.unreadable ? (
-        <span className="flex items-center gap-1 font-medium text-rose-300">
+        <span className="flex items-center gap-1 font-medium text-bad">
           <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
           Can&apos;t be read: {item.branch ?? item.file}
         </span>
       ) : drafting ? (
         <span className="text-muted-foreground">Drafting: {item.branch}</span>
       ) : item.column === "pr" && item.pr ? (
-        <span className="flex items-center gap-1 text-sky-300">
+        <span className="flex items-center gap-1 text-run">
           <GitPullRequest className="h-3.5 w-3.5 shrink-0" aria-hidden />
           PR #{item.pr} waiting to merge
         </span>
@@ -114,7 +114,7 @@ function NextUpBand({
           className="flex w-full min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronRight
-            className={`h-3.5 w-3.5 shrink-0 transition-transform motion-reduce:transition-none ${
+            className={`h-3.5 w-3.5 shrink-0 transition-transform ease-out motion-reduce:transition-none ${
               open ? "rotate-90" : ""
             }`}
             aria-hidden
@@ -321,8 +321,7 @@ export function Board({
               limit={stage.limit}
             />
           );
-          const box =
-            "min-w-0 space-y-2 rounded-lg border border-border/60 bg-background/40 p-2";
+          const box = "min-w-0 space-y-2 rounded-lg bg-secondary p-2";
           // Draft and Ready share one load: a group of two columns.
           return stage.columns.length > 1 ? (
             <div

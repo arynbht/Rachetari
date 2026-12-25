@@ -36,6 +36,8 @@ export const IpcChannel = {
   DocsRead: "docs:read",
   HistoryGet: "history:get",
   HistoryNight: "history:night",
+  /** The pictures the runner saved of one card. */
+  ShotsGet: "shots:get",
   MapGet: "map:get",
   /** Push channel (main → renderer): requests the map's session cancelled. */
   MapBlocked: "map:blocked",
@@ -155,6 +157,22 @@ export const NowHealth = z.object({
       worst: z
         .object({ name: z.string(), fail: z.number(), unchecked: z.number() })
         .nullable(),
+      /**
+       * Every section, the ones that don't apply too, most gaps first: Now
+       * keeps all of them in sight.
+       */
+      all: z
+        .array(
+          z.object({
+            name: z.string(),
+            pass: z.number(),
+            fail: z.number(),
+            unchecked: z.number(),
+            /** Why the whole section doesn't apply, or null. */
+            na: z.string().nullable(),
+          }),
+        )
+        .optional(),
     })
     .nullable()
     .optional(),
@@ -494,6 +512,21 @@ export const HistoryNight = z.object({
   markdown: z.string(),
 });
 export type HistoryNight = z.infer<typeof HistoryNight>;
+
+// Shots — the pictures the runner saved of a card on this machine, in
+// .rachetari/shots/<card>/, when rachetari.json turns them on. Read only.
+export const ShotsRequest = z.object({
+  repoPath: z.string().min(1),
+  cardId: z.string().regex(/^[A-Za-z0-9][\w.-]*$/),
+});
+export const Shot = z.object({
+  /** From the file's name: "new-screen.png" is "New screen". */
+  name: z.string(),
+  /** The picture itself, as a data: URL. */
+  src: z.string().startsWith("data:image/png;base64,"),
+});
+export type Shot = z.infer<typeof Shot>;
+export const ShotsView = z.array(Shot);
 
 // Map — the floorplan skill's static map (floorplan/index.html), shown in a
 // webview whose session cancels every request outside floorplan/.

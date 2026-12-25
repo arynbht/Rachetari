@@ -16,6 +16,15 @@ export const RunStep = z.enum([
 ]);
 export type RunStep = z.infer<typeof RunStep>;
 
+/** One thing that happened to a card, for its story on Now. */
+export const RunMoment = z.object({
+  text: z.string(),
+  at: z.string().nullable(),
+  /** `now` is what's happening; `bad` sent the card back or stopped it. */
+  mark: z.enum(["ok", "bad", "now"]),
+});
+export type RunMoment = z.infer<typeof RunMoment>;
+
 export const RunCard = z.object({
   id: z.string(),
   title: z.string(),
@@ -30,6 +39,8 @@ export const RunCard = z.object({
   /** What its agents have cost so far, or null before the first one ends. */
   costUsd: z.number().nullable(),
   last: z.object({ at: z.string().nullable(), text: z.string() }).nullable(),
+  /** What has happened to it, oldest first. The reader always sets it. */
+  story: z.array(RunMoment).optional(),
 });
 export type RunCard = z.infer<typeof RunCard>;
 

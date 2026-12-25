@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import type { RunCard, RunStep, RunView } from "../../shared/run";
+import type { RunCard, RunMoment, RunStep, RunView } from "../../shared/run";
 import { parseCard } from "./parse";
 
 const text = z.string().optional().catch(undefined);
@@ -130,6 +130,68 @@ function eventText(e: Event): string {
   }
 }
 
+/** An event as one line of a card's story, or null when it adds nothing to it. */
+function moment(e: Event, again: boolean): RunMoment | null {
+  const at = e.t ?? null;
+  const ok = (text: string): RunMoment => ({ text, at, mark: "ok" });
+  const bad = (text: string): RunMoment => ({ text, at, mark: "bad" });
+  switch (e.type) {
+    case "agent-finished":
+      if (e.kind !== undefined && e.kind !== "ok")
+        return bad(`The ${e.role ?? "agent"} stopped: ${words(e.kind)}`);
+      return e.role === "builder" ? ok(again ? "Fixed" : "Built") : null;
+    case "check-finished":
+      return e.ok
+        ? ok("Checks passed")
+        : bad(
+            `Checks failed${e.failed?.length ? `: ${e.failed.join(", ")}` : ""}`,
+          );
+    case "verdict":
+      return e.approved
+        ? ok("Review approved")
+        : bad("Review asked for changes");
+    case "held":
+      return bad(`Held: ${words(e.reason ?? "no reason given")}`);
+    case "merged":
+      return ok("Merged");
+    case "pr-opened":
+      return ok("Pull request opened");
+    default:
+      return null;
+  }
+}
+
+const DOING: Partial<Record<RunStep, string>> = {
+  building: "Building",
+  checks: "Checking",
+  review: "Reviewing",
+  merging: "Merging",
+};
+
+/** How many lines a card's story keeps: a card fixed twice fits. */
+const STORY_LINES = 7;
+
+/** A card's events since it last started, and what's happening to it now. */
+function storyOf(events: Event[], step: RunStep, label: string): RunMoment[] {
+  const from = events.findLastIndex((e) => e.type === "card-started");
+  const mine = events.slice(Math.max(0, from));
+  let again = false;
+  const story = mine.flatMap((e) => {
+    const m = moment(e, again);
+    if (m?.mark === "bad") again = true;
+    return m ? [m] : [];
+  });
+  const doing = label === "Fixing" ? "Fixing" : DOING[step];
+  const since = mine.findLast((e) => e.type === "agent-started")?.t;
+  if (doing)
+    story.push({
+      text: doing,
+      at: (step === "checks" ? mine.at(-1)?.t : since) ?? null,
+      mark: "now",
+    });
+  return story.slice(-STORY_LINES);
+}
+
 type Stand = [step: RunStep, label: string];
 
 /** Where a card being worked on stands, from its events since it last started. */
@@ -237,6 +299,7 @@ function cardOf(
     // each agent ends, but only as far back as the tail goes.
     costUsd: Math.max(spent, entry.costUsd ?? 0) || null,
     last: last ? { at: last.t ?? null, text: eventText(last) } : null,
+    story: step === "waiting" ? [] : storyOf(mine, step, label),
   };
 }
 

@@ -232,7 +232,7 @@ Claude Code sessions, not by this repo's own card process** (owner, 2026-12-02).
 work package is one branch, `refit/<wp>-<slug>`, and one PR into `develop` that I merge.
 
 **Freeze until Phase 8:** no runs of the line or night mode on this repo, and no new
-shell views.
+shell views except the overhaul in Phase 7 (owner, 2026-12-25, D-26).
 
 Phase 8 is the full audit: the refit's `/setup` and guidelines run on Rachetari itself,
 and its findings are the first cards Rachetari builds for itself. The done tests run
@@ -250,8 +250,8 @@ Not built, not extended, not fixed:
 - Team, roles, client repos, eject, GitHub App features, billing.
 - The posture catalog's engine and the nine gates. Only its list of controls feeds the
   checklist.
-- New shell views, or shell logic that doesn't read the files above or the runner's
-  events.
+- New shell views beyond Phase 7's, or shell logic that doesn't read the files above or
+  the runner's records.
 - Signed ledgers. Git history and the run reports are the record.
 - More than 3 lanes, army mode, Managed Agents, a merge queue.
 
