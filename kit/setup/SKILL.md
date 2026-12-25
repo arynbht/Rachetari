@@ -101,6 +101,11 @@ Always, after the opt-ins, because the checklist reads what they printed: "CI te
 then "Checklist and stage". Its third part needs nothing here: `rachetari run` gives its
 reviewer a fixed list of problems that always block a merge.
 
+Tell the owner about the last part, for the day the project goes live: run
+`rachetari stranger --init`, fill in `stranger.json` (it holds names of variables, never
+secrets), then `rachetari stranger`. It tries what a stranger would: another person's data,
+a fake payment, the site by keyboard only. Nothing in its report may say "broke in".
+
 ### CI template
 
 Run `node ${CLAUDE_SKILL_DIR}/ci-template.mjs --dry-run` from the repo root, then without
