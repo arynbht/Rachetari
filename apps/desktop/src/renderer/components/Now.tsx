@@ -94,18 +94,27 @@ function useShown(cards: NowCard[], first: NowCard | null) {
 function useFocus(
   focus: { id: string; seq: number } | null,
   need: NowCard[],
+  shown: NowCard | null,
   pick: (key: string) => void,
 ) {
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef(0);
+  const wanted = useRef<string | null>(null);
   useEffect(() => {
     if (!focus || focus.seq === done.current) return;
     const card = need.find((c) => c.id === focus.id);
     if (!card) return;
     done.current = focus.seq;
+    wanted.current = card.key;
     pick(card.key);
-    requestAnimationFrame(() => heading.current?.focus());
   }, [focus, need, pick]);
+  // Once the card itself is drawn: a frame's wait can come before it, and the
+  // focus then goes with the heading it replaces.
+  useEffect(() => {
+    if (!wanted.current || shown?.key !== wanted.current) return;
+    wanted.current = null;
+    heading.current?.focus();
+  });
   return heading;
 }
 
@@ -192,7 +201,7 @@ export function Now({
   const all = useMemo(() => Object.values(board).flat(), [board]);
   const first = board.need[0] ?? null;
   const { shown, pick } = useShown(all, first);
-  const heading = useFocus(focus, board.need, pick);
+  const heading = useFocus(focus, board.need, shown, pick);
   const now = useNow(ready);
 
   const quiet = ready && state?.cardCount !== 0 ? "ok" : "next";
