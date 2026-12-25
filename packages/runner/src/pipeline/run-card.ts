@@ -28,6 +28,7 @@ import {
   LEFT_FAST_LANE,
   sizedReviewer,
 } from "./fast-lane.js";
+import { floorText } from "./floor.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
 import { diffBase } from "./diff-base.js";
 import { markCardDone } from "./mark-done.js";
@@ -226,7 +227,10 @@ function openSession(
     const r = await invokeAgent({
       role,
       cwd,
-      roleText: await readRole(role),
+      roleText:
+        role === "reviewer"
+          ? `${await readRole(role)}\n\n${floorText()}`
+          : await readRole(role),
       brief,
       roleModel,
       maxTurns: (input.maxTurns ?? DEFAULT_TURNS)[role],
