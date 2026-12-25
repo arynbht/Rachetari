@@ -18,7 +18,7 @@ const git = (cwd: string, ...args: string[]) =>
 /** Open the Tasks board, then one card's record. */
 async function openRecord(page: Page, id: string) {
   await page.setViewportSize({ width: 1140, height: 780 });
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   await page
     .getByRole("region", { name: "Board" })
     .getByRole("button", { name: new RegExp(`^${id}`) })

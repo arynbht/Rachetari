@@ -50,9 +50,9 @@ const STATE_LABEL: Record<TaskCard["criteria"][number]["state"], string> = {
 };
 
 const STATE_CLASS: Record<TaskCard["criteria"][number]["state"], string> = {
-  ticked: "border-emerald-500/50 text-emerald-300",
+  ticked: "border-ok/50 text-ok",
   unticked: "border-border text-muted-foreground",
-  untested: "border-amber-500/50 text-amber-300",
+  untested: "border-need/50 text-need",
 };
 
 function List({ items, none }: { items: string[]; none: string }) {
@@ -86,7 +86,7 @@ export function CardTab({
   return (
     <>
       {detail?.error && (
-        <p className="text-sm text-rose-300" role="alert">
+        <p className="text-sm text-bad" role="alert">
           {detail.error}
         </p>
       )}
@@ -194,7 +194,7 @@ export function CommitsTab({
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        {item.source === "done"
+        {item.source === "done" || item.branch === null
           ? "Commits that touched its file"
           : "Commits on its branch, not on the default branch"}
       </p>

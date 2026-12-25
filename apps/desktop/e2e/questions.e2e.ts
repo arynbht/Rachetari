@@ -1,4 +1,4 @@
-// The Questions panel on Now: one row per open question, grouped by card, and
+// The questions on Now: a card's come up one at a time at the top, and
 // "Copy all", which puts them on the clipboard in open-questions.md's format.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
@@ -40,60 +40,51 @@ test.afterEach(async () => {
   fx.remove();
 });
 
-test("the Questions panel shows one row per open question, grouped by card, each with its recommendation", async () => {
+test("a card's questions come up one at a time, each with its recommendation", async () => {
   const { page } = launched;
-  const panel = page.getByRole("region", { name: "Questions", exact: true });
+  const top = page.getByRole("region", { name: "The card on show" });
+  const needs = page.getByRole("region", { name: /^Needs you/ });
 
-  const blocked = panel.getByRole("group", {
-    name: "T-0005 · fix: the export rounds wrong",
-  });
-  await expect(blocked.getByRole("listitem")).toHaveCount(1);
-  await expect(blocked.getByText("Round half up or half even?")).toBeVisible();
-  await expect(blocked.getByText("No recommendation written")).toBeVisible();
+  await needs.getByRole("button", { name: /^T-0005/ }).click();
+  await expect(
+    top.getByRole("heading", { name: "Round half up or half even?" }),
+  ).toBeVisible();
+  await expect(
+    top.getByText("The card doesn't recommend an answer."),
+  ).toBeVisible();
 
-  const shaped = panel.getByRole("group", {
-    name: "T-0014 · feat: answer from the panel",
-  });
-  const rows = shaped.getByRole("listitem");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText("Which file holds the answers?");
-  await expect(rows.nth(0)).toContainText("Recommended: src/answers.ts");
-  await expect(rows.nth(0)).toContainText("src/panel.ts");
-  await expect(rows.nth(0)).toContainText("a new package");
-  await expect(rows.nth(1)).toContainText("Commit, or commit and push?");
-  await expect(rows.nth(1)).toContainText("Recommended: commit only");
-  await expect(panel.getByText("Already answered?")).toHaveCount(0);
+  await needs.getByRole("button", { name: /^T-0014/ }).click();
+  await expect(
+    top.getByText(/^T-0014 Answer from the panel.*question 1 of 2$/),
+  ).toBeVisible();
+  await expect(
+    top.getByRole("heading", { name: "Which file holds the answers?" }),
+  ).toBeVisible();
+  await expect(top).toContainText("Recommended: src/answers.ts");
+  await expect(top).toContainText("Other options: src/panel.ts; a new package");
 
-  // Cards in id order, and Copy all plus only the named answer controls.
-  const headings = await panel
-    .getByRole("heading", { level: 4 })
-    .allTextContents();
-  expect(headings).toEqual([
-    "T-0005 · fix: the export rounds wrong",
-    "T-0014 · feat: answer from the panel",
-  ]);
-  await expect(panel.getByRole("button", { name: "Copy all" })).toBeVisible();
-  const names = await panel.getByRole("button").allTextContents();
-  expect(names.filter((n) => n.trim() === "Copy all")).toHaveLength(1);
-  for (const n of names.filter((n) => n.trim() !== "Copy all"))
-    expect(n).toMatch(/^(Accept all recommended|Accept recommended|Answer)/);
+  await top.getByRole("button", { name: "Next question" }).click();
+  await expect(
+    top.getByRole("heading", { name: "Commit, or commit and push?" }),
+  ).toBeVisible();
+  await expect(top).toContainText("Recommended: commit only");
+  await expect(page.getByText("Already answered?")).toHaveCount(0);
 
-  // Needs you is unchanged: still one question item per card.
-  await expect(page.getByText("5 waiting", { exact: true })).toBeVisible();
+  // Needs you still has one row per card.
+  await expect(
+    page.getByRole("heading", { name: "Needs you 5" }),
+  ).toBeVisible();
 
   const dir = process.env.SCREENSHOT_DIR;
-  if (dir) {
-    await panel.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: join(dir, "questions.png"), fullPage: true });
-  }
+  if (dir) await page.screenshot({ path: join(dir, "questions.png") });
   expect(await runAxe(page)).toEqual([]);
 });
 
 test("Copy all puts every open question on the clipboard in open-questions.md's format", async () => {
   const { app, page } = launched;
   await app.evaluate(({ clipboard }) => clipboard.writeText(""));
-  const panel = page.getByRole("region", { name: "Questions", exact: true });
-  await panel.getByRole("button", { name: "Copy all" }).click();
+  const panel = page.getByRole("region", { name: /^Needs you/ });
+  await panel.getByRole("button", { name: "Copy all questions" }).click();
   await expect(panel.getByRole("status")).toHaveText("Copied");
 
   const expected = [

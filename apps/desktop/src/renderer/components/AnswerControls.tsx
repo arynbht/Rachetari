@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
@@ -9,7 +10,7 @@ import type {
   NowQuestionGroup,
 } from "../../shared/ipc";
 
-// The buttons that answer a card's open questions from the Questions panel, and
+// The buttons that answer a card's open questions from the top of Now, and
 // the diff dialog they share. Every action asks the main process for a preview
 // (nothing is written), shows that diff, and only a confirm applies it. A
 // refusal from the write path is shown with its reason and nothing is applied.
@@ -56,7 +57,8 @@ export function DiffDialog({
   }, [open]);
 
   const diff = stage.at === "review" || stage.at === "applying";
-  return (
+  // In the body, so the dialog has the page's colours and not the card's.
+  return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={titleId}
@@ -64,14 +66,14 @@ export function DiffDialog({
         e.preventDefault();
         if (stage.at !== "applying") onClose();
       }}
-      className="w-[min(40rem,90vw)] rounded-lg border border-border bg-card p-4 text-foreground backdrop:bg-black/60"
+      className="w-[min(40rem,90vw)] rounded-xl bg-background p-5 text-foreground backdrop:bg-black/60"
     >
-      <h3 id={titleId} className="text-sm font-semibold">
+      <h3 id={titleId} className="text-lg font-semibold">
         {title}
       </h3>
       {diff && (
         <>
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             This change to CARD.md is committed only when you confirm.
           </p>
           <pre
@@ -84,7 +86,7 @@ export function DiffDialog({
         </>
       )}
       {stage.at === "refused" && (
-        <p role="alert" className="mt-2 text-sm text-rose-300">
+        <p role="alert" className="mt-2 text-sm text-bad">
           Not applied: {stage.reason}
         </p>
       )}
@@ -109,7 +111,8 @@ export function DiffDialog({
           </Button>
         )}
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 
@@ -162,17 +165,16 @@ function useAnswer(repoPath: string, branch: string) {
   };
 }
 
-const small = "h-7 px-2.5 text-xs";
+/** What was typed and not sent, by question, so looking at another card keeps it. */
+const drafts = new Map<string, string>();
 
 function HeldNote({ by }: { by: string }) {
   return (
-    <span className="text-xs font-normal text-amber-400">
-      Held by {by}: can&apos;t be answered here
-    </span>
+    <span className="text-sm">Held by {by}: can&apos;t be answered here</span>
   );
 }
 
-/** "Accept all recommended" for one card's group. */
+/** "Accept all recommended" for a card with several questions. */
 export function AcceptAll({
   repoPath,
   group,
@@ -189,16 +191,14 @@ export function AcceptAll({
     <>
       <Button
         type="button"
-        size="sm"
-        variant="outline"
-        className={small}
+        size="lg"
+        variant="secondary"
         disabled={a.busy || heldBy !== null}
         onClick={() => void a.start({ kind: "acceptAll" })}
       >
         Accept all recommended
         <span className="sr-only"> for {group.id}</span>
       </Button>
-      {heldBy !== null && <HeldNote by={heldBy} />}
       <DiffDialog
         title={`Accept all recommended answers on ${group.id}`}
         stage={a.stage}
@@ -215,29 +215,37 @@ export function AnswerQuestion({
   group,
   question,
   heldBy,
+  children,
 }: {
   repoPath: string;
   group: NowQuestionGroup;
   question: NowQuestion;
   /** Who holds the card, or null; a held card can't be answered. */
   heldBy: string | null;
+  /** More buttons for the same row. */
+  children?: ReactNode;
 }) {
   const a = useAnswer(repoPath, group.branch);
-  const [typing, setTyping] = useState(false);
-  const [text, setText] = useState("");
-  const inputId = useId();
   const line = questionLine(question);
+  const draftKey = [repoPath, group.branch, line].join("\n");
+  const [text, setText] = useState(drafts.get(draftKey) ?? "");
+  const [typing, setTyping] = useState(text !== "");
+  const inputId = useId();
   const ref = `question ${question.n} on ${group.id}`;
 
+  const type = (next: string) => {
+    setText(next);
+    if (next) drafts.set(draftKey, next);
+    else drafts.delete(draftKey);
+  };
+
   return (
-    <div className="space-y-2 pt-1">
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         {question.recommended !== null && (
           <Button
             type="button"
-            size="sm"
-            variant="outline"
-            className={small}
+            size="lg"
             disabled={a.busy || heldBy !== null}
             onClick={() => void a.start({ kind: "accept", question: line })}
           >
@@ -247,42 +255,37 @@ export function AnswerQuestion({
         )}
         <Button
           type="button"
-          size="sm"
-          variant="outline"
-          className={small}
+          size="lg"
+          variant={question.recommended === null ? "default" : "secondary"}
           disabled={heldBy !== null}
           aria-expanded={typing}
           onClick={() => setTyping((t) => !t)}
         >
-          Answer<span className="sr-only"> {ref}</span>
+          Write an answer<span className="sr-only"> to {ref}</span>
         </Button>
-        {heldBy !== null && <HeldNote by={heldBy} />}
+        {children}
       </div>
+      {heldBy !== null && <HeldNote by={heldBy} />}
       {typing && (
         <form
-          className="space-y-1"
+          className="max-w-xl space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (text.trim())
               void a.start({ kind: "text", question: line, text: text.trim() });
           }}
         >
-          <label htmlFor={inputId} className="block text-xs">
-            Your answer to {ref}
+          <label htmlFor={inputId} className="block text-sm font-semibold">
+            Your answer<span className="sr-only"> to {ref}</span>
           </label>
           <textarea
             id={inputId}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => type(e.target.value)}
             rows={2}
-            className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full rounded-md border border-input bg-quiet px-3 py-2 text-[15px] text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
           />
-          <Button
-            type="submit"
-            size="sm"
-            className={small}
-            disabled={a.busy || !text.trim()}
-          >
+          <Button type="submit" disabled={a.busy || !text.trim()}>
             Review answer
           </Button>
         </form>

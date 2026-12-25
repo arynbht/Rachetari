@@ -75,9 +75,9 @@ function Load({ count, limit }: { count: number; limit: number | null }) {
     return <span className="font-normal text-muted-foreground">{count}</span>;
   const tone =
     count > limit
-      ? "text-rose-300"
+      ? "text-bad"
       : count === limit
-        ? "text-amber-300"
+        ? "text-need"
         : "text-muted-foreground";
   return (
     <span className={`flex items-center gap-1.5 font-normal ${tone}`}>
@@ -88,8 +88,8 @@ function Load({ count, limit }: { count: number; limit: number | null }) {
             className={`h-1.5 w-1.5 rounded-full ${
               i < count
                 ? count > limit
-                  ? "bg-rose-400"
-                  : "bg-sky-400"
+                  ? "bg-bad"
+                  : "bg-run"
                 : "bg-muted-foreground/30"
             }`}
           />
@@ -117,10 +117,21 @@ export function StageHeading({
   return (
     <h4
       id={id}
-      className="flex items-center justify-between gap-2 px-1 text-xs font-semibold"
+      className="flex items-center justify-between gap-2 px-1 text-[13px] font-semibold"
     >
       {label} <Load count={count} limit={limit} />
     </h4>
+  );
+}
+
+/** The cards that must land before this one, each marked once it has. */
+export function DependsOn({ item }: { item: TaskItem }) {
+  if (item.dependsOn.length === 0) return null;
+  return (
+    <span className="text-muted-foreground">
+      After{" "}
+      {item.dependsOn.map((d) => (d.done ? `${d.id} (done)` : d.id)).join(", ")}
+    </span>
   );
 }
 
@@ -130,7 +141,7 @@ export function NeedLabels({ item, all }: { item: TaskItem; all?: boolean }) {
     ? item.needs
     : item.needs.filter((n) => n.kind !== "unreadable" && n.kind !== "merge");
   return shown.map((n) => (
-    <span key={`${n.kind}:${n.todo}`} className="font-medium text-amber-300">
+    <span key={`${n.kind}:${n.todo}`} className="font-medium text-need">
       {n.label}
     </span>
   ));
@@ -147,7 +158,7 @@ export function HistoryLink({
     <button
       type="button"
       onClick={onOpenHistory}
-      className="rounded text-xs font-normal text-sky-300 underline underline-offset-2 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="rounded text-xs font-normal text-run underline underline-offset-2 hover:text-run focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       History
     </button>

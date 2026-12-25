@@ -2,52 +2,165 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Figtree, shipped with the app (fonts/OFL.txt). */
+@font-face {
+  font-family: "Figtree";
+  src: url("./fonts/figtree-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Figtree";
+  src: url("./fonts/figtree-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @layer base {
-  /* Light palette (default). The desktop shell applies `.dark` on <html> per the
-     user's theme setting (system/light/dark); the dark values live under `.dark`. */
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    /* Darker than sky-500 so white text clears WCAG AA (4.5:1) on buttons. */
-    --primary: 201 90% 34%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 40%;
-    --accent: 210 40% 94%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 88%;
-    --input: 214 32% 88%;
-    --ring: 199 89% 48%;
-    --radius: 0.5rem;
+  /* Every colour in the shell is one of these, as r g b. A state has three:
+     its text (need), its tint for a row, and its strong colour for the top of
+     Now. DESIGN.md says what each one means. */
+  :root,
+  .tone-page {
+    --background: 255 255 255;
+    --foreground: 26 28 34;
+    --card: 246 247 249;
+    --card-foreground: 26 28 34;
+    --primary: 26 28 34;
+    --primary-foreground: 255 255 255;
+    --secondary: 236 239 244;
+    --secondary-foreground: 26 28 34;
+    --muted: 236 239 244;
+    --muted-foreground: 76 82 98;
+    --accent: 236 239 244;
+    --accent-foreground: 26 28 34;
+    --destructive: 179 38 30;
+    --destructive-foreground: 255 255 255;
+    --border: 217 221 229;
+    --input: 134 141 156;
+    --ring: 21 87 168;
+    --quiet: 236 239 244;
+
+    --need: 122 82 0;
+    --need-tint: 255 238 194;
+    --need-strong: 255 201 77;
+    --run: 21 87 168;
+    --run-tint: 214 234 255;
+    --run-strong: 159 205 255;
+    --next-tint: 236 239 244;
+    --next-strong: 236 239 244;
+    --ok: 29 107 65;
+    --ok-tint: 213 241 223;
+    --ok-strong: 164 223 188;
+    --bad: 179 38 30;
+    --bad-tint: 255 226 221;
     color-scheme: light;
   }
 
-  .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 96%;
-    --card: 222 40% 10%;
-    --card-foreground: 210 40% 96%;
-    /* Darker than sky-500 so white text clears WCAG AA (4.5:1) on buttons. */
-    --primary: 201 90% 34%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 217 33% 15%;
-    --muted-foreground: 215 20% 72%;
-    --accent: 217 33% 20%;
-    --accent-foreground: 210 40% 96%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217 33% 20%;
-    --input: 217 33% 20%;
-    --ring: 199 89% 48%;
+  .dark,
+  .dark .tone-page {
+    --background: 22 24 29;
+    --foreground: 238 240 244;
+    --card: 31 34 41;
+    --card-foreground: 238 240 244;
+    --primary: 238 240 244;
+    --primary-foreground: 22 24 29;
+    --secondary: 42 46 55;
+    --secondary-foreground: 238 240 244;
+    --muted: 42 46 55;
+    --muted-foreground: 185 191 204;
+    --accent: 42 46 55;
+    --accent-foreground: 238 240 244;
+    --destructive: 179 38 30;
+    --destructive-foreground: 255 255 255;
+    --border: 52 56 67;
+    --input: 118 125 141;
+    --ring: 159 205 255;
+    --quiet: 58 63 75;
+
+    --need: 247 194 74;
+    --need-tint: 75 61 23;
+    --need-strong: 247 194 74;
+    --run: 159 205 255;
+    --run-tint: 31 58 88;
+    --run-strong: 127 176 230;
+    --next-tint: 42 46 55;
+    --next-strong: 42 46 55;
+    --ok: 143 214 174;
+    --ok-tint: 31 69 49;
+    --ok-strong: 127 199 157;
+    --bad: 255 157 148;
+    --bad-tint: 84 38 35;
     color-scheme: dark;
+  }
+
+  /* On a strong colour the text is ink in both themes, so everything placed
+     there (buttons, notes, focus rings) reads these instead. */
+  [data-tone="need"],
+  [data-tone="run"],
+  [data-tone="ok"] {
+    --foreground: 26 28 34;
+    --muted-foreground: 50 54 64;
+    --primary: 26 28 34;
+    --primary-foreground: 255 255 255;
+    --border: 26 28 34;
+    --input: 63 67 78;
+    --ring: 26 28 34;
+    --need: 26 28 34;
+    --run: 26 28 34;
+    --ok: 26 28 34;
+    --bad: 122 20 14;
+    color: rgb(var(--foreground));
+  }
+  [data-tone="need"] {
+    --quiet: 255 228 165;
+    --muted: 255 228 165;
+    background-color: rgb(var(--need-strong));
+  }
+  [data-tone="run"] {
+    --quiet: 212 232 255;
+    --muted: 212 232 255;
+    background-color: rgb(var(--run-strong));
+  }
+  [data-tone="ok"] {
+    --quiet: 214 241 225;
+    --muted: 214 241 225;
+    background-color: rgb(var(--ok-strong));
+  }
+  [data-tone="next"] {
+    --quiet: 255 255 255;
+    background-color: rgb(var(--next-strong));
+  }
+  .dark [data-tone="next"] {
+    --quiet: 58 63 75;
+  }
+
+  /* The sheet under a coloured top: the page's own colours again. */
+  .tone-page {
+    background-color: rgb(var(--background));
+    color: rgb(var(--foreground));
+  }
+
+  /* Thin scrollbars in the page's own colours, with no track of their own. */
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 12px;
+    background: rgb(var(--input)) content-box;
+  }
+  ::-webkit-scrollbar-corner,
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::selection {
+    background: rgb(var(--run-strong) / 0.55);
   }
 
   * {
@@ -55,7 +168,8 @@
   }
 
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
+    font-variant-numeric: tabular-nums;
   }
 
   /* Honor the OS "reduce motion" setting: no spinners/transitions/smooth scroll. */
@@ -97,7 +211,7 @@
     @apply my-1;
   }
   .doc-prose a {
-    @apply text-sky-400 underline;
+    @apply text-run underline;
   }
   .doc-prose code {
     @apply rounded bg-muted px-1 py-0.5 text-xs;

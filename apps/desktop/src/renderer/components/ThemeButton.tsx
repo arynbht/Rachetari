@@ -5,7 +5,7 @@ import { applyTheme } from "@/lib/theme";
 
 import type { Theme } from "../../shared/ipc";
 
-// The shell's one setting, as a sidebar button: each click moves to the next
+// The shell's one setting, as an icon in the header: each click moves to the next
 // theme (dark, light, system), applies it at once and saves it.
 
 const NEXT: Record<Theme, Theme> = {
@@ -30,9 +30,9 @@ export function ThemeButton({
   const Icon = ICON[theme];
   return (
     <Button
-      size="sm"
+      size="icon"
       variant="ghost"
-      className="w-full justify-start"
+      title={`Theme: ${LABEL[theme]}`}
       aria-label={`Theme: ${LABEL[theme]}. Change to ${LABEL[NEXT[theme]]}`}
       onClick={() => {
         const next = NEXT[theme];
@@ -43,8 +43,8 @@ export function ThemeButton({
           .catch(() => undefined);
       }}
     >
-      <Icon className="h-4 w-4" />
-      Theme: {LABEL[theme]}
+      <Icon className="h-[18px] w-[18px]" aria-hidden />
+      <span className="sr-only">Theme: {LABEL[theme]}</span>
     </Button>
   );
 }

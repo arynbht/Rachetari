@@ -62,7 +62,7 @@ async function headerShot(
 
 test("shows fetched N s ago, and it ticks", async () => {
   const page = await open();
-  for (const tab of ["Now", "Tasks", "Checklist"]) {
+  for (const tab of ["Now", "Cards", "Health"]) {
     await showTab(page, tab);
     const fetched = panel(page, tab).getByText(FETCHED);
     await expect(fetched).toBeVisible();
@@ -80,7 +80,7 @@ test("a failing fetch shows in the header", async () => {
   execFileSync("git", ["remote", "add", "gone", missing], { cwd: fx.repo });
   const page = await open();
 
-  for (const tab of ["Now", "Tasks", "Checklist"]) {
+  for (const tab of ["Now", "Cards", "Health"]) {
     await showTab(page, tab);
     await expect(
       panel(page, tab).getByText(/^fetch failed: .*no-such-remote/),
@@ -96,7 +96,9 @@ test("a failing fetch shows in the header", async () => {
 
 test("a card pushed to the origin shows after the next background fetch, without reopening the repo", async () => {
   const page = await open({ RACHETARI_FETCH_INTERVAL_MS: "1000" });
-  await expect(page.getByText("4 waiting", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Needs you 4" }),
+  ).toBeVisible();
   await expect(panel(page, "Now").getByText(FETCHED)).toBeVisible();
 
   fx.pushToOrigin(
@@ -108,7 +110,7 @@ test("a card pushed to the origin shows after the next background fetch, without
       gate: "needs you",
     }),
   );
-  await expect(page.getByText("5 waiting", { exact: true })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Needs you 5" })).toBeVisible({
     timeout: 20_000,
   });
   expect(await runAxe(page)).toEqual([]);

@@ -322,3 +322,21 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
     Mermaid and the Settings page; the theme is a sidebar button.
 - **Reverse:** drop step 0 from `kit/setup/templates/skills/plan/SKILL.md` and the
   `map` subcommand from `plan.mjs`; revert the desktop commit.
+
+## D-26 · owner, 2026-12-25 · The shell overhaul
+
+- **Question:** The shell showed none of a run's cards, and the owner found it hard to
+  use and bland. Asked: lift the freeze on shell views for this plan; let the shell start
+  and resume runs; and let it depend on this repo's card and runner packages.
+- **Chose:** yes to all. The owner: "I agree with the 4 questions you have posed, and you
+  can go. All I ask for is an appropriate UI developed through the Impeccable, Taste, and
+  Emil Kowalski skill for the shell so it doesn't look so bland, if possible".
+- **The look:** the owner picked it from pictures: "I like both B and C, is there a merge
+  that can happen there?", then of the merge, "Yes, build this one". One card at the top
+  in the colour of what it needs, and the board under it. The rules are in `DESIGN.md`.
+- **The checklist stays whole.** The owner: "I don't want to lose those since they keep a
+  constant reminder of all the checks that need to be present". The Checklist tab is now
+  Health with every line, and Now shows all fifteen areas at all times.
+- **How the skills were used:** their text only, as D-20 says. None of their scripts ran
+  and nothing was copied in from them. The Emil Kowalski skills are `skills/motion/`.
+- **Reverse:** revert the Phase 7 PRs; put the freeze lines back in `SCOPE.md`.

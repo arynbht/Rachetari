@@ -42,6 +42,8 @@ import {
   SettingsSaveRequest,
   SettingsView,
   ShellStatus,
+  ShotsRequest,
+  ShotsView,
   TaskDetail,
   TaskDetailRequest,
   TasksRequest,
@@ -64,7 +66,11 @@ import {
 import { readHistory, readNight } from "./engine/history";
 import { readHome } from "./engine/home";
 import { itemKey, NowHub } from "./engine/now";
+import { registerRunAnswer } from "./engine/run-answer";
+import { registerRunStart, runCommand, RunStarter } from "./engine/run-start";
+import { readShots } from "./engine/shots";
 import { taskDetail, tasksState } from "./engine/tasks";
+import { RunProcesses } from "./kit/run-process";
 import { fetchRepo } from "./kit/source";
 import { registeredRepo } from "./store/registered";
 import { addRepo, listRepos, removeRepo } from "./store/repos";
@@ -117,6 +123,7 @@ const NEEDS_YOU_ASK: Record<NeedsYouItem["kind"], string> = {
   approve: "approve the card",
   question: "answer a question",
   held: "it was held overnight",
+  "run-held": "the runner held it",
   merge: "a PR to merge",
   unreadable: "its card can't be read",
 };
@@ -155,7 +162,10 @@ const noticeKey = (repoPath: string, key: string) => `${repoPath}\0${key}`;
 
 /** Tell the person, through the OS, that something new waits on them. */
 function notifyNeedsYou(repoPath: string, item: NeedsYouItem): void {
-  const title = `${item.id} needs you: ${NEEDS_YOU_ASK[item.kind]}`;
+  const ask = item.answered
+    ? "resume the run, its question is answered"
+    : NEEDS_YOU_ASK[item.kind];
+  const title = `${item.id} needs you: ${ask}`;
   if (isE2E) {
     e2eNotices.push({ repoPath, id: item.id, title });
     return;
@@ -189,6 +199,10 @@ function push(channel: string, schema: ZodType, payload: unknown): void {
     );
 }
 
+/** Rachetari's own command, which starts and plans runs, and the runs it has going. */
+const runner = runCommand(isE2E, app.getAppPath());
+const runProcesses = new RunProcesses();
+
 /** Every sidebar repo's kit files, watched while the window is open (see engine/now). */
 const nowHub = new NowHub({
   onState: (state) => {
@@ -207,6 +221,11 @@ const nowHub = new NowHub({
   },
   onBadges: (badges) => push(IpcChannel.NowBadgesUpdate, NowBadges, badges),
   onNew: notifyNeedsYou,
+  // The e2e seeds runs that never had a process, so there it takes a command.
+  runAlive:
+    isE2E && !runner
+      ? undefined
+      : (repo, heardAt) => runProcesses.alive(repo, heardAt),
   onGone: withdrawNotice,
 });
 
@@ -325,10 +344,12 @@ function openExternalIfAllowed(url: string): void {
 
 function createWindow(): void {
   const window = new BrowserWindow({
-    width: 1140,
-    height: 780,
+    width: 1280,
+    height: 800,
+    minWidth: 860,
+    minHeight: 560,
     show: false,
-    backgroundColor: "#0b0f17",
+    backgroundColor: "#16181d",
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
       contextIsolation: true,
@@ -420,6 +441,16 @@ function createWindow(): void {
  */
 async function registered(asked: string): Promise<string> {
   return registeredRepo(asked, await listRepos());
+}
+
+function registerRunFiles(): void {
+  registerRunAnswer(ipcMain, registered);
+  registerRunStart(ipcMain, registered, new RunStarter(runner, runProcesses));
+  ipcMain.handle(IpcChannel.ShotsGet, async (_event, raw: unknown) => {
+    const { repoPath: asked, cardId } = ShotsRequest.parse(raw);
+    const repoPath = await registered(asked);
+    return ShotsView.parse(await readShots(repoPath, cardId));
+  });
 }
 
 function registerIpcHandlers(): void {
@@ -538,6 +569,7 @@ function registerIpcHandlers(): void {
     return readDoc(repoPath, path);
   });
 
+  registerRunFiles();
   ipcMain.handle(IpcChannel.MapGet, async (_event, raw: unknown) => {
     const { repoPath: asked } = MapGetRequest.parse(raw);
     const repoPath = await registered(asked);

@@ -2,9 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
+import type { Tone } from "@/lib/now-cards";
+import { cardsSay } from "@/lib/tones";
 
 import type { TasksState } from "../../shared/ipc";
 import { DisplayBranchLine } from "./DisplayBranch";
+import { Page } from "./Page";
 import { Board } from "./tasks/Board";
 import { NeedsList } from "./tasks/NeedsMe";
 import { TaskRecord } from "./tasks/Record";
@@ -15,8 +18,8 @@ import { SelectedList } from "./tasks/SelectedList";
 // for, its criteria, what it may touch, its skills, decisions, questions,
 // evidence and the commits on its branch. "Needs me" narrows it to the cards
 // waiting on the owner. All of it is read from the repo's cards (on every
-// card/* branch, this machine's and the remote's), the backlog's "Next up" and
-// cards/done/. Nothing here writes.
+// card/* branch, this machine's and the remote's, and in cards/), the runner's
+// run, the backlog's "Next up" and cards/done/. Nothing here writes.
 
 /**
  * The height that takes an element from where it starts to the bottom of the
@@ -51,12 +54,14 @@ export function Tasks({
   repoPath,
   focus,
   onOpenHistory,
+  onTone,
 }: {
   repoPath: string;
   /** A card to open, from elsewhere (the Now view); `seq` reopens it. */
   focus?: { id: string; seq: number } | null;
   /** Opens the History tab, from the Done band's link. */
   onOpenHistory?: (() => void) | undefined;
+  onTone: (tone: Tone) => void;
 }) {
   const [state, setState] = useState<TasksState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -136,99 +141,89 @@ export function Tasks({
     setSelected(null);
   };
 
-  return (
-    <div
-      ref={rootRef}
-      className="space-y-3"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && current) {
-          event.preventDefault();
-          closeCard();
-        }
-      }}
+  const needsMe = (
+    <Button
+      type="button"
+      variant={needsOnly ? "default" : "secondary"}
+      aria-pressed={needsOnly}
+      onClick={() => setNeedsOnly((on) => !on)}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-3">
-            <h2 className="text-lg font-semibold leading-7">Tasks</h2>
-            <div>
-              <DisplayBranchLine display={state?.display} />
+      Needs me <span className="font-medium tabular-nums">{waiting}</span>
+    </Button>
+  );
+
+  return (
+    <Page
+      name="Cards"
+      says={cardsSay(state?.ready ? items : null)}
+      onTone={onTone}
+      width="max-w-[1280px]"
+      about={<DisplayBranchLine display={state?.display} />}
+      aside={needsMe}
+      compact={current !== null}
+    >
+      <div
+        ref={rootRef}
+        className="space-y-3"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && current) {
+            event.preventDefault();
+            closeCard();
+          }
+        }}
+      >
+        {(error ?? state?.error) && (
+          <p
+            className="rounded-lg bg-bad-tint px-3.5 py-2.5 text-sm text-bad"
+            role="alert"
+          >
+            {error ?? state?.error}
+          </p>
+        )}
+
+        {(state === null || !state.ready) && !error ? (
+          <p className="text-sm text-muted-foreground">Reading cards…</p>
+        ) : items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No cards in this repository yet. Run <code>/setup</code> once, then
+            start one with <code>/card</code> in Claude Code.
+          </p>
+        ) : current ? (
+          <div className="grid grid-cols-[minmax(0,17rem)_minmax(0,1fr)] gap-3">
+            <SelectedList
+              items={items}
+              current={current}
+              needsOnly={needsOnly}
+              height={height}
+              onSelect={setSelected}
+              onOpenHistory={onOpenHistory}
+            />
+            <div
+              ref={paneRef}
+              data-pane="record"
+              className="min-h-0 min-w-0 overflow-y-auto rounded-lg"
+              style={height === null ? undefined : { height }}
+            >
+              {/* key keeps one card's record off another's. */}
+              <TaskRecord
+                key={current.key}
+                repoPath={repoPath}
+                item={current}
+              />
             </div>
           </div>
-          {/* With a card open, the list says its own keys: the record keeps
-              the room. */}
-          {!current && (
-            <p className="text-xs text-muted-foreground">
-              Every card against the line&apos;s limits. Arrow keys move between
-              cards, Enter opens one, Escape brings the board back.
-            </p>
-          )}
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant={needsOnly ? "default" : "outline"}
-          aria-pressed={needsOnly}
-          onClick={() => setNeedsOnly((on) => !on)}
-        >
-          Needs me{" "}
-          <span
-            className={`rounded-full px-1.5 text-xs font-medium tabular-nums ${
-              needsOnly ? "bg-background/30" : "bg-amber-500/20 text-amber-300"
-            }`}
-          >
-            {waiting}
-          </span>
-        </Button>
-      </div>
-
-      {(error ?? state?.error) && (
-        <p
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-rose-300"
-          role="alert"
-        >
-          {error ?? state?.error}
-        </p>
-      )}
-
-      {(state === null || !state.ready) && !error ? (
-        <p className="text-sm text-muted-foreground">Reading cards…</p>
-      ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No cards in this repository yet. Run <code>/setup</code> once, then
-          start one with <code>/card</code> in Claude Code.
-        </p>
-      ) : current ? (
-        <div className="grid grid-cols-[minmax(0,17rem)_minmax(0,1fr)] gap-3">
-          <SelectedList
+        ) : needsOnly ? (
+          <NeedsList items={items} onSelect={setSelected} />
+        ) : (
+          <Board
             items={items}
-            current={current}
-            needsOnly={needsOnly}
-            height={height}
+            nextUpOpen={nextUpOpen}
+            onToggleNextUp={() => setNextUpOpen((open) => !open)}
             onSelect={setSelected}
             onOpenHistory={onOpenHistory}
           />
-          <div
-            ref={paneRef}
-            data-pane="record"
-            className="min-h-0 min-w-0 overflow-y-auto rounded-lg"
-            style={height === null ? undefined : { height }}
-          >
-            {/* key keeps one card's record off another's. */}
-            <TaskRecord key={current.key} repoPath={repoPath} item={current} />
-          </div>
-        </div>
-      ) : needsOnly ? (
-        <NeedsList items={items} onSelect={setSelected} />
-      ) : (
-        <Board
-          items={items}
-          nextUpOpen={nextUpOpen}
-          onToggleNextUp={() => setNextUpOpen((open) => !open)}
-          onSelect={setSelected}
-          onOpenHistory={onOpenHistory}
-        />
-      )}
-    </div>
+        )}
+      </div>
+    </Page>
   );
 }

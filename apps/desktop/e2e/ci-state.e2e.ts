@@ -20,7 +20,7 @@ const FAKE = join(
 const GITHUB_URL = "https://github.com/acme/kit.git";
 const SHA = "a1b1ca7abbf00a895ef3ff2b9f4cd304ec0e44fd";
 const SHA2 = "b2c2d8b0a1b2c3d4e5f60718293a4b5c6d7e8f90";
-const TABS = ["Now", "Tasks", "Checklist"];
+const TABS = ["Now", "Cards", "Health"];
 
 let fx: KitFixture;
 let scratch: string;
@@ -144,7 +144,7 @@ test("shows a failing run after the next background fetch", async () => {
   await expect(failed).toBeVisible({ timeout: 20_000 });
   // The state, not the whole line, takes the warning colour.
   await expect(failed.getByText("failed", { exact: true })).toHaveClass(
-    /text-amber-400/,
+    /text-need/,
   );
   await shownInEveryTab(page, "CI on develop: failed · b2c2d8b");
   await headerShot(page, "ci-failed.png");
@@ -155,7 +155,9 @@ test("not signed in: the quiet line, and the rest of the view works", async () =
   await shownInEveryTab(page, "CI unknown: gh not signed in");
   // The rest of the view still reads: Now's waiting count is there.
   await showTab(page, "Now");
-  await expect(page.getByText(/^\d+ waiting$/).first()).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /^Needs you \d+$/ }),
+  ).toBeVisible();
   await headerShot(page, "ci-needs-gh.png");
 });
 

@@ -12,14 +12,18 @@ import {
 
 import { Card } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
+import { FILL, itemTone } from "@/lib/tones";
+import { ago, useNow } from "@/lib/time";
 
 import type {
   TaskCard,
   TaskDetail as TaskDetailView,
   TaskItem,
 } from "../../../shared/ipc";
+import { RunStepLabel } from "../RunPanel";
 import { MarkReady } from "./MarkReady";
 import { CardTab, CommitsTab, EvidenceTab } from "./RecordTabs";
+import { DependsOn } from "./stages";
 
 /** The PR as the header says it: its number and where it stands. */
 function prLine(item: TaskItem): string {
@@ -56,15 +60,11 @@ function OpenQuestions({
   const id = useId();
   const count = `${questions.length} open question${questions.length === 1 ? "" : "s"}`;
   return (
-    <div
-      role="group"
-      aria-labelledby={id}
-      className="rounded-lg border border-amber-500/40 bg-amber-500/[0.06]"
-    >
-      <h4 id={id} className="px-3 pt-2.5 text-sm font-semibold text-amber-300">
+    <div role="group" aria-labelledby={id} className="rounded-lg bg-need-tint">
+      <h4 id={id} className="px-3 pt-2.5 text-sm font-semibold text-need">
         {count}
       </h4>
-      <ol className="divide-y divide-amber-500/15">
+      <ol className="divide-y divide-need/20">
         {questions.map((q) => (
           <li key={q.n} className="flex gap-3 px-3 py-2">
             <span
@@ -77,9 +77,7 @@ function OpenQuestions({
               <p className="text-sm">{q.ask}</p>
               {q.recommended !== null ? (
                 <p className="text-xs">
-                  <span className="font-medium text-emerald-400">
-                    Recommended:
-                  </span>{" "}
+                  <span className="font-medium text-ok">Recommended:</span>{" "}
                   {q.recommended}
                 </p>
               ) : (
@@ -97,11 +95,28 @@ function OpenQuestions({
         ))}
       </ol>
       {todo && (
-        <p className="border-t border-amber-500/15 px-3 py-2 text-xs text-muted-foreground">
+        <p className="border-t border-need/20 px-3 py-2 text-xs text-muted-foreground">
           {todo}
         </p>
       )}
     </div>
+  );
+}
+
+/** The card in the runner's run: its step and cost, then its last event. */
+function RunLine({ run }: { run: NonNullable<TaskItem["run"]> }) {
+  const now = useNow(true);
+  return (
+    <>
+      <RunStepLabel run={run} />
+      {run.last && (
+        <span className="text-muted-foreground">
+          {" "}
+          · last: {run.last.text}
+          {run.last.at && `, ${ago(run.last.at, now)}`}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -120,7 +135,7 @@ function RecordHeader({
   return (
     <div
       data-record="header"
-      className="shrink-0 space-y-2 border-b border-border/60 px-4 py-3"
+      className={`shrink-0 space-y-2 px-4 py-3 ${item.unreadable ? "bg-bad-tint" : FILL[itemTone(item)]}`}
     >
       <div className="flex items-start justify-between gap-3">
         <h3 className="min-w-0 break-words text-base font-semibold leading-6">
@@ -136,8 +151,26 @@ function RecordHeader({
         <HeaderField label="Held by">{item.heldBy ?? "nobody"}</HeaderField>
         <HeaderField label="PR">{prLine(item)}</HeaderField>
         <HeaderField label="Branch">
-          {item.branch ?? (item.source === "done" ? "cards/done/" : "—")}
+          {item.branch ??
+            item.file ??
+            (item.source === "done" ? "cards/done/" : "—")}
         </HeaderField>
+        {item.run && (
+          <>
+            <dt className="text-muted-foreground">Run</dt>
+            <dd className="col-span-3 min-w-0 break-words">
+              <RunLine run={item.run} />
+            </dd>
+          </>
+        )}
+        {item.dependsOn.length > 0 && (
+          <>
+            <dt className="text-muted-foreground">Depends</dt>
+            <dd className="col-span-3 min-w-0 break-words">
+              <DependsOn item={item} />
+            </dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Next step</dt>
         <dd
           ref={stepRef}
@@ -158,15 +191,14 @@ function RecordWaits({ waits }: { waits: TaskItem["needs"] }) {
       {waits.map((n) => (
         <li
           key={`${n.kind}:${n.todo}`}
-          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/[0.06] px-3 py-2 text-xs"
+          className="flex items-start gap-2 rounded-lg bg-need-tint px-3 py-2 text-xs"
         >
           <CircleAlert
-            className="mt-0.5 size-3.5 shrink-0 text-amber-300"
+            className="mt-0.5 size-3.5 shrink-0 text-need"
             aria-hidden
           />
           <span className="min-w-0 flex-1 break-words">
-            <span className="font-medium text-amber-300">{n.label}:</span>{" "}
-            {n.todo}
+            <span className="font-medium text-need">{n.label}:</span> {n.todo}
           </span>
         </li>
       ))}
@@ -296,7 +328,7 @@ export function TaskRecord({
         className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3"
       >
         {error && (
-          <p className="text-sm text-rose-300" role="alert">
+          <p className="text-sm text-bad" role="alert">
             {error}
           </p>
         )}
@@ -333,7 +365,7 @@ export function TaskRecord({
                   onClick={() => setTab(t.id)}
                   className={`-mb-px border-b-2 px-0.5 pb-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     tab === t.id
-                      ? "border-sky-400 text-foreground"
+                      ? "border-run text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground"
                   }`}
                 >

@@ -78,6 +78,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@arynbht/rachetari-runner':
+        specifier: workspace:*
+        version: link:../../packages/runner
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0

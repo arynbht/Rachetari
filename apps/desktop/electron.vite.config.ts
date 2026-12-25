@@ -8,9 +8,22 @@ import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 // node dependencies (the engine and its transitive deps) out of the main/preload
 // bundles so they load from node_modules at runtime — which is also what lets
 // electron-builder package them later (M5.11).
+const source = (name: string) =>
+  fileURLToPath(
+    new URL(`../../packages/${name}/src/index.ts`, import.meta.url),
+  );
+
 export default defineConfig({
   main: {
+    // The runner is bundled from its source, so a build needs no dist of it and
+    // the packaged app carries no workspace package.
     plugins: [externalizeDepsPlugin()],
+    resolve: {
+      alias: {
+        "@arynbht/rachetari-runner": source("runner"),
+        "@arynbht/rachetari-card": source("card"),
+      },
+    },
   },
   preload: {
     // A sandboxed preload runs as CommonJS and can only require('electron') —

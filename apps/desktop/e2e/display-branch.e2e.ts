@@ -37,7 +37,7 @@ const panel = (page: Page, tab: string) =>
 
 /** Each of Now, Tasks and Checklist names `branch` under its title. */
 async function expectShowing(page: Page, branch: string): Promise<void> {
-  for (const tab of ["Now", "Tasks", "Checklist"]) {
+  for (const tab of ["Now", "Cards", "Health"]) {
     await page.getByRole("tab", { name: tab }).click();
     await expect(
       page.getByRole("heading", { level: 2, name: tab }),
@@ -69,7 +69,7 @@ test("shows develop, ahead of origin, in the header of Now, Tasks and Checklist"
   await expect(page.getByText(DIVERGED)).toHaveCount(0);
 
   // Tasks shows local develop's Next up, not origin's.
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   const board = page.getByRole("region", { name: "Board" });
   await expect(board.getByText("From this machine")).toBeVisible();
   await expect(board.getByText("From origin")).toHaveCount(0);
@@ -92,7 +92,7 @@ test("shows develop, ahead of origin, in the header of Now, Tasks and Checklist"
 test("a commit to local develop shows in Tasks without a fetch", async () => {
   fx.commitOnDevelop("local", "BACKLOG.md", backlogWith("First on develop"));
   const page = await open();
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   const board = page.getByRole("region", { name: "Board" });
   await expect(board.getByText("First on develop")).toBeVisible();
 
@@ -102,7 +102,7 @@ test("a commit to local develop shows in Tasks without a fetch", async () => {
   });
   await expect(board.getByText("First on develop")).toHaveCount(0);
   await expect(
-    panel(page, "Tasks").getByText("showing develop", { exact: true }),
+    panel(page, "Cards").getByText("showing develop", { exact: true }),
   ).toBeVisible();
   expect(await runAxe(page)).toEqual([]);
 });
@@ -121,11 +121,11 @@ test("warns when local and origin develop have diverged", async () => {
   const page = await open();
 
   await expectShowing(page, "develop");
-  for (const tab of ["Now", "Tasks", "Checklist"]) {
+  for (const tab of ["Now", "Cards", "Health"]) {
     await page.getByRole("tab", { name: tab }).click();
     await expect(panel(page, tab).getByText(DIVERGED)).toBeVisible();
   }
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   await expect(
     page.getByRole("region", { name: "Board" }).getByText("Mine"),
   ).toBeVisible();

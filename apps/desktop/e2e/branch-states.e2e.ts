@@ -64,7 +64,7 @@ test.afterEach(async () => {
 
 test("Tasks greys a drafting branch and shows a done branch under Done", async () => {
   const { page } = launched;
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Cards" }).click();
   const board = page.getByRole("region", { name: "Board" });
   await expect(board.locator("h4")).toHaveText([
     /^Next up 2\b/,

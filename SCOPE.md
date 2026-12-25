@@ -168,8 +168,8 @@ get a review packet per card and a digest.
 - Tool problems are parked with `[tool]`, never fixed during a run.
 - The report is written after every merge, so a crash loses nothing, and a run resumes
   where it stopped.
-- A card a builder stopped with a question carries on once I answer: I fill in its answer
-  in `.rachetari/questions.md`, and `rachetari run --resume` (a plan first, then `--go`)
+- A card a builder stopped with a question carries on once I answer: I answer it on the
+  shell's Now, or in `.rachetari/questions.md`, and `rachetari run --resume` (a plan first, then `--go`)
   gives the next builder the question and my answer, on the card's own branch. A question
   I left open stays held.
 
@@ -234,7 +234,7 @@ Claude Code sessions, not by this repo's own card process** (owner, 2026-12-02).
 work package is one branch, `refit/<wp>-<slug>`, and one PR into `develop` that I merge.
 
 **Freeze until Phase 8:** no runs of the line or night mode on this repo, and no new
-shell views.
+shell views except the overhaul in Phase 7 (owner, 2026-12-25, D-26).
 
 Phase 8 is the full audit: the refit's `/setup` and guidelines run on Rachetari itself,
 and its findings are the first cards Rachetari builds for itself. The done tests run
@@ -252,8 +252,8 @@ Not built, not extended, not fixed:
 - Team, roles, client repos, eject, GitHub App features, billing.
 - The posture catalog's engine and the nine gates. Only its list of controls feeds the
   checklist.
-- New shell views, or shell logic that doesn't read the files above or the runner's
-  events.
+- New shell views beyond Phase 7's, or shell logic that doesn't read the files above or
+  the runner's records.
 - Signed ledgers. Git history and the run reports are the record.
 - More than 3 lanes, army mode, Managed Agents, a merge queue.
 
