@@ -29,6 +29,10 @@ function setup(
   const files = new Map<string, string>(
     Object.entries({
       "/r/app/rachetari.json": JSON.stringify(o.rj ?? RJ),
+      "/r/app/package.json": JSON.stringify({
+        scripts: { lint: "eslint .", typecheck: "tsc" },
+        devDependencies: { vitest: "3" },
+      }),
       "/r/app/cards/T-0001.md": card("T-0001"),
       "/r/app/cards/T-0002.md": card("T-0002"),
       "/r/app/cards/T-0003.md": card("T-0003", "draft"),
@@ -214,6 +218,29 @@ describe("rachetari run, dry run", () => {
     expect(await t.run()).toBe(1);
     expect(text(t.err)).toContain("cannot read");
   });
+  it("shows what checks every card, and refuses checks that can't work here", async () => {
+    const shown = setup();
+    await runRun("/r/app", {}, shown.env);
+    expect(shown.out.join("")).toContain("lint: pnpm lint");
+
+    const npm = JSON.stringify({ scripts: { lint: "eslint ." } });
+    const s = setup({ files: { "/r/app/package.json": npm } });
+    expect(await runRun("/r/app", { go: true }, s.env)).toBe(1);
+    expect(s.err.join("")).toContain(
+      "no command for the typecheck, tests check",
+    );
+    expect(s.ran).toHaveLength(0);
+
+    const commands = { typecheck: [], tests: ["npm", "test"] };
+    const set = setup({
+      files: { "/r/app/package.json": npm },
+      rj: { ...RJ, commands },
+    });
+    expect(await runRun("/r/app", {}, set.env)).toBe(0);
+    expect(set.out.join("")).toContain("tests: npm test");
+    expect(set.out.join("")).toContain("typecheck: skipped");
+  });
+
   it("refuses a bypass permission mode in rachetari.json", async () => {
     const t = setup({
       rj: { ...RJ, agentPermissions: { mode: "bypassPermissions" } },

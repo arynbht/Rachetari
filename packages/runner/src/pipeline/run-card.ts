@@ -238,6 +238,7 @@ function openSession(
       ...(input.config.agentPermissions
         ? { permissions: input.config.agentPermissions }
         : {}),
+      commands: input.config.commands,
       now: deps.now,
       proc: deps.proc,
     });

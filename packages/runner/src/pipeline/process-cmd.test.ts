@@ -34,6 +34,17 @@ describe("planSpawn (pure)", () => {
     expect(bin("./tools/npm.cmd")).toBe("./tools/npm.cmd");
   });
 
+  it("finds a plain npm, npx, pnpm or yarn on Windows, where they are .cmd files", () => {
+    const plan = (bin: string, exists: boolean) =>
+      planSpawn(bin, ["test"], "win32", NODE, () => exists);
+    expect(plan("npm", true)).toEqual(plan("npm.cmd", true));
+    for (const tool of ["npm", "npx", "pnpm", "yarn"]) {
+      expect(plan(tool, false).bin, tool).toBe("cmd.exe");
+      expect(plan(tool, false).args.at(-1), tool).toContain(`${tool}.cmd`);
+    }
+    expect(plan("git", false).bin).toBe("git");
+  });
+
   it("runs npm.cmd as node + npm-cli.js when that file exists", () => {
     const p = planSpawn("npm.cmd", ["run", "x"], "win32", NODE, () => true);
     expect(p.bin).toBe(NODE);

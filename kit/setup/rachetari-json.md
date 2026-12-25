@@ -54,7 +54,7 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 | `review` | `"end"` or `"per-card"` | not written (runner default `"end"`) | When the judge runs. `"end"`: every runnable card is built and pre-checked first, then all are reviewed in one batch, then delivered; dependent cards follow in the next wave (refit 4.18). `"per-card"`: build, review and deliver one card at a time. |
 | `agentPermissions.mode`     | permission mode                        | `acceptEdits`               | The runner's headless permission mode. A bypass mode (`bypassPermissions`, `dangerously-skip-permissions`) is a problem and is refused by the runner. |
 | `agentPermissions.builder`, `agentPermissions.reviewer` | `{ allowedTools, disallowedTools }` (both optional lists) | not written | Extra tool rules per role, added to the built-in lists. `disallowedTools` is added to the runner's built-in denies and can never remove one. Not written by default; add by hand. |
-| `commands`                  | object of argv lists                   | `{}`                        | Overrides for the runner's check commands: any of `lint`, `typecheck`, `tests`, each an argv list such as `["pnpm", "run", "lint"]`. A key left out means the runner's built-in command. An explicitly empty list (`"lint": []`) means skipped on purpose: the check counts as passed, its tail reads "skipped (not configured)", and the run output and events list it as skipped. Add by hand. |
+| `commands`                  | object of argv lists                   | what `package.json` has     | The commands that check each card: any of `lint`, `typecheck`, `tests`, each an argv list such as `["npm", "run", "lint"]`. When the file names none of them, `/setup` finds them in `package.json` (`check-commands.mjs`); a key left out means the runner's built-in command (`pnpm lint`, `pnpm typecheck`, affected `vitest`), and a run is refused when that can't work in the repo. An explicitly empty list (`"lint": []`) means skipped on purpose: the check counts as passed, its tail reads "skipped (not configured)", and the run output and events list it as skipped. Set with `--command`. |
 | `commands.setup`            | list of argv lists                     | not written                 | Steps run in order in the card worktree before lint, typecheck and tests, such as `[["docker", "compose", "up", "-d"], ["pnpm", "db:migrate:test"]]`. A failing step fails the checks with its output tail, and the other checks don't run. They run before every check pass (after the build, after a fix round, after the base is merged in), so each must be safe to repeat. The brief lists them, so the builder runs them too. Add by hand. |
 | `commands.e2e`              | argv list                              | not written (not run)       | One end-to-end command (Playwright, Cypress) run after tests, and only when the other checks passed. Absent: not run, so existing repos are unaffected. `[]` means skipped on purpose. Add by hand. |
 | `commands.screenshots`      | argv list                              | not written (off)           | Saves pictures of each finished card for the shell. The runner runs it once, in the card's worktree, when the card merges, opens a PR or stops for you. The command must write its `.png` files into the folder named by `RACHETARI_SHOTS_DIR` (`.rachetari/shots/<card>`), and nowhere else. It never fails or holds a card, and stops after 5 minutes. `[]` means off. Set with `--screenshots`; `/setup` asks. |
@@ -93,11 +93,13 @@ nothing (exit code 2).
 - `--budget lines=400,cards=3,minutes=45`: sets `reviewBudget.linesPerRun`,
   `cardsPerRun` and `minutesPerDay`; give any of the three. Whole numbers above 0.
 - `--note <text>`: repeatable. Adds a line to `notes` (once).
+- `--command tests="uv run pytest"`: repeatable. Sets the `lint`, `typecheck` or `tests`
+  command, split at spaces. `off` skips that check on purpose.
 - `--screenshots "npm run shots"`: sets `commands.screenshots`, split at spaces. `off` turns it
   off.
 
 For example: `node rachetari-json.mjs --add-risk-path "src/billing/**" --budget lines=400`.
-Keys the options don't cover (`agentPermissions`, `commands`, roles) are edited by hand;
+Keys the options don't cover (`agentPermissions`, `commands.setup`, `commands.e2e`, roles) are edited by hand;
 the script keeps whatever you put there and checks it.
 
 ## Re-runs replace only the defaults they recognise
@@ -144,5 +146,5 @@ writing.
 
 - A key you leave out keeps the runner's built-in command (`pnpm lint`, `pnpm typecheck`, affected `vitest`).
 - `"lint": []` skips that check on purpose (for a repo with no lint script yet). It is reported as "skipped (not configured)", never silent. Only an empty list skips; a command that cannot be run still fails.
-- On Windows the runner runs `.cmd` tools (`pnpm.cmd`, `npm.cmd`) itself. Arguments containing `& | < > ^ " % !` or a backtick are refused for those.
-- npm repos: the builder allowlist does not name `npm`. Add `agentPermissions.builder.allowedTools`, for example `["Bash(npm run:*)", "Bash(npm test:*)"]`; it extends the built-in list. Install commands (`npm ci`, `npm install`, `pnpm install`, …) are always denied, because card worktrees link the main checkout's `node_modules`.
+- Write `npm`, `npx`, `pnpm` or `yarn` plainly: on Windows the runner starts their `.cmd` itself. Arguments containing `& | < > ^ " % !` or a backtick are refused for those.
+- The builder and reviewer may run exactly these commands, whatever tool they use. For more (another npm script, say), add `agentPermissions.builder.allowedTools`, such as `["Bash(npm run:*)"]`; it extends the built-in list. Install commands (`npm ci`, `npm install`, `pnpm install`, …) are always denied, because card worktrees link the main checkout's `node_modules`.

@@ -58,6 +58,7 @@ export {
 } from "./pipeline/permissions.js";
 export {
   defaultCommands,
+  describeChecks,
   failureTail,
   runChecks,
   trimOutput,

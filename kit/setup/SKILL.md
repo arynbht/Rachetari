@@ -46,6 +46,11 @@ Notes from me: $ARGUMENTS
 - From the repo root run `node ${CLAUDE_SKILL_DIR}/rachetari-json.mjs`. Don't edit
   `rachetari.json` yourself but for the branch flow below; its options are in
   `${CLAUDE_SKILL_DIR}/rachetari-json.md`. Exit 1 lists problems; 2 wrote nothing: say why.
+  Its `check` lines are what the runner will run on every card. Where one differs from what
+  you ran in step 1, or nothing was found (another stack), run it again with
+  `--command lint="<command>"`, `typecheck=` or `tests=`; `off` for a check the repo
+  doesn't have. The run stops every card that fails them, so they must pass now: list any
+  that doesn't at the top of your report.
 - Branch flow: ask me "develop flow" (cards integrate into `develop`, then `staging` and
   `main`) or "trunk" (cards integrate into `main`, each as a PR I merge: the runner never
   merges into `main` itself). Skip the question when `rachetari.json`

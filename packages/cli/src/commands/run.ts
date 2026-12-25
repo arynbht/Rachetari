@@ -5,6 +5,7 @@ import {
   mergedOnBase,
   cardPackageValidator,
   type CardRunInput,
+  describeChecks,
   type GitRunner,
   type LoopCard,
   mayRepush,
@@ -37,6 +38,7 @@ import {
   readSavedRun,
   type SavedRun,
 } from "./run-answers.js";
+import { missingChecks } from "./missing-checks.js";
 import { isBranchName, loadConfig } from "./run-config.js";
 
 export interface RunFlags {
@@ -113,6 +115,8 @@ interface Plan {
   waiting: SavedRun["waiting"];
   preflight: Array<{ cardId: string; report: PreflightReport }>;
   permissions: Record<"builder" | "reviewer", string[]>;
+  /** What each check runs, one per line. */
+  checks: string;
   /** Roles without their current file, and the fix; empty when all is well. */
   roleFiles: string[];
   limits: { maxCards?: number; maxMinutes?: number };
@@ -190,6 +194,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   for (const { cardId, report } of p.preflight)
     for (const r of report.results)
       l.push(`  ${cardId}  ${r.status.padEnd(4)}  ${r.id}: ${r.reason}`);
+  l.push("checks, for every card:", p.checks);
   l.push("agent permission flags:");
   for (const role of ["builder", "reviewer"] as const)
     l.push(`  ${role}: ${p.permissions[role].join(" ")}`);
@@ -242,6 +247,37 @@ class Refusal extends Error {
   ) {
     super(message);
   }
+}
+
+/** The config with each role's flags; refused when it is wrong or its checks can't run. */
+async function usableConfig(
+  env: RunEnv,
+  repo: string,
+  path: string,
+): Promise<{
+  config: CardRunInput["config"];
+  permissions: Plan["permissions"];
+}> {
+  let loaded;
+  try {
+    const config = await loadConfig(env.fs, path);
+    const flagsFor = (role: "builder" | "reviewer"): string[] =>
+      permissionArgs(
+        resolvePermissions(role, config.agentPermissions, config.commands),
+      );
+    loaded = {
+      config,
+      permissions: {
+        builder: flagsFor("builder"),
+        reviewer: flagsFor("reviewer"),
+      },
+    };
+  } catch (e) {
+    throw new Refusal((e as Error).message);
+  }
+  const missing = await missingChecks(env.fs, repo, loaded.config.commands);
+  if (missing) throw new Refusal(missing);
+  return loaded;
 }
 
 /** The limits, and a `--base` that is at least a branch name. */
@@ -429,19 +465,11 @@ export async function runRun(
   try {
     const { limits } = checkFlags(flags);
     const rachetariJsonPath = join(repo, "rachetari.json");
-    let config: CardRunInput["config"];
-    let permissions: Plan["permissions"];
-    try {
-      config = await loadConfig(env.fs, rachetariJsonPath);
-      const flagsFor = (role: "builder" | "reviewer"): string[] =>
-        permissionArgs(resolvePermissions(role, config.agentPermissions));
-      permissions = {
-        builder: flagsFor("builder"),
-        reviewer: flagsFor("reviewer"),
-      };
-    } catch (e) {
-      throw new Refusal((e as Error).message);
-    }
+    const { config, permissions } = await usableConfig(
+      env,
+      repo,
+      rachetariJsonPath,
+    );
     const integration = config.integration ?? "develop";
     const base = await resolveBase(env, repo, flags, integration);
     const saved = await readSavedRun(env.store, repo, !!flags.resume);
@@ -484,6 +512,7 @@ export async function runRun(
       waiting: saved.waiting,
       preflight: results,
       permissions,
+      checks: describeChecks(env.platform, config.commands, base),
       roleFiles: await roleFileProblems(env.fs, repo),
       limits,
       mode: {

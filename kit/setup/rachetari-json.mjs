@@ -8,6 +8,7 @@
 //   --add-risk-path <glob>   (repeatable) adds the glob to riskPaths.custom
 //   --budget lines=400,cards=3,minutes=45   sets reviewBudget (any of the three)
 //   --note <text>            (repeatable) adds a line to `notes`
+//   --command tests="npm test"   (repeatable) sets a check command; "off" skips the check
 // Usage: node rachetari-json.mjs [<repo dir>] [--dry-run] [options above]
 // Exit: 0 written or unchanged; 1 written, with problems to fix by hand;
 //       2 nothing written (unreadable file, or a newer format than this kit).
@@ -16,6 +17,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 
+import { describeCommands, findCheckCommands } from "./check-commands.mjs";
 import { detectEol, withEol } from "./eol.mjs";
 import {
   BUDGET_LEVELS,
@@ -102,12 +104,22 @@ export function mergeConfig(existing, { owned = [] } = {}) {
   return { config, report };
 }
 
+/** A command split at spaces; none for "off". */
+const argvOf = (text) => (text.trim() === "off" ? [] : text.trim().split(/\s+/).filter(Boolean));
+
 /**
  * Parses the option values into edits, or says what is wrong. `budget` is
- * "lines=400,cards=3,minutes=45"; `screenshots` is a command or "off"; the rest are lists.
+ * "lines=400,cards=3,minutes=45"; `screenshots` is a command or "off"; the rest are lists,
+ * `commands` of `<check>=<command>`.
  */
-export function parseOptions({ riskPaths = [], budget, notes = [], screenshots } = {}) {
-  const edits = { riskPaths, notes, budget: {}, problems: [] };
+export function parseOptions({ riskPaths = [], budget, notes = [], screenshots, commands = [] } = {}) {
+  const edits = { riskPaths, notes, budget: {}, commands: {}, problems: [] };
+  for (const part of commands) {
+    const [, name, text] = /^(\w+)=(.*)$/.exec(part.trim()) ?? [];
+    if (!COMMAND_NAMES.includes(name) || !text.trim())
+      edits.problems.push(`--command ${part}: use lint=, typecheck= or tests= with a command, or "off"`);
+    else edits.commands[name] = argvOf(text);
+  }
   for (const part of budget ? budget.split(",") : []) {
     const [name, raw] = part.split("=").map((x) => x.trim());
     const key = BUDGET_OPTION_KEYS[name];
@@ -118,7 +130,7 @@ export function parseOptions({ riskPaths = [], budget, notes = [], screenshots }
   for (const g of riskPaths) if (!g.trim()) edits.problems.push("--add-risk-path: an empty glob");
   for (const n of notes) if (!n.trim()) edits.problems.push("--note: empty text");
   if (screenshots !== undefined) {
-    edits.screenshots = screenshots.trim() === "off" ? [] : screenshots.trim().split(/\s+/).filter(Boolean);
+    edits.screenshots = argvOf(screenshots);
     if (!screenshots.trim()) edits.problems.push('--screenshots: a command, such as "npm run shots", or "off"');
   }
   return edits;
@@ -143,10 +155,11 @@ export function applyEdits(config, edits) {
     config.notes = addAll(Array.isArray(config.notes) ? config.notes : [], edits.notes);
     set.push("notes");
   }
-  if (edits.screenshots) {
+  const commands = { ...edits.commands, ...(edits.screenshots ? { screenshots: edits.screenshots } : {}) };
+  for (const [name, argv] of Object.entries(commands)) {
     if (!isObject(config.commands)) config.commands = {};
-    config.commands.screenshots = edits.screenshots;
-    set.push("commands.screenshots");
+    config.commands[name] = argv;
+    set.push(`commands.${name}`);
   }
   return set;
 }
@@ -267,6 +280,17 @@ function withEdits(existing, edits) {
   return base;
 }
 
+const noCommands = (config) =>
+  isObject(config.commands) && !COMMAND_NAMES.some((name) => name in config.commands);
+
+/** Fills in the check commands when the file names none of them; true when it did. */
+function fillCommands(dir, config) {
+  if (!noCommands(config)) return false;
+  const found = findCheckCommands(dir);
+  Object.assign(config.commands, found);
+  return found !== undefined;
+}
+
 /** The file's text and parsed object (both undefined when missing), or an `error` line. */
 function readExisting(file) {
   const before = existsSync(file) ? readFileSync(file, "utf8") : undefined;
@@ -291,6 +315,7 @@ export function run(dir, { dryRun = false, options } = {}) {
   if (error) return { status: "error", lines: [error] };
 
   const { config, report } = mergeConfig(withEdits(existing, edits));
+  const filled = fillCommands(dir, config);
   // A file the repo keeps with CRLF stays CRLF; a new one follows the repo's convention.
   const eol = before === undefined ? detectEol(dir) : before.includes("\r\n") ? "crlf" : "lf";
   const text = withEol(`${JSON.stringify(config, null, 2)}\n`, eol);
@@ -303,6 +328,9 @@ export function run(dir, { dryRun = false, options } = {}) {
     ...(before === undefined ? [] : list("added", report.added)),
     ...list("replaced kit defaults", report.updated),
     ...list("kept yours", report.kept),
+    ...(filled || !noCommands(config)
+      ? describeCommands(config.commands)
+      : ["checks: none found; set each with --command"]),
     ...list("problems", problems),
   ];
   return { status: problems.length ? "problems" : "ok", lines, config };
@@ -321,6 +349,7 @@ if (isMain) {
         budget: { type: "string" },
         note: { type: "string", multiple: true },
         screenshots: { type: "string" },
+        command: { type: "string", multiple: true },
       },
     });
   } catch (error) {
@@ -330,7 +359,7 @@ if (isMain) {
   const { values, positionals } = parsed;
   const result = run(resolve(positionals[0] ?? "."), {
     dryRun: values["dry-run"],
-    options: { riskPaths: values["add-risk-path"], budget: values.budget, notes: values.note, screenshots: values.screenshots },
+    options: { riskPaths: values["add-risk-path"], budget: values.budget, notes: values.note, screenshots: values.screenshots, commands: values.command },
   });
   for (const line of result.lines) console.log(line);
   process.exitCode = { ok: 0, problems: 1, error: 2 }[result.status];

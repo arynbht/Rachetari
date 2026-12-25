@@ -53,7 +53,7 @@ export function buildProgram(): Command {
 
   program
     .name("rachetari")
-    .description("AI review of a branch or a pull request, as advice");
+    .description("Builds approved cards and shows how they stand");
 
   program
     .command("review")
