@@ -87,6 +87,75 @@ function needLabel(item: NeedsYouItem, snapshot: KitSnapshot): string {
   }
 }
 
+/** A live card on the board: where its run has it, else where its Status does. */
+function liveItem(
+  c: KitSnapshot["cards"][number],
+  snapshot: KitSnapshot,
+  landed: ReadonlySet<string>,
+  needs: TaskItem["needs"],
+): TaskItem {
+  const branch = c.where === "planned" ? null : c.branch;
+  const file = c.file ?? null;
+  const run = c.card ? runCardOf(snapshot, c.card.id) : null;
+  const pr = prNumber(run?.prUrl) ?? c.card?.pr ?? null;
+  return c.card
+    ? {
+        key: `branch:${c.branch}`,
+        id: c.card.id,
+        title: c.card.title,
+        column: runColumn(run) ?? columnOf(c.card.status, pr),
+        status: c.card.status,
+        heldBy: c.card.heldBy,
+        branch,
+        file,
+        dependsOn: c.card.dependsOn.map((id) => ({
+          id,
+          done: landed.has(id),
+        })),
+        run,
+        updated: c.lastCommitAt,
+        pr,
+        unreadable: false,
+        source: "card",
+        needs,
+      }
+    : c.drafting
+      ? {
+          key: `branch:${c.branch}`,
+          id: /T-\d{4,}/.exec(c.branch)?.[0] ?? c.branch,
+          title: "No CARD.md yet",
+          column: "draft",
+          status: "drafting",
+          heldBy: null,
+          branch: c.branch,
+          file: null,
+          dependsOn: [],
+          run: null,
+          updated: c.lastCommitAt,
+          pr: null,
+          unreadable: false,
+          source: "card",
+          needs,
+        }
+      : {
+          key: `branch:${c.branch}`,
+          id: /T-\d{4,}/.exec(c.branch)?.[0] ?? c.branch,
+          title: `${file ?? "CARD.md"} can't be read`,
+          column: "blocked",
+          status: "unreadable",
+          heldBy: null,
+          branch,
+          file,
+          dependsOn: [],
+          run: null,
+          updated: c.lastCommitAt,
+          pr: null,
+          unreadable: true,
+          source: "card",
+          needs,
+        };
+}
+
 /** Every card in the repo, in board order within each column. */
 export function taskItems(snapshot: KitSnapshot): TaskItem[] {
   // What waits on the owner, as Now's Needs you lists it, by branch.
@@ -117,68 +186,9 @@ export function taskItems(snapshot: KitSnapshot): TaskItem[] {
     needs: [],
   }));
   const landed = new Set(snapshot.done.map((d) => d.id));
-  const live = snapshot.cards.map((c): TaskItem => {
-    const branch = c.where === "planned" ? null : c.branch;
-    const file = c.file ?? null;
-    const run = c.card ? runCardOf(snapshot, c.card.id) : null;
-    const pr = prNumber(run?.prUrl) ?? c.card?.pr ?? null;
-    return c.card
-      ? {
-          key: `branch:${c.branch}`,
-          id: c.card.id,
-          title: c.card.title,
-          column: runColumn(run) ?? columnOf(c.card.status, pr),
-          status: c.card.status,
-          heldBy: c.card.heldBy,
-          branch,
-          file,
-          dependsOn: c.card.dependsOn.map((id) => ({
-            id,
-            done: landed.has(id),
-          })),
-          run,
-          updated: c.lastCommitAt,
-          pr,
-          unreadable: false,
-          source: "card",
-          needs: needsOf(c.branch),
-        }
-      : c.drafting
-        ? {
-            key: `branch:${c.branch}`,
-            id: /T-\d{4,}/.exec(c.branch)?.[0] ?? c.branch,
-            title: "No CARD.md yet",
-            column: "draft",
-            status: "drafting",
-            heldBy: null,
-            branch: c.branch,
-            file: null,
-            dependsOn: [],
-            run: null,
-            updated: c.lastCommitAt,
-            pr: null,
-            unreadable: false,
-            source: "card",
-            needs: needsOf(c.branch),
-          }
-        : {
-            key: `branch:${c.branch}`,
-            id: /T-\d{4,}/.exec(c.branch)?.[0] ?? c.branch,
-            title: `${file ?? "CARD.md"} can't be read`,
-            column: "blocked",
-            status: "unreadable",
-            heldBy: null,
-            branch,
-            file,
-            dependsOn: [],
-            run: null,
-            updated: c.lastCommitAt,
-            pr: null,
-            unreadable: true,
-            source: "card",
-            needs: needsOf(c.branch),
-          };
-  });
+  const live = snapshot.cards.map((c) =>
+    liveItem(c, snapshot, landed, needsOf(c.branch)),
+  );
   // A card whose branch is still live is shown from its branch, not twice.
   const liveIds = new Set(live.map((i) => i.id));
   const done = snapshot.done
