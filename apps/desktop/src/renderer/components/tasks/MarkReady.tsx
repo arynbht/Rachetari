@@ -6,10 +6,13 @@ import { errorMessage } from "@/lib/errors";
 
 import type { TaskItem } from "../../../shared/ipc";
 
-/** Whether the button shows: a draft card that has a branch. */
+/** Whether the button shows: a draft with a branch and a CARD.md to write to. */
 export function canMarkReady(item: TaskItem): boolean {
   return (
-    item.source === "card" && item.status === "draft" && item.branch !== null
+    item.source === "card" &&
+    item.status === "draft" &&
+    item.branch !== null &&
+    item.file === null
   );
 }
 

@@ -117,6 +117,7 @@ const NEEDS_YOU_ASK: Record<NeedsYouItem["kind"], string> = {
   approve: "approve the card",
   question: "answer a question",
   held: "it was held overnight",
+  "run-held": "the runner held it",
   merge: "a PR to merge",
   unreadable: "its card can't be read",
 };

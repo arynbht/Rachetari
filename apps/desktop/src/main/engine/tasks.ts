@@ -1,5 +1,6 @@
 // Tasks adapter: every card where it stands, from the snapshot the Now hub
-// already reads (so no repo is polled twice), and one card in full. A card is
+// already reads (so no repo is polled twice), and one card in full. A card in
+// the runner's current or last run stands where the run has it. A card is
 // looked up by the key the board gave it, never by a path the renderer sends,
 // so a record can only be read from the repo's own cards. Nothing here writes.
 import type { KitSnapshot } from "../kit/watch";
@@ -15,6 +16,8 @@ import type {
   TaskItem,
   TasksState,
 } from "../../shared/ipc";
+import type { RunCard } from "../../shared/run";
+import { runCardOf } from "./run-needs";
 
 /** The board column a card's Status puts it in. */
 export function columnOf(status: string, pr: number | null): TaskColumn {
@@ -35,12 +38,38 @@ export function columnOf(status: string, pr: number | null): TaskColumn {
   }
 }
 
+/** The board column a run puts a card in, or null to leave it to its Status. */
+function runColumn(run: RunCard | null): TaskColumn | null {
+  switch (run?.step) {
+    case "building":
+    case "checks":
+    case "review":
+    case "merging":
+      return "progress";
+    case "held":
+    case "stopped":
+      return "blocked";
+    case "pr":
+      return "pr";
+    case "merged":
+      return "done";
+    default:
+      return null;
+  }
+}
+
+const prNumber = (url: string | null | undefined): number | null => {
+  const n = /\/pull\/(\d+)/.exec(url ?? "")?.[1];
+  return n ? Number(n) : null;
+};
+
 /** What a Needs you item says on the board, in a few words. */
 function needLabel(item: NeedsYouItem, snapshot: KitSnapshot): string {
   switch (item.kind) {
     case "approve":
       return "Needs your approval";
     case "question": {
+      if (runCardOf(snapshot, item.id)?.held) return "Builder's question";
       const card = snapshot.cards.find((c) => c.branch === item.branch)?.card;
       const open = card?.questions.filter((q) => q.open).length ?? 0;
       return open === 0
@@ -53,6 +82,8 @@ function needLabel(item: NeedsYouItem, snapshot: KitSnapshot): string {
       return "Can't be read";
     case "held":
       return "Held overnight";
+    case "run-held":
+      return "Held by the runner";
   }
 }
 
@@ -76,24 +107,38 @@ export function taskItems(snapshot: KitSnapshot): TaskItem[] {
     status: "next up",
     heldBy: null,
     branch: null,
+    file: null,
+    dependsOn: [],
+    run: null,
     updated: null,
     pr: null,
     unreadable: false,
     source: "next-up",
     needs: [],
   }));
-  const live = snapshot.cards.map((c): TaskItem =>
-    c.card
+  const landed = new Set(snapshot.done.map((d) => d.id));
+  const live = snapshot.cards.map((c): TaskItem => {
+    const branch = c.where === "planned" ? null : c.branch;
+    const file = c.file ?? null;
+    const run = c.card ? runCardOf(snapshot, c.card.id) : null;
+    const pr = prNumber(run?.prUrl) ?? c.card?.pr ?? null;
+    return c.card
       ? {
           key: `branch:${c.branch}`,
           id: c.card.id,
           title: c.card.title,
-          column: columnOf(c.card.status, c.card.pr),
+          column: runColumn(run) ?? columnOf(c.card.status, pr),
           status: c.card.status,
           heldBy: c.card.heldBy,
-          branch: c.branch,
+          branch,
+          file,
+          dependsOn: c.card.dependsOn.map((id) => ({
+            id,
+            done: landed.has(id),
+          })),
+          run,
           updated: c.lastCommitAt,
-          pr: c.card.pr,
+          pr,
           unreadable: false,
           source: "card",
           needs: needsOf(c.branch),
@@ -107,6 +152,9 @@ export function taskItems(snapshot: KitSnapshot): TaskItem[] {
             status: "drafting",
             heldBy: null,
             branch: c.branch,
+            file: null,
+            dependsOn: [],
+            run: null,
             updated: c.lastCommitAt,
             pr: null,
             unreadable: false,
@@ -116,18 +164,21 @@ export function taskItems(snapshot: KitSnapshot): TaskItem[] {
         : {
             key: `branch:${c.branch}`,
             id: /T-\d{4,}/.exec(c.branch)?.[0] ?? c.branch,
-            title: "CARD.md can't be read",
+            title: `${file ?? "CARD.md"} can't be read`,
             column: "blocked",
             status: "unreadable",
             heldBy: null,
-            branch: c.branch,
+            branch,
+            file,
+            dependsOn: [],
+            run: null,
             updated: c.lastCommitAt,
             pr: null,
             unreadable: true,
             source: "card",
             needs: needsOf(c.branch),
-          },
-  );
+          };
+  });
   // A card whose branch is still live is shown from its branch, not twice.
   const liveIds = new Set(live.map((i) => i.id));
   const done = snapshot.done
@@ -140,6 +191,9 @@ export function taskItems(snapshot: KitSnapshot): TaskItem[] {
       status: d.status,
       heldBy: null,
       branch: null,
+      file: d.path.startsWith("cards/done/") ? null : d.path,
+      dependsOn: [],
+      run: runCardOf(snapshot, d.id),
       updated: d.closedAt,
       pr: d.pr,
       unreadable: d.status === "unreadable",
@@ -203,14 +257,21 @@ export async function taskDetail(
 
   const live = snapshot.cards.find((c) => `branch:${c.branch}` === key);
   if (!live) throw new Error(`there is no card ${key} in this repo now`);
+  // A planned card has no branch yet: its commits are its file's.
   const ref = await cardRef(repoPath, live);
+  const at =
+    live.where === "planned" && live.file
+      ? { path: live.file }
+      : ref
+        ? { ref }
+        : null;
   return {
     item,
     card: live.card,
     openQuestions: openQuestionsOf(live.drafting ? null : live.card),
     error: live.card || live.drafting ? null : (live.error ?? "unreadable"),
-    commits: ref
-      ? await readCardCommits(repoPath, { ref }, 50, snapshot.display)
+    commits: at
+      ? await readCardCommits(repoPath, at, 50, snapshot.display)
       : [],
   };
 }

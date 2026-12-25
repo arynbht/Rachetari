@@ -15,8 +15,8 @@ import { SelectedList } from "./tasks/SelectedList";
 // for, its criteria, what it may touch, its skills, decisions, questions,
 // evidence and the commits on its branch. "Needs me" narrows it to the cards
 // waiting on the owner. All of it is read from the repo's cards (on every
-// card/* branch, this machine's and the remote's), the backlog's "Next up" and
-// cards/done/. Nothing here writes.
+// card/* branch, this machine's and the remote's, and in cards/), the runner's
+// run, the backlog's "Next up" and cards/done/. Nothing here writes.
 
 /**
  * The height that takes an element from where it starts to the bottom of the

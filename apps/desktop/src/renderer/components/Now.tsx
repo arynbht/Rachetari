@@ -4,31 +4,32 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
-import { span, useNow, when } from "@/lib/time";
+import { useNow, when } from "@/lib/time";
 
 import type {
   NeedsYouItem,
   NowHealth,
   NowQuestionGroup,
-  NowRunning,
   NowState,
 } from "../../shared/ipc";
 import { openQuestionsText } from "../../shared/open-questions";
 import { AcceptAll, AnswerQuestion } from "./AnswerControls";
-import { CiBadge } from "./CiBadge";
-import { useCiState } from "./CiLine";
 import { DisplayBranchLine } from "./DisplayBranch";
+import { RunningSection } from "./Running";
+import { RunPanel } from "./RunPanel";
 
 // The repo as it stands now: what's in progress, everything that waits on the
 // owner, what just happened, and the repo's health. All of it is the main
-// process's reading of the repo's kit files (CARD.md on card/* branches,
-// BACKLOG.md, nights/, skills/INDEX.md). Nothing here writes: each item says
-// what to change and where, and the watcher shows the change once it lands.
+// process's reading of the repo's kit files (the cards on card/* branches and
+// in cards/, the runner's run, BACKLOG.md, nights/, skills/INDEX.md). Nothing
+// here writes: each item says what to change and where, and the watcher shows
+// the change once it lands.
 
 export const KIND_LABEL: Record<NeedsYouItem["kind"], string> = {
   approve: "Card to approve",
   question: "Question to answer",
   held: "Held overnight",
+  "run-held": "Held by the runner",
   merge: "PR waiting to merge",
   unreadable: "Card can't be read",
 };
@@ -87,6 +88,39 @@ function ItemCard({
         </Button>
       )}
     </article>
+  );
+}
+
+/** Everything that waits on the owner, oldest first. */
+function NeedsYou({
+  items,
+  onOpenTask,
+}: {
+  items: NeedsYouItem[];
+  onOpenTask: (id: string) => void;
+}) {
+  return (
+    <section aria-labelledby="now-needs-you" className="space-y-2">
+      <h3 id="now-needs-you" className="text-sm font-semibold">
+        Needs you
+        {items.length > 0 && (
+          <span className="ml-2 text-xs font-normal text-amber-400">
+            {items.length} waiting
+          </span>
+        )}
+      </h3>
+      {items.length > 0 ? (
+        <ul className="space-y-3">
+          {items.map((item) => (
+            <li key={`${item.id}-${item.kind}`}>
+              <ItemCard item={item} onOpenTask={onOpenTask} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted-foreground">Nothing waits on you.</p>
+      )}
+    </section>
   );
 }
 
@@ -179,11 +213,15 @@ function QuestionsPanel({
                     </span>{" "}
                     · {g.title}
                   </h4>
-                  <AcceptAll
-                    repoPath={repoPath}
-                    group={g}
-                    heldBy={held.get(g.branch) ?? null}
-                  />
+                  {/* These buttons write a CARD.md, which a planned card
+                      doesn't have: Needs you says where to answer it. */}
+                  {!g.file && (
+                    <AcceptAll
+                      repoPath={repoPath}
+                      group={g}
+                      heldBy={held.get(g.branch) ?? null}
+                    />
+                  )}
                 </div>
                 <ol className="divide-y divide-border/60">
                   {g.questions.map((q) => (
@@ -221,12 +259,14 @@ function QuestionsPanel({
                             ))}
                           </p>
                         )}
-                        <AnswerQuestion
-                          repoPath={repoPath}
-                          group={g}
-                          question={q}
-                          heldBy={held.get(g.branch) ?? null}
-                        />
+                        {!g.file && (
+                          <AnswerQuestion
+                            repoPath={repoPath}
+                            group={g}
+                            question={q}
+                            heldBy={held.get(g.branch) ?? null}
+                          />
+                        )}
                       </div>
                     </li>
                   ))}
@@ -241,36 +281,6 @@ function QuestionsPanel({
         </p>
       )}
     </section>
-  );
-}
-
-function RunningRow({ card, now }: { card: NowRunning; now: number }) {
-  const ci = useCiState();
-  const parts = [
-    card.heldBy ? `held by ${card.heldBy}` : "held by nobody",
-    card.lastCommitAt
-      ? `last commit ${span(now - Date.parse(card.lastCommitAt))} ago`
-      : "no commit yet",
-  ];
-  return (
-    <li className="space-y-0.5 px-4 py-2.5">
-      <p className="flex items-center gap-2 text-sm">
-        <span className="shrink-0 font-mono text-xs text-muted-foreground">
-          {card.id}
-        </span>
-        <span className="truncate">{card.title}</span>
-        <span className="ml-auto shrink-0">
-          <CiBadge branch={card.branch} state={ci} />
-        </span>
-      </p>
-      <p className="text-xs text-sky-400">{parts.join(" · ")}</p>
-      {card.nextStep && (
-        <p className="text-xs">
-          <span className="text-muted-foreground">Next: </span>
-          {card.nextStep}
-        </p>
-      )}
-    </li>
   );
 }
 
@@ -385,6 +395,7 @@ export function Now({
   }, [focus, state]);
 
   const running = state?.running ?? [];
+  const run = state?.run ?? null;
   const now = useNow(running.length > 0);
   const ready = state?.ready ?? false;
 
@@ -413,36 +424,16 @@ export function Now({
 
       {!ready && !error ? (
         <p className="text-sm text-muted-foreground">Reading cards…</p>
-      ) : state?.cardCount === 0 && state.needsYou.length === 0 ? (
+      ) : state?.cardCount === 0 && state.needsYou.length === 0 && !run ? (
         <p className="text-sm text-muted-foreground">
           No cards in this repository yet. Run <code>/setup</code> once, then
           start one with <code>/card</code> in Claude Code.
         </p>
       ) : (
         <>
-          <section aria-labelledby="now-needs-you" className="space-y-2">
-            <h3 id="now-needs-you" className="text-sm font-semibold">
-              Needs you
-              {state && state.needsYou.length > 0 && (
-                <span className="ml-2 text-xs font-normal text-amber-400">
-                  {state.needsYou.length} waiting
-                </span>
-              )}
-            </h3>
-            {state && state.needsYou.length > 0 ? (
-              <ul className="space-y-3">
-                {state.needsYou.map((item) => (
-                  <li key={`${item.id}-${item.kind}`}>
-                    <ItemCard item={item} onOpenTask={onOpenTask} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Nothing waits on you.
-              </p>
-            )}
-          </section>
+          {run && <RunPanel run={run} onOpenTask={onOpenTask} />}
+
+          <NeedsYou items={state?.needsYou ?? []} onOpenTask={onOpenTask} />
 
           <QuestionsPanel
             repoPath={repoPath}
@@ -450,24 +441,7 @@ export function Now({
             held={new Map(state?.cards.map((c) => [c.branch, c.heldBy]))}
           />
 
-          <section aria-labelledby="now-running" className="space-y-2">
-            <h3 id="now-running" className="text-sm font-semibold">
-              Running
-            </h3>
-            {running.length > 0 ? (
-              <Card>
-                <ul className="divide-y divide-border/60">
-                  {running.map((c) => (
-                    <RunningRow key={c.branch} card={c} now={now} />
-                  ))}
-                </ul>
-              </Card>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                No card is in progress.
-              </p>
-            )}
-          </section>
+          <RunningSection running={running} now={now} hasRun={run !== null} />
 
           <section aria-labelledby="now-recent" className="space-y-2">
             <h3 id="now-recent" className="text-sm font-semibold">

@@ -124,6 +124,17 @@ export function StageHeading({
   );
 }
 
+/** The cards that must land before this one, each marked once it has. */
+export function DependsOn({ item }: { item: TaskItem }) {
+  if (item.dependsOn.length === 0) return null;
+  return (
+    <span className="text-muted-foreground">
+      After{" "}
+      {item.dependsOn.map((d) => (d.done ? `${d.id} (done)` : d.id)).join(", ")}
+    </span>
+  );
+}
+
 /** What the owner is asked for, in amber; the board's own lines say the rest. */
 export function NeedLabels({ item, all }: { item: TaskItem; all?: boolean }) {
   const shown = all

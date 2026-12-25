@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useRef } from "react";
 
 import type { TaskColumn, TaskItem } from "../../../shared/ipc";
+import { RunStepLabel } from "../RunPanel";
 import {
   day,
   DONE_SHOWN,
@@ -46,6 +47,7 @@ function ListRow({
         <span className={item.unreadable ? "text-rose-300" : undefined}>
           {item.status}
         </span>{" "}
+        {item.run && item.column !== "done" && <RunStepLabel run={item.run} />}{" "}
         {item.heldBy && <span>held by {item.heldBy}</span>}{" "}
         {landed && <span>{landed}</span>}{" "}
         {item.pr && <span>PR #{item.pr}</span>} <NeedLabels item={item} />

@@ -5,6 +5,8 @@
 // (see preload) — never ipcRenderer, fs, git, or the network directly.
 import { z } from "zod";
 
+import { RunCard, RunView } from "./run";
+
 /** Allow-listed channel names. The preload exposes exactly these. */
 export const IpcChannel = {
   ReposList: "repos:list",
@@ -160,7 +162,15 @@ export const NowHealth = z.object({
 export type NowHealth = z.infer<typeof NowHealth>;
 
 export const NeedsYouItem = z.object({
-  kind: z.enum(["approve", "question", "held", "merge", "unreadable"]),
+  kind: z.enum([
+    "approve",
+    "question",
+    "held",
+    /** Held by the runner's current or last run. */
+    "run-held",
+    "merge",
+    "unreadable",
+  ]),
   /** The card's id (or the branch, for a card that can't be read). */
   id: z.string(),
   title: z.string(),
@@ -220,6 +230,8 @@ export const NowQuestionGroup = z.object({
   id: z.string(),
   title: z.string(),
   branch: z.string(),
+  /** The file a planned card is in; unset for a CARD.md. */
+  file: z.string().optional(),
   questions: z.array(NowQuestion),
 });
 export type NowQuestionGroup = z.infer<typeof NowQuestionGroup>;
@@ -228,7 +240,7 @@ export const NowState = z.object({
   repoPath: z.string(),
   ready: z.boolean(),
   error: z.string().nullable(),
-  /** Live cards on card/* branches, readable or not. */
+  /** Live cards, on card/* branches or planned in cards/, readable or not. */
   cardCount: z.number(),
   cards: z.array(NowCardLine),
   health: NowHealth,
@@ -236,6 +248,11 @@ export const NowState = z.object({
   /** Each live card's open questions, in card-id order. */
   questions: z.array(NowQuestionGroup),
   running: z.array(NowRunning),
+  /**
+   * The runner's current or last run, null when there's none. Optional in the
+   * type only: the engine always sets it.
+   */
+  run: RunView.nullable().optional(),
   recent: z.array(RecentEvent),
   /**
    * The branch it was read from, null before the first read. Optional in the
@@ -290,12 +307,22 @@ export const TaskItem = z.object({
   /** The card's Status as written, "unreadable", or "next up". */
   status: z.string(),
   heldBy: z.string().nullable(),
+  /** The branch it's on, or null: a planned card has none until it's built. */
   branch: z.string().nullable(),
+  /** The file a planned card is in, e.g. cards/T-0054.md, or null. */
+  file: z.string().nullable(),
+  /** The cards that must land before it, and whether each has. */
+  dependsOn: z.array(z.object({ id: z.string(), done: z.boolean() })),
+  /** Its line in the runner's current or last run, or null. */
+  run: RunCard.nullable(),
   /** The branch's last commit, or when the done card landed (ISO), or null. */
   updated: z.string().nullable(),
   pr: z.number().nullable(),
   unreadable: z.boolean(),
-  /** Where it was read: a card branch, cards/done/, or "Next up" in BACKLOG.md. */
+  /**
+   * Where it was read: a card branch or cards/ while it's live, cards/done/ or
+   * cards/ once it has landed, or "Next up" in BACKLOG.md.
+   */
   source: z.enum(["card", "done", "next-up"]),
   /**
    * What it waits on the owner for, from the same items as Now's Needs you

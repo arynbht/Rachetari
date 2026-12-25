@@ -12,14 +12,17 @@ import {
 
 import { Card } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
+import { ago, useNow } from "@/lib/time";
 
 import type {
   TaskCard,
   TaskDetail as TaskDetailView,
   TaskItem,
 } from "../../../shared/ipc";
+import { RunStepLabel } from "../RunPanel";
 import { MarkReady } from "./MarkReady";
 import { CardTab, CommitsTab, EvidenceTab } from "./RecordTabs";
+import { DependsOn } from "./stages";
 
 /** The PR as the header says it: its number and where it stands. */
 function prLine(item: TaskItem): string {
@@ -105,6 +108,23 @@ function OpenQuestions({
   );
 }
 
+/** The card in the runner's run: its step and cost, then its last event. */
+function RunLine({ run }: { run: NonNullable<TaskItem["run"]> }) {
+  const now = useNow(true);
+  return (
+    <>
+      <RunStepLabel run={run} />
+      {run.last && (
+        <span className="text-muted-foreground">
+          {" "}
+          · last: {run.last.text}
+          {run.last.at && `, ${ago(run.last.at, now)}`}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** The record's header: the card's id and title, where it stands, its next step. */
 function RecordHeader({
   item,
@@ -136,8 +156,26 @@ function RecordHeader({
         <HeaderField label="Held by">{item.heldBy ?? "nobody"}</HeaderField>
         <HeaderField label="PR">{prLine(item)}</HeaderField>
         <HeaderField label="Branch">
-          {item.branch ?? (item.source === "done" ? "cards/done/" : "—")}
+          {item.branch ??
+            item.file ??
+            (item.source === "done" ? "cards/done/" : "—")}
         </HeaderField>
+        {item.run && (
+          <>
+            <dt className="text-muted-foreground">Run</dt>
+            <dd className="col-span-3 min-w-0 break-words">
+              <RunLine run={item.run} />
+            </dd>
+          </>
+        )}
+        {item.dependsOn.length > 0 && (
+          <>
+            <dt className="text-muted-foreground">Depends</dt>
+            <dd className="col-span-3 min-w-0 break-words">
+              <DependsOn item={item} />
+            </dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Next step</dt>
         <dd
           ref={stepRef}

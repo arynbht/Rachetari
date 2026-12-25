@@ -4,9 +4,11 @@ import { type KeyboardEvent, useId, useRef } from "react";
 import type { TaskColumn, TaskItem } from "../../../shared/ipc";
 import { CiBadge } from "../CiBadge";
 import { useCiState } from "../CiLine";
+import { RunStepLabel } from "../RunPanel";
 import {
   BOARD_COLUMNS,
   day,
+  DependsOn,
   DONE_SHOWN,
   HistoryLink,
   latestDone,
@@ -62,7 +64,7 @@ function BoardCard({
       {item.unreadable ? (
         <span className="flex items-center gap-1 font-medium text-rose-300">
           <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          Can&apos;t be read: {item.branch}
+          Can&apos;t be read: {item.branch ?? item.file}
         </span>
       ) : drafting ? (
         <span className="text-muted-foreground">Drafting: {item.branch}</span>
@@ -72,6 +74,12 @@ function BoardCard({
           PR #{item.pr} waiting to merge
         </span>
       ) : null}
+      {/* What a card waits for is said once, by the cards it comes after. */}
+      {item.run &&
+        !(item.run.step === "waiting" && item.dependsOn.length > 0) && (
+          <RunStepLabel run={item.run} />
+        )}
+      <DependsOn item={item} />
       <NeedLabels item={item} />
     </button>
   );

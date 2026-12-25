@@ -194,7 +194,7 @@ export function CommitsTab({
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        {item.source === "done"
+        {item.source === "done" || item.branch === null
           ? "Commits that touched its file"
           : "Commits on its branch, not on the default branch"}
       </p>
