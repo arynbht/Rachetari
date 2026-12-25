@@ -37,11 +37,21 @@ Day doc: $ARGUMENTS
    criterion that only says they pass; name what they don't cover, such as a build. Before
    you fix a card's files, search the tests for ones that record the output it changes
    (snapshots, digests, golden files, exact counts) and put those in its files too: the
-   runner stops a card that needs a file you left out. Prefer a vertical slice (migration, schema, route, component and their tests in
-   one card) to a chain of cards that each touch one layer. Take "What done means" and "What not to touch" into the criteria and "Out of
-   scope". Use "Decisions already made" instead of asking about them again. With a map,
+   runner stops a card that needs a file you left out. Prefer a vertical slice (migration,
+   schema, route, component and their tests in one card) to a chain of cards that each
+   touch one layer. Take "What done means" and "What not to touch" into the criteria and
+   "Out of scope". Use "Decisions already made" instead of asking about them again. With a map,
    keep each card inside one part where you can; a card that crosses parts depends on
    the card that changes the flow between them, and its "Why" names the parts.
+   The runner works on up to three cards at once, but never two that name the same file
+   or folder. So name files, not folders, and give a file that many cards need to one
+   early card.
+
+   A document too big for one run: split it into runs in order, and say in step 6 what
+   each run holds. Keep the later runs' cards in the plan file, cut ones included, so
+   nothing is lost. When the argument is that `-plan.json`, or its first run has
+   finished, plan the next run from those cards: check each against the code as it is
+   now, and ask only what is new. Don't read the whole document again.
 3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
    (must, should, could) and an estimate of lines changed. List the questions that would
    change a card, each with a recommended answer, and put them all in one batch, not one
