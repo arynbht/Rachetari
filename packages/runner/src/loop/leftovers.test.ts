@@ -48,6 +48,21 @@ describe("findLeftovers", () => {
     });
     expect(found).toEqual([]);
   });
+  it("never picks a child of the owner's app whose dead launcher's pid the card reused", () => {
+    // Seen on Windows: the launcher (40) exited long ago, the runner then spawned a process
+    // that got pid 40, and the app started a helper while the card ran.
+    const app = { pid: 30, ppid: 40, cmd: "claude.exe" };
+    const helper = { pid: 31, ppid: 30, cmd: "claude.exe --type=utility" };
+    const found = findLeftovers({
+      before: new Set([1, 10, 30]),
+      now: [...now, app, helper],
+      listeners: [],
+      roots: new Set([40]),
+      worktree: "C:/r/app.wt/c1",
+      self: 999,
+    });
+    expect(found.map((f) => f.pid)).toEqual([41, 42, 50]);
+  });
   it("leaves a reused pid alone: the recorded command must match", async () => {
     const killed: number[] = [];
     const r = await sweepLeftovers(
