@@ -1,6 +1,5 @@
 import { Command } from "commander";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 
 import { type CheckCardFlags, runCheckCard } from "./commands/check-card.js";
 import { type FastFlags, runFast } from "./commands/fast.js";
@@ -11,11 +10,12 @@ import { type ReleaseFlags, runReleaseCommand } from "./commands/release.js";
 import { type ReviewFlags, runReview } from "./commands/review.js";
 import { type RunFlags, runRun } from "./commands/run.js";
 import { createRealRunEnv } from "./commands/run-real.js";
+import { repoDir } from "./repo-dir.js";
 
 /** The real run env, with the repo's notifier (refit 4.20). */
 async function notifyingEnv(path: string) {
   const env = createRealRunEnv();
-  env.notifier = await realNotifier(env, resolve(path));
+  env.notifier = await realNotifier(env, repoDir(path));
   return env;
 }
 
@@ -180,7 +180,7 @@ export function buildProgram(): Command {
     .action(async (message: string | undefined) => {
       const env = createRealRunEnv();
       const stdin = message ? "" : await readStdin();
-      const n = await realNotifier(env, resolve("."));
+      const n = await realNotifier(env, repoDir("."));
       n.notify(hookMessage(message, stdin));
       await n.flush();
     });

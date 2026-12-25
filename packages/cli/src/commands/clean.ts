@@ -1,4 +1,4 @@
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import {
   applySweep,
@@ -9,6 +9,7 @@ import {
   type PullRef,
   type SweepItem,
 } from "@arynbht/rachetari-runner";
+import { repoDir } from "../repo-dir.js";
 
 export interface CleanEnv {
   git: GitRunner;
@@ -57,7 +58,7 @@ export async function runClean(
   flags: { go?: boolean },
   env: CleanEnv,
 ): Promise<number> {
-  const repo = resolve(path);
+  const repo = repoDir(path);
   const go = !!flags.go;
   const fetched = await env.git.run(["fetch", "--prune", "origin"], repo);
   const prs = await env.listPulls?.(repo);

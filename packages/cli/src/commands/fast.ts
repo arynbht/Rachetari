@@ -1,7 +1,8 @@
 import { FAST_LANE, type LoopCard } from "@arynbht/rachetari-runner";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { type RunEnv, type RunFlags, runRun } from "./run.js";
+import { repoDir } from "../repo-dir.js";
 
 export interface FastFlags {
   /** Comma-separated paths or globs the change may touch; default any file. */
@@ -160,7 +161,7 @@ export async function runFast(
     );
     return 1;
   }
-  const id = await nextCardId(env, resolve(path));
+  const id = await nextCardId(env, repoDir(path));
   const run: RunFlags = {
     fastCard: fastCard(id, request, files, new Date(env.now())),
     ...(flags.go ? { go: true } : {}),
