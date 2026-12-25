@@ -215,7 +215,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     `cards (${p.cards.length}):`,
     ...p.cards.map(
       (c) =>
-        `  ${c.cardId}  ${c.gate}  ${c.cardPath}  [${c.filesInScope.join(", ")}]`,
+        `  ${c.cardId}  ${c.gate}  ${c.cardPath}  [${c.filesInScope.join(", ")}]${c.dependsOn?.length ? `  after ${c.dependsOn.join(", ")}` : ""}`,
     ),
   ];
   if (p.skipped.length)

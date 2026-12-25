@@ -149,6 +149,24 @@ describe("rachetari run, dry run", () => {
     expect(t.procCalls).toEqual([]);
     expect(t.files.has("/r/app/.rachetari/run.json")).toBe(false);
   });
+  it("shows which cards a card waits for, and nothing when it waits for none (trial F43b)", async () => {
+    const t = setup({
+      files: {
+        "/r/app/cards/T-0002.md": card("T-0002").replace(
+          "source: prompt",
+          "source: prompt\ndepends_on: [T-0054, T-0057]",
+        ),
+      },
+    });
+    expect(await t.run()).toBe(0);
+    const lines = text(t.out)
+      .split("\n")
+      .filter((l) => l.includes("[src/a.ts]"));
+    expect(lines).toEqual([
+      "  T-0001  low  cards/T-0001.md  [src/a.ts]",
+      "  T-0002  low  cards/T-0002.md  [src/a.ts]  after T-0054, T-0057",
+    ]);
+  });
   it("skips an approved card that is already merged into the base", async () => {
     const t = setup();
     t.mergedIds.add("T-0001");
