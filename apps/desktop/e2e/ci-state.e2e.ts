@@ -144,7 +144,7 @@ test("shows a failing run after the next background fetch", async () => {
   await expect(failed).toBeVisible({ timeout: 20_000 });
   // The state, not the whole line, takes the warning colour.
   await expect(failed.getByText("failed", { exact: true })).toHaveClass(
-    /text-amber-400/,
+    /text-needs/,
   );
   await shownInEveryTab(page, "CI on develop: failed · b2c2d8b");
   await headerShot(page, "ci-failed.png");

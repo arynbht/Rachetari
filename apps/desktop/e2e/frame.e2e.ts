@@ -29,10 +29,9 @@ async function shot(name: string): Promise<void> {
   if (dir) await launched.page.screenshot({ path: join(dir, `${name}.png`) });
 }
 
-test("Home opens first, and the sidebar says sign-in is shelved", async () => {
+test("Home opens first", async () => {
   const { page } = launched;
   await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
-  await expect(page.getByText(/GitHub sign-in isn't built/)).toBeVisible();
   await shot("frame-home");
 });
 
@@ -80,6 +79,7 @@ test("the theme button cycles dark, light and system, and the theme applies", as
   await expect(theme).toHaveText("Theme: Light");
   await expect(page.locator("html")).not.toHaveClass(/dark/);
   await shot("frame-theme-light");
+  expect(await runAxe(page), "light").toEqual([]);
   await theme.click();
   await expect(theme).toHaveText("Theme: System");
   await theme.click();

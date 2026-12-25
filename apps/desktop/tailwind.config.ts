@@ -36,6 +36,25 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        // What a colour means, not which colour it is: see DESIGN.md.
+        needs: "hsl(var(--needs))",
+        live: "hsl(var(--live))",
+        ok: "hsl(var(--ok))",
+        bad: "hsl(var(--bad))",
+      },
+      // Instrument Sans runs small: 13px is the least the shell sets.
+      fontSize: { xs: ["0.8125rem", { lineHeight: "1.125rem" }] },
+      fontFamily: {
+        sans: [
+          "Instrument Sans",
+          "Segoe UI Variable",
+          "system-ui",
+          "sans-serif",
+        ],
+      },
+      transitionTimingFunction: {
+        out: "cubic-bezier(0.23, 1, 0.32, 1)",
+        "in-out": "cubic-bezier(0.77, 0, 0.175, 1)",
       },
       borderRadius: {
         lg: "var(--radius)",

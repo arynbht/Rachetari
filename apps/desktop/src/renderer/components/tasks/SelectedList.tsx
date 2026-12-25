@@ -34,7 +34,7 @@ function ListRow({
       aria-current={current ? "true" : undefined}
       className={`grid w-full grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 rounded-md border px-2 py-1.5 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         current
-          ? "border-sky-500/70 bg-accent/60"
+          ? "border-live/70 bg-accent/60"
           : "border-transparent hover:bg-accent/30"
       }`}
     >
@@ -43,7 +43,7 @@ function ListRow({
         {item.title}
       </span>{" "}
       <span className="col-start-2 flex flex-wrap gap-x-2 text-muted-foreground">
-        <span className={item.unreadable ? "text-rose-300" : undefined}>
+        <span className={item.unreadable ? "text-bad" : undefined}>
           {item.status}
         </span>{" "}
         {item.heldBy && <span>held by {item.heldBy}</span>}{" "}

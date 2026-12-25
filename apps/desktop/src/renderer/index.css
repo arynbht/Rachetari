@@ -2,51 +2,100 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Self-hosted, so the shell makes no request for type. Licence: fonts/OFL.txt. */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("./fonts/instrument-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: block;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("./fonts/instrument-sans-latin-ext-wght-normal.woff2")
+    format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 @layer base {
-  /* Light palette (default). The desktop shell applies `.dark` on <html> per the
-     user's theme setting (system/light/dark); the dark values live under `.dark`. */
+  /* Machine-enamel petrol and signal orange. Light is the default; the shell puts
+     `.dark` on <html> per the owner's theme setting. Every text role clears
+     4.5:1 on background, card and its own tint, in both themes. */
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
+    --background: 165 16% 97%;
+    --foreground: 190 38% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    /* Darker than sky-500 so white text clears WCAG AA (4.5:1) on buttons. */
-    --primary: 201 90% 34%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 40%;
-    --accent: 210 40% 94%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 88%;
-    --input: 214 32% 88%;
-    --ring: 199 89% 48%;
+    --card-foreground: 190 38% 10%;
+    --primary: 186 74% 21%;
+    --primary-foreground: 160 30% 97%;
+    --secondary: 172 18% 91%;
+    --secondary-foreground: 190 38% 10%;
+    --muted: 172 18% 92%;
+    --muted-foreground: 188 14% 35%;
+    --accent: 174 22% 89%;
+    --accent-foreground: 190 38% 10%;
+    --destructive: 354 68% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 176 14% 84%;
+    --input: 178 14% 72%;
+    --ring: 186 80% 32%;
+    --needs: 28 96% 29%;
+    --live: 187 82% 24%;
+    --ok: 156 76% 22%;
+    --bad: 352 78% 40%;
     --radius: 0.5rem;
     color-scheme: light;
   }
 
   .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 96%;
-    --card: 222 40% 10%;
-    --card-foreground: 210 40% 96%;
-    /* Darker than sky-500 so white text clears WCAG AA (4.5:1) on buttons. */
-    --primary: 201 90% 34%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 217 33% 15%;
-    --muted-foreground: 215 20% 72%;
-    --accent: 217 33% 20%;
-    --accent-foreground: 210 40% 96%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217 33% 20%;
-    --input: 217 33% 20%;
-    --ring: 199 89% 48%;
+    --background: 192 26% 7%;
+    --foreground: 160 16% 94%;
+    --card: 190 22% 10.5%;
+    --card-foreground: 160 16% 94%;
+    --primary: 168 46% 68%;
+    --primary-foreground: 192 60% 8%;
+    --secondary: 188 20% 17%;
+    --secondary-foreground: 160 16% 94%;
+    --muted: 188 18% 15%;
+    --muted-foreground: 172 10% 71%;
+    --accent: 187 22% 19%;
+    --accent-foreground: 160 16% 94%;
+    --destructive: 354 68% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 188 16% 19%;
+    --input: 188 14% 28%;
+    --ring: 170 60% 62%;
+    --needs: 24 98% 68%;
+    --live: 176 56% 66%;
+    --ok: 150 48% 65%;
+    --bad: 354 90% 78%;
+    color-scheme: dark;
+  }
+
+  /* The sidebar is petrol in both themes: it recolours whatever sits in it. */
+  .rail {
+    --background: 187 58% 9%;
+    --foreground: 162 24% 94%;
+    --primary: 168 46% 68%;
+    --primary-foreground: 192 60% 8%;
+    --secondary: 186 44% 21%;
+    --secondary-foreground: 162 24% 94%;
+    --muted-foreground: 170 18% 74%;
+    --accent: 186 44% 21%;
+    --accent-foreground: 162 24% 97%;
+    --border: 186 44% 20%;
+    --ring: 168 60% 68%;
+    --needs: 24 98% 68%;
+    --bad: 354 90% 80%;
+    @apply bg-[hsl(187_56%_13%)] text-foreground;
     color-scheme: dark;
   }
 
@@ -56,6 +105,28 @@
 
   body {
     @apply bg-background text-foreground antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  /* The parts nobody draws: selection, caret and scrollbars, from the palette. */
+  ::selection {
+    background: hsl(var(--needs) / 0.28);
+  }
+
+  input,
+  textarea {
+    caret-color: hsl(var(--needs));
+  }
+
+  * {
+    scrollbar-color: hsl(var(--muted-foreground) / 0.45) transparent;
+    scrollbar-width: thin;
   }
 
   /* Honor the OS "reduce motion" setting: no spinners/transitions/smooth scroll. */
@@ -97,7 +168,7 @@
     @apply my-1;
   }
   .doc-prose a {
-    @apply text-sky-400 underline;
+    @apply text-live underline;
   }
   .doc-prose code {
     @apply rounded bg-muted px-1 py-0.5 text-xs;

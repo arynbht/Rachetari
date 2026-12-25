@@ -16,18 +16,18 @@ type Done = HistoryView["done"][number];
 const OUTCOME_STYLE: Record<string, { label: string; badge: string }> = {
   done: {
     label: "Done",
-    badge: "bg-emerald-500/20 text-emerald-300",
+    badge: "bg-ok/20 text-ok",
   },
   unreadable: {
     label: "Unreadable",
-    badge: "bg-rose-500/20 text-rose-200",
+    badge: "bg-bad/20 text-bad",
   },
 };
 
 const outcomeOf = (t: Done) =>
   OUTCOME_STYLE[t.status.toLowerCase()] ?? {
     label: t.status,
-    badge: "bg-slate-500/20 text-slate-300",
+    badge: "bg-muted text-muted-foreground",
   };
 
 /** One night report, rendered, once it's picked. */
@@ -46,7 +46,7 @@ function NightReport({ repoPath, date }: { repoPath: string; date: string }) {
   }, [repoPath, date]);
   if (error)
     return (
-      <p className="text-sm text-rose-300" role="alert">
+      <p className="text-sm text-bad" role="alert">
         {error}
       </p>
     );
@@ -130,7 +130,7 @@ export function History({
 
       {error && (
         <p
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-rose-300"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-bad"
           role="alert"
         >
           {error}
@@ -221,7 +221,7 @@ export function History({
                         </th>
                         <td className="py-2 pr-2">
                           <span
-                            className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-medium ${meta.badge}`}
+                            className={`inline-block rounded px-1.5 py-0.5 text-xs font-medium ${meta.badge}`}
                           >
                             {meta.label}
                           </span>

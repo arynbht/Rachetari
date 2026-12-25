@@ -55,11 +55,11 @@ function ItemCard({
       id={`now-item-${item.id}`}
       aria-labelledby={headingId}
       tabIndex={-1}
-      className="space-y-3 rounded-lg border border-amber-500/40 bg-card p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="space-y-3 rounded-lg border border-needs/40 bg-card p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <header className="flex items-start gap-3">
         <CircleAlert
-          className="mt-0.5 h-4 w-4 shrink-0 text-amber-400"
+          className="mt-0.5 h-4 w-4 shrink-0 text-needs"
           aria-hidden
         />
         <h4 id={headingId} className="min-w-0 flex-1 text-sm font-medium">
@@ -68,7 +68,7 @@ function ItemCard({
           </span>{" "}
           {item.title}
         </h4>
-        <span className="shrink-0 text-xs text-amber-400">
+        <span className="shrink-0 text-xs text-needs">
           {KIND_LABEL[item.kind]}
         </span>
       </header>
@@ -200,7 +200,7 @@ function QuestionsPanel({
                         </p>
                         {q.recommended !== null ? (
                           <p className="text-xs">
-                            <span className="font-medium text-emerald-400">
+                            <span className="font-medium text-ok">
                               Recommended:
                             </span>{" "}
                             <Inline text={q.recommended} />
@@ -263,7 +263,7 @@ function RunningRow({ card, now }: { card: NowRunning; now: number }) {
           <CiBadge branch={card.branch} state={ci} />
         </span>
       </p>
-      <p className="text-xs text-sky-400">{parts.join(" · ")}</p>
+      <p className="text-xs text-live">{parts.join(" · ")}</p>
       {card.nextStep && (
         <p className="text-xs">
           <span className="text-muted-foreground">Next: </span>
@@ -404,7 +404,7 @@ export function Now({
 
       {(error ?? state?.error) && (
         <p
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-rose-300"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-bad"
           role="alert"
         >
           {error ?? state?.error}
@@ -424,7 +424,7 @@ export function Now({
             <h3 id="now-needs-you" className="text-sm font-semibold">
               Needs you
               {state && state.needsYou.length > 0 && (
-                <span className="ml-2 text-xs font-normal text-amber-400">
+                <span className="ml-2 text-xs font-normal text-needs">
                   {state.needsYou.length} waiting
                 </span>
               )}
@@ -487,7 +487,7 @@ export function Now({
                         <span className="w-28 shrink-0 tabular-nums text-muted-foreground">
                           {when(e.at)}
                         </span>
-                        <span className="w-16 shrink-0 font-mono text-sky-400">
+                        <span className="w-16 shrink-0 font-mono text-live">
                           {e.cardId ?? ""}
                         </span>
                         <span className="min-w-0 flex-1 break-words">

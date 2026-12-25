@@ -72,7 +72,7 @@ export function LineRow({
           <span className="block text-sm font-medium">
             {line.text}
             {line.isNew && (
-              <span className="ml-2 rounded border border-sky-500/50 px-1 text-[11px] font-normal text-sky-300">
+              <span className="ml-2 rounded border border-live/50 px-1 text-xs font-normal text-live">
                 new
               </span>
             )}
@@ -96,7 +96,7 @@ export function LineRow({
           </span>
         </span>
         {line.stage && (
-          <span className="shrink-0 rounded border border-border px-1.5 text-[11px] text-muted-foreground">
+          <span className="shrink-0 rounded border border-border px-1.5 text-xs text-muted-foreground">
             {line.stage}
           </span>
         )}

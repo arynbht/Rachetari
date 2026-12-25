@@ -84,7 +84,7 @@ export function DiffDialog({
         </>
       )}
       {stage.at === "refused" && (
-        <p role="alert" className="mt-2 text-sm text-rose-300">
+        <p role="alert" className="mt-2 text-sm text-bad">
           Not applied: {stage.reason}
         </p>
       )}
@@ -166,7 +166,7 @@ const small = "h-7 px-2.5 text-xs";
 
 function HeldNote({ by }: { by: string }) {
   return (
-    <span className="text-xs font-normal text-amber-400">
+    <span className="text-xs font-normal text-needs">
       Held by {by}: can&apos;t be answered here
     </span>
   );

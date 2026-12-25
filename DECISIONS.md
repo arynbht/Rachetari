@@ -322,3 +322,19 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
     Mermaid and the Settings page; the theme is a sidebar button.
 - **Reverse:** drop step 0 from `kit/setup/templates/skills/plan/SKILL.md` and the
   `map` subcommand from `plan.mjs`; revert the desktop commit.
+
+## D-26 · owner, 2026-12-25 · The shell overhaul
+
+- **Question:** The shell shows none of today's cards or runs. The owner: "I believe the
+  shell is now outdated entirely for the work that it is meant to be able to do". Asked:
+  lift the freeze on shell views for this plan; let the shell start and resume runs; let
+  it depend on this repo's card and runner packages; and let the cloud session build it.
+- **Chose:** yes to all four. The owner: "I agree with the 4 questions you have posed,
+  and you can go. All I ask for is an appropriate UI developed through the Impeccable,
+  Taste, and Emil Kowalski skill for the shell so it doesn't look so bland, if possible".
+  The plan is Phase 7 of `docs/refit-plan.md`; the look is in `DESIGN.md`.
+- **How the skills were used:** their text only, as D-20 says. impeccable was read at
+  `arynbht/impeccable@9563f828` and taste-skill at `bada7b70` (its pinned `f6b76575` could
+  not be fetched). None of their scripts ran and neither was copied in. The Emil Kowalski
+  skills are `skills/motion/`.
+- **Reverse:** revert the Phase 7 PRs; put the freeze lines back in `SCOPE.md`.

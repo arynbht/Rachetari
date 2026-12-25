@@ -33,9 +33,9 @@ function BoardCard({
 }) {
   const drafting = item.status === "drafting";
   const border = item.unreadable
-    ? "border-rose-500/70"
+    ? "border-bad/70"
     : item.column === "pr"
-      ? "border-sky-500/70"
+      ? "border-live/70"
       : "border-border";
   return (
     <button
@@ -60,14 +60,14 @@ function BoardCard({
       </span>
       <span className="line-clamp-2 text-sm font-medium">{item.title}</span>
       {item.unreadable ? (
-        <span className="flex items-center gap-1 font-medium text-rose-300">
+        <span className="flex items-center gap-1 font-medium text-bad">
           <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
           Can&apos;t be read: {item.branch}
         </span>
       ) : drafting ? (
         <span className="text-muted-foreground">Drafting: {item.branch}</span>
       ) : item.column === "pr" && item.pr ? (
-        <span className="flex items-center gap-1 text-sky-300">
+        <span className="flex items-center gap-1 text-live">
           <GitPullRequest className="h-3.5 w-3.5 shrink-0" aria-hidden />
           PR #{item.pr} waiting to merge
         </span>
@@ -111,7 +111,7 @@ function NextUpBand({
             }`}
             aria-hidden
           />
-          <span className="font-semibold">Next up</span>{" "}
+          <span className="whitespace-nowrap font-semibold">Next up</span>{" "}
           <span className="tabular-nums text-muted-foreground">
             {items.length}
           </span>

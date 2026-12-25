@@ -59,7 +59,7 @@ export function ShellStatus({ children }: { children: ReactNode }) {
         {fetch?.error && (
           <>
             <Dot />
-            <span className="text-amber-400">
+            <span className="text-needs">
               fetch failed: {oneLine(fetch.error)}
             </span>
           </>

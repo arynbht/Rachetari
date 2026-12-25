@@ -17,9 +17,9 @@ export function canMarkReady(item: TaskItem): boolean {
 function DiffLine({ line }: { line: string }) {
   const tone =
     line.startsWith("+") && !line.startsWith("+++")
-      ? "text-emerald-400"
+      ? "text-ok"
       : line.startsWith("-") && !line.startsWith("---")
-        ? "text-rose-300"
+        ? "text-bad"
         : "text-muted-foreground";
   return <div className={tone}>{line || " "}</div>;
 }
@@ -151,7 +151,7 @@ function MarkReadyDialog({
             <p
               role="alert"
               data-mark-ready="refusal"
-              className="break-words rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+              className="break-words rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad"
             >
               {refusal}
             </p>

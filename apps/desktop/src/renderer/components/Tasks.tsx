@@ -174,7 +174,7 @@ export function Tasks({
           Needs me{" "}
           <span
             className={`rounded-full px-1.5 text-xs font-medium tabular-nums ${
-              needsOnly ? "bg-background/30" : "bg-amber-500/20 text-amber-300"
+              needsOnly ? "bg-background/30" : "bg-needs/20 text-needs"
             }`}
           >
             {waiting}
@@ -184,7 +184,7 @@ export function Tasks({
 
       {(error ?? state?.error) && (
         <p
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-rose-300"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-bad"
           role="alert"
         >
           {error ?? state?.error}

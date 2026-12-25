@@ -571,8 +571,8 @@ only because it answers a failing the postmortem measured. Order: 4.19 and 4.20 
   - Interactive sessions: a Claude Code `Notification` hook calls the same notifier.
   - Check: a fake event stream gives the expected status lines; each event kind reaches
     the notifier once; no notifier present means no error.
-  - Then the Electron shell is frozen. After two weeks of runs with `rachetari status`,
-    it moves to an archive branch if it wasn't opened.
+  - The shell stays (owner, 2026-12-25, D-26): Phase 7 overhauls it, and the plan to
+    freeze and archive it is dropped.
 - **4.21 Work queue and workers** (from cmux-team's idle conductors pulling work; this is
   how 4.16 lanes is built).
   - Cards form a queue. Up to `slots` workers (`machine.json`, at most 3) each take the
@@ -680,25 +680,45 @@ time, and ≥ 80% of its cards run without a question. The fast lane meets 5.6's
 **Gate 6:** one full release on a scratch repo, `develop` → `staging` → `main`, tagged,
 within the CI budget.
 
-### Phase 7: A live shell
+### Phase 7: The shell overhaul
 
-The shell lags because it can only show what has been committed: it re-reads the kit
-files from git every 2 s. Nothing it reads says "tests running", "reviewer at work" or
-"merging", and origin and CI refresh every 60 s (Checked). The fix gives it a live feed
-and keeps git as the record:
+The shell reads only what card branches have committed, so during a real run it says
+nothing is running and nothing waits on the owner (F48; Checked on 2026-12-25 with one
+card merged, one asking, one building and one to approve). It also runs about 165 git
+commands a minute with nothing changing. Home and the five tabs become four screens:
 
-- **7.1 The runner appends events** (card started, agent started, check started and
-  finished, verdict, merged, held, question, usage warning) to
-  `~/.rachetari/events/<repo>.ndjson`, which is local and not committed. The shell tails
-  it with a file watch.
-- **7.2 Now shows the lanes from events:** the current step, elapsed time, the last check
-  output, the review budget used, and Actions minutes this month.
-- **7.3 Keep fetching** for the other machine's state; skip polling during a local run.
-- **7.4 Measure:**
-  - The shell logs time from event to screen: target ≤ 2 s at the 95th percentile.
-  - A local counter of which views you open, to decide later what to cut.
+| Screen    | What it answers                    | Replaces          |
+| --------- | ---------------------------------- | ----------------- |
+| **Inbox** | What needs me, in any repo?        | Home, "Needs you" |
+| **Today** | What is running, and what is next? | Now               |
+| **Work**  | Where is every card and PR?        | Tasks, History    |
+| **Repo**  | Is this repo healthy?              | Checklist, Map    |
 
-**No new views in this phase.**
+One PR each, in this order. The old views stay until 7.6 replaces them.
+
+- **7.1 The look.** Colour roles, typeface, motion and the sidebar, as `DESIGN.md` now
+  says. Check: no contrast failure on any screen in either theme.
+- **7.2 Tell the truth.** The local session's F48 fix first; then what it leaves out:
+  cards through `@arynbht/rachetari-card`, runs and questions through the runner's
+  readers, `rachetari.json` and `NOW.md`, a crashed run shown as crashed, and the runner
+  writing a question when it is asked. Check: the sample run above shows as it was.
+- **7.3 Live and light.** Watch `.rachetari/` instead of polling git; one copy of the
+  shell at a time. Check: a step shows within 2 s; under 15 git commands a minute idle.
+- **7.4 Inbox and Today.** The shell opens on Inbox. Check: the owner can say what needs
+  them within 5 s.
+- **7.5 The buttons.** Answer (into `questions.md`), start and resume a run (plan first,
+  second click to start), fast lane, copy a status note. Check: a question answered and
+  a run finished without a terminal.
+- **Pause:** the owner uses it for a week, and that decides whether 7.6 to 7.8 stay.
+- **7.6 Work and Repo.** One list and one card page; open PRs from any branch with CI and
+  conflicts. The old tabs, night reports, stage limits and the shell's own card parser
+  go. Check: less shell code than on 2026-12-25 (10.7k lines).
+- **7.7 Plan and release.** Approve a plan card by card, open the release PR, the week's
+  cost and time per card.
+- **7.8 Install and measure.** An installed app in place of dev mode; a local count of
+  the screens opened. Check: starts in under 3 s; unused screens are cut after two weeks.
+
+The shell never merges a PR or marks one ready.
 
 **Gate 7:** during a run, every step shows within 2 s, and nothing is left showing
 "running" after a crash.

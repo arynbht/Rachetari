@@ -12,9 +12,9 @@ const LABEL = {
 } as const;
 
 const TONE = {
-  passed: "text-emerald-300",
-  failed: "text-amber-400",
-  running: "text-sky-300",
+  passed: "text-ok",
+  failed: "text-needs",
+  running: "text-live",
 } as const;
 
 export function CiBadge({

@@ -110,7 +110,7 @@ test("a failing PR shows CI failed on its card", async () => {
     "href",
     "https://github.com/acme/kit/pull/10",
   );
-  await expect(badge).toHaveClass(/text-amber-400/);
+  await expect(badge).toHaveClass(/text-needs/);
   await expect(page.getByRole("alert").filter({ hasText: /CI/ })).toHaveCount(
     0,
   );

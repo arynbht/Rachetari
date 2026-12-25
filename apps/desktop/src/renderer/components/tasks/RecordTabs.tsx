@@ -50,9 +50,9 @@ const STATE_LABEL: Record<TaskCard["criteria"][number]["state"], string> = {
 };
 
 const STATE_CLASS: Record<TaskCard["criteria"][number]["state"], string> = {
-  ticked: "border-emerald-500/50 text-emerald-300",
+  ticked: "border-ok/50 text-ok",
   unticked: "border-border text-muted-foreground",
-  untested: "border-amber-500/50 text-amber-300",
+  untested: "border-needs/50 text-needs",
 };
 
 function List({ items, none }: { items: string[]; none: string }) {
@@ -86,7 +86,7 @@ export function CardTab({
   return (
     <>
       {detail?.error && (
-        <p className="text-sm text-rose-300" role="alert">
+        <p className="text-sm text-bad" role="alert">
           {detail.error}
         </p>
       )}
@@ -109,7 +109,7 @@ export function CardTab({
               {card.criteria.map((c) => (
                 <li key={c.id} className="flex items-start gap-2 text-xs">
                   <span
-                    className={`shrink-0 rounded border px-1.5 py-0.5 text-[11px] ${STATE_CLASS[c.state]}`}
+                    className={`shrink-0 rounded border px-1.5 py-0.5 text-xs ${STATE_CLASS[c.state]}`}
                   >
                     {STATE_LABEL[c.state]}
                   </span>

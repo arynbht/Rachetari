@@ -47,11 +47,11 @@ function MostGaps({ now }: { now: HomeRepo["now"] }) {
   return (
     <p className="tabular-nums">
       <span className="font-medium">{worst.name}</span>
-      <span className={worst.fail > 0 ? "text-rose-300" : undefined}>
+      <span className={worst.fail > 0 ? "text-bad" : undefined}>
         {" "}
         · {worst.fail} failing
       </span>
-      <span className={worst.unchecked > 0 ? "text-amber-300" : undefined}>
+      <span className={worst.unchecked > 0 ? "text-needs" : undefined}>
         {" "}
         · {worst.unchecked} unchecked
       </span>
@@ -80,7 +80,7 @@ function RepoCard({ repo, onOpen }: { repo: HomeRepo; onOpen: () => void }) {
       </div>
 
       {now.error && (
-        <p className="text-xs text-rose-300" role="alert">
+        <p className="text-xs text-bad" role="alert">
           {now.error}
         </p>
       )}
@@ -110,7 +110,7 @@ function RepoCard({ repo, onOpen }: { repo: HomeRepo; onOpen: () => void }) {
             <>
               <ul>
                 {now.needsYou.slice(0, NEEDS_SHOWN).map((n) => (
-                  <li key={`${n.id}#${n.kind}`} className="text-amber-300">
+                  <li key={`${n.id}#${n.kind}`} className="text-needs">
                     {KIND_LABEL[n.kind]}: {n.id}
                     <span className="text-muted-foreground"> · {n.why}</span>
                   </li>
@@ -231,7 +231,7 @@ export function Home({
       </div>
 
       {error && (
-        <p className="text-sm text-rose-300" role="alert">
+        <p className="text-sm text-bad" role="alert">
           {error}
         </p>
       )}
