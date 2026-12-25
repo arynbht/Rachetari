@@ -2,7 +2,6 @@ import { join, resolve } from "node:path";
 
 import { parseCard, validateCard } from "@arynbht/rachetari-card";
 import {
-  agentEnvProblems,
   mergedOnBase,
   cardPackageValidator,
   type CardRunInput,
@@ -38,13 +37,7 @@ import {
   readSavedRun,
   type SavedRun,
 } from "./run-answers.js";
-import {
-  cardBudget,
-  checkScreenshots,
-  chosenRoles,
-  isBranchName,
-  oneOf,
-} from "./run-config.js";
+import { isBranchName, loadConfig } from "./run-config.js";
 
 export interface RunFlags {
   resume?: boolean;
@@ -134,54 +127,6 @@ function positive(name: string, v: string | undefined): number | undefined {
   if (!/^[1-9]\d*$/.test(v))
     throw new Error(`${name} takes a whole number > 0, not "${v}"`);
   return Number(v);
-}
-
-async function loadConfig(
-  env: RunEnv,
-  path: string,
-): Promise<CardRunInput["config"]> {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(await env.fs.readText(path));
-  } catch (e) {
-    throw new Error(`cannot read ${path}: ${(e as Error).message}`);
-  }
-  const j = raw as Record<string, unknown> | null;
-  if (
-    !j ||
-    typeof j !== "object" ||
-    typeof j.riskPaths !== "object" ||
-    !j.riskPaths
-  )
-    throw new Error(`${path} has no riskPaths`);
-  const models = j.models as { roles?: Record<string, unknown> } | undefined;
-  const integration = j.integration;
-  if (integration !== undefined && !isBranchName(integration))
-    throw new Error(
-      `${path}: integration must be a branch name, such as "develop" or "main"`,
-    );
-  const envProblems = agentEnvProblems(j.agentEnv);
-  if (envProblems.length > 0)
-    throw new Error(`${path}: ${envProblems.join("; ")}`);
-  return {
-    riskPaths: j.riskPaths as Record<string, string[]>,
-    ...(typeof integration === "string" ? { integration } : {}),
-    ...(j.agentEnv !== undefined
-      ? { agentEnv: { pass: (j.agentEnv as { pass: string[] }).pass } }
-      : {}),
-    ...(models && typeof models === "object" && models.roles
-      ? { models: { roles: chosenRoles(models.roles, j.userOwned) as never } }
-      : {}),
-    ...cardBudget(path, j.budget),
-    ...(j.commands && typeof j.commands === "object"
-      ? { commands: checkScreenshots(path, j.commands) as never }
-      : {}),
-    ...(j.agentPermissions && typeof j.agentPermissions === "object"
-      ? { agentPermissions: j.agentPermissions as never }
-      : {}),
-    ...oneOf(path, j, "deliver", ["merge", "pr"] as const),
-    ...oneOf(path, j, "review", ["end", "per-card"] as const),
-  };
 }
 
 /** The cards in `cards/` (not the template, not `done/`), with what the card package says. */
@@ -487,7 +432,7 @@ export async function runRun(
     let config: CardRunInput["config"];
     let permissions: Plan["permissions"];
     try {
-      config = await loadConfig(env, rachetariJsonPath);
+      config = await loadConfig(env.fs, rachetariJsonPath);
       const flagsFor = (role: "builder" | "reviewer"): string[] =>
         permissionArgs(resolvePermissions(role, config.agentPermissions));
       permissions = {
