@@ -67,6 +67,16 @@ Windows, `osascript` on macOS, `notify-send` on Linux. Set `notify.url` in
 Claude Code `Notification` hook that runs `rachetari notify`. It reads the hook's message
 on stdin.
 
+### Three cards at once
+
+A run works on up to three approved cards at the same time: cards that don't depend on each
+other and whose "Files in scope" can't overlap. The others wait their turn, and merges go
+one after another. It takes fewer while the machine is short of CPU or RAM, or when
+`machine.json` allows fewer slots. `rachetari run --lanes 1` goes one card at a time; a
+resumed run keeps its number unless you pass `--lanes` again. Every lane checks its own
+worktree on the same machine, so use `--lanes 1` when the project's checks share one
+database or a fixed port.
+
 ### Answering a question
 
 A builder that needs a decision stops, and its card is held as `builder-question`. Write

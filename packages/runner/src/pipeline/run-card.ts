@@ -1,10 +1,6 @@
 import { invokeAgent, DEFAULT_ROLE_MODELS } from "./agent.js";
-import {
-  describeChecks,
-  failureTail,
-  runChecks,
-  skippedChecks,
-} from "./checks.js";
+import { describeChecks, failureTail } from "./checks.js";
+import { createCardChecks } from "./card-checks.js";
 import { mayRepush, REPUSH_BRANCH, syncDevelop } from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
 import { emitSafely } from "./emit.js";
@@ -12,7 +8,6 @@ import type {
   AgentResult,
   CardRunInput,
   CardRunResult,
-  ChecksReport,
   FixRoundKind,
   HeldReason,
   Outcome,
@@ -30,11 +25,13 @@ import {
 } from "./fast-lane.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
 import { diffBase } from "./diff-base.js";
+import { mergeBaseIn } from "./integrate.js";
 import { markCardDone } from "./mark-done.js";
 import { describeFinding, prBody } from "./pr-body.js";
 import { diffHold, stoppedLine } from "./diff-hold.js";
 import { takeScreenshots } from "./screenshots.js";
 import { answersBrief, openWorktree } from "./answered.js";
+import { ALONE } from "./turns.js";
 import { assertNotProtected, attachedWorktree } from "./worktree.js";
 import { userChanges } from "../preflight/checks.js";
 
@@ -99,10 +96,10 @@ const defaultReadRole =
  * One card, start to outcome. Stages:
  * worktree -> fresh builder -> checks -> (one check fix round, fresh builder) -> fresh
  * reviewer bound to the commit -> (on a block, one review fix round, then a fresh
- * reviewer) -> merge the base in and re-check -> deliver: a needs-you card (or any card
- * with `deliver: "pr"`, or any card on a base that is not the integration branch) opens a
- * PR, a low card merges --no-ff and pushes. Never throws for an expected failure; the
- * outcome says why.
+ * reviewer) -> merge the base in, and re-check unless nothing changed -> deliver: a
+ * needs-you card (or any card with `deliver: "pr"`, or any card on a base that is not the
+ * integration branch) opens a PR, a low card merges --no-ff and pushes. Never throws for
+ * an expected failure; the outcome says why.
  */
 export async function runCard(
   deps: PipelineDeps,
@@ -136,10 +133,13 @@ export async function buildCard(
       endedAt: deps.now(),
     },
   });
-  const wt = await openWorktree(deps, input);
-  if (!wt.ok) return early(held("worktree-failed", wt.error));
   const platform = input.platform ?? process.platform;
-  await linkIntoWorktree(deps, input, wt.path, platform);
+  const wt = await (deps.turns ?? ALONE).git(async () => {
+    const opened = await openWorktree(deps, input);
+    if (opened.ok) await linkIntoWorktree(deps, input, opened.path, platform);
+    return opened;
+  });
+  if (!wt.ok) return early(held("worktree-failed", wt.error));
   return openSession(deps, input, readRole, wt, startedAt).build();
 }
 
@@ -198,6 +198,7 @@ function openSession(
   const integration = input.config.integration ?? REPUSH_BRANCH;
   const platform = input.platform ?? process.platform;
   const { path: cwd, branch } = wt;
+  const turns = deps.turns ?? ALONE;
 
   const finish = (outcome: Outcome): CardRunResult => ({
     cardId: input.cardId,
@@ -255,27 +256,11 @@ function openSession(
   };
   const agentStop = (r: AgentResult): Outcome | undefined =>
     outcomeOfAgent(input, r, spentUsd());
-  const checks = async (): Promise<ChecksReport> => {
-    const rep = await runChecks(deps, {
-      cwd,
-      base,
-      filesInScope: input.filesInScope,
-      riskPaths: input.config.riskPaths,
-      commands: input.config.commands,
-      envPass: input.config.agentEnv?.pass,
-      platform,
-      cardPath: input.cardPath,
-      timeoutMs: input.checkTimeoutMs ?? 20 * MINUTE,
-    });
-    emit(deps, {
-      type: "check-finished",
-      cardId: input.cardId,
-      ok: rep.ok,
-      failed: rep.runs.filter((x) => !x.ok).map((x) => x.id),
-      ...(skippedChecks(rep).length > 0 ? { skipped: skippedChecks(rep) } : {}),
-    });
-    return rep;
-  };
+  const { checks, checksOnce } = createCardChecks(deps, input, {
+    cwd,
+    base,
+    platform,
+  });
   const commitLeftovers = async (msg: string): Promise<Outcome | undefined> => {
     const s = await deps.git.run(["status", "--porcelain"], cwd);
     if (s.stdout.trim() === "") return undefined;
@@ -405,14 +390,15 @@ function openSession(
   };
 
   const deliver = async (reviewedSha: string): Promise<Outcome> => {
-    const fetched = await deps.git.run(["fetch", "origin", base], cwd);
-    const target = fetched.code === 0 ? `origin/${base}` : base;
-    const merged = await deps.git.run(["merge", "--no-edit", target], cwd);
-    if (merged.code !== 0) {
-      await deps.git.run(["merge", "--abort"], cwd);
-      return held("merge-conflict", merged.stdout.trim().slice(0, 300));
-    }
-    const again = await checks();
+    const byPr =
+      gate === "needs-you" ||
+      input.deliver === "pr" ||
+      !mayRepush(base, integration);
+    const conflict = await turns.git(() =>
+      mergeBaseIn(deps.git, { cwd, base, ontoLocal: !byPr }),
+    );
+    if (conflict) return conflict;
+    const again = await checksOnce();
     if (!again.ok)
       return held(
         "integration-checks-failed",
@@ -424,38 +410,39 @@ function openSession(
           .join("\n"),
       );
     const about = await markCardDone(deps, input, cwd);
-    if (
-      gate === "needs-you" ||
-      input.deliver === "pr" ||
-      again.forOwner.length > 0 ||
-      !mayRepush(base, integration)
-    )
-      return openPullRequest(deps, {
-        cwd,
-        branch,
-        base,
-        title: `card ${input.cardId}${about ? `: ${about}` : ""}`,
-        body: prBody(
-          { cardPath: input.cardPath, gate, base },
-          reviewedSha,
-          fixRoundKinds,
-          notes,
-          again.forOwner,
-        ),
-      });
-    return mergeLow(deps, input.repoPath, branch, base, integration);
+    if (byPr || again.forOwner.length > 0)
+      return turns.git(() =>
+        openPullRequest(deps, {
+          cwd,
+          branch,
+          base,
+          title: `card ${input.cardId}${about ? `: ${about}` : ""}`,
+          body: prBody(
+            { cardPath: input.cardPath, gate, base },
+            reviewedSha,
+            fixRoundKinds,
+            notes,
+            again.forOwner,
+          ),
+        }),
+      );
+    return turns.git(() =>
+      mergeLow(deps, input.repoPath, branch, base, integration),
+    );
   };
+  const inTurn = (reviewedSha: string) =>
+    turns.deliver(() => deliver(reviewedSha));
 
   const session: CardSession = {
     cardId: input.cardId,
     async judgeAndDeliver() {
       const j = await judge();
       if ("outcome" in j) return pictured(finish(j.outcome));
-      const r = await pictured(finish(await deliver(j.sha)));
+      const r = await pictured(finish(await inTurn(j.sha)));
       return { ...r, reviewedSha: j.sha };
     },
     async deliver(reviewedSha) {
-      const r = await pictured(finish(await deliver(reviewedSha)));
+      const r = await pictured(finish(await inTurn(reviewedSha)));
       return { ...r, reviewedSha };
     },
   };

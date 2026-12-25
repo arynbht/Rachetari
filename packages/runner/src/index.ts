@@ -145,6 +145,7 @@ export {
   orderByDependencies,
   waitsOnOrigin,
 } from "./loop/dependencies.js";
+export { MAX_LANES, scopesOverlap } from "./loop/lanes.js";
 export { resume, runLoop } from "./loop/run-loop.js";
 export { createFileStore, parseRunState } from "./loop/store.js";
 export type * from "./loop/types.js";

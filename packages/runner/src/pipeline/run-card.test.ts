@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  baseMoved,
   claudeJson,
   fakeGit,
   type GitRule,
@@ -87,8 +88,8 @@ describe("runCard", () => {
     expect(
       s.calls.some((c) => c.args.join(" ") === "push origin develop"),
     ).toBe(true);
-    // checks ran twice: after build and after integration
-    expect(s.specs.filter((x) => x.bin !== "claude")).toHaveLength(6);
+    // The base had not moved, so the checks after the build stand.
+    expect(s.specs.filter((x) => x.bin !== "claude")).toHaveLength(3);
   });
 
   it("creates the worktree from develop at the sibling path", async () => {
@@ -216,7 +217,10 @@ describe("runCard", () => {
   });
 
   it("holds when the checks fail after integration", async () => {
-    const r = await scenario({ checkFails: [4] }).run();
+    const r = await scenario({
+      git: gitRules("M\tsrc/a.ts", baseMoved()),
+      checkFails: [4],
+    }).run();
     expect(r.outcome).toMatchObject({
       kind: "held",
       reason: "integration-checks-failed",

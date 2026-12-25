@@ -114,7 +114,8 @@ function PlanBody({ plan }: { plan: RunPlan }) {
     <>
       <p>
         <Inline text={delivery(plan)} />
-        {plan.cards.length > 1 && " They're built one at a time."}
+        {plan.cards.length > 1 &&
+          " Up to three are built at once, when their files don't overlap."}
       </p>
       <p>
         It uses your Claude plan, and keeps going if you close this window. You

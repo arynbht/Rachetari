@@ -86,19 +86,22 @@ export function machineJsonPath(deps: PreflightDeps): string {
 }
 
 /**
- * A machine nobody has measured (`machine.json` is an opt-in of /setup): one card at a
- * time, while the CPU is under the limit. An agent's share of it isn't guessed, since a
- * wrong guess would hold cards. RAM is measured either way.
+ * A machine nobody has measured (`machine.json` is an opt-in of /setup): as many cards as
+ * a run ever takes, while the CPU is under the limit. An agent's share of it isn't
+ * guessed, since a wrong guess would hold cards. RAM is measured either way.
  */
 const UNMEASURED: MachineJson = {
   version: 1,
-  slots: 1,
+  slots: 3,
   limitPercent: 80,
   agent: { cpuPercent: 0, ramGb: 3 },
 };
 
 /** No card starts under this much free RAM (`.claude/rules/memory-limits.md`). */
 export const RAM_FLOOR_GB = 2;
+/** Under this much free RAM at most `LOW_RAM_CARDS` run at once (the same rule). */
+const LOW_RAM_GB = 4;
+const LOW_RAM_CARDS = 2;
 
 /**
  * A slot is free: machine.json's slots minus running agents, and the live CPU and RAM
@@ -142,9 +145,14 @@ export async function checkSlots(
           : "the most one card used this run"
       })`,
     );
+  if (ram < LOW_RAM_GB && usage.runningAgents >= LOW_RAM_CARDS)
+    return fail(
+      id,
+      `free RAM ${ram.toFixed(1)} GB is under ${LOW_RAM_GB.toFixed(1)} GB, so at most ${LOW_RAM_CARDS} cards at once`,
+    );
   return pass(
     id,
-    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free${measured === undefined ? "; this machine isn't measured, so one card at a time" : ""}`,
+    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free${measured === undefined ? "; this machine isn't measured, so its live CPU and RAM decide" : ""}`,
   );
 }
 

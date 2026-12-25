@@ -1,0 +1,81 @@
+import type { GitRunner } from "../preflight/types.js";
+import { runChecks, skippedChecks } from "./checks.js";
+import { diffBase } from "./diff-base.js";
+import { emitSafely } from "./emit.js";
+import type { CardRunInput, ChecksReport, PipelineDeps } from "./types.js";
+
+const MINUTE = 60_000;
+
+/** The runner's checks on one card's worktree, and what they last passed on. */
+export function createCardChecks(
+  deps: PipelineDeps,
+  input: CardRunInput,
+  at: { cwd: string; base: string; platform: string },
+) {
+  const { cwd, base } = at;
+  let passed: { tree: string | undefined; report: ChecksReport } | undefined;
+
+  const checks = async (): Promise<ChecksReport> => {
+    const report = await runChecks(deps, {
+      ...at,
+      filesInScope: input.filesInScope,
+      riskPaths: input.config.riskPaths,
+      commands: input.config.commands,
+      envPass: input.config.agentEnv?.pass,
+      cardPath: input.cardPath,
+      timeoutMs: input.checkTimeoutMs ?? 20 * MINUTE,
+    });
+    const skipped = skippedChecks(report);
+    emitSafely(deps.emit, {
+      type: "check-finished",
+      cardId: input.cardId,
+      ok: report.ok,
+      failed: report.runs.filter((x) => !x.ok).map((x) => x.id),
+      ...(skipped.length > 0 ? { skipped } : {}),
+    });
+    passed = report.ok
+      ? { tree: await treeUnderCheck(deps.git, cwd, base), report }
+      : undefined;
+    return report;
+  };
+
+  /** The checks, unless they passed on exactly this tree already: then that report. */
+  const checksOnce = async (): Promise<ChecksReport> => {
+    const tree = passed?.tree;
+    if (
+      !passed ||
+      !tree ||
+      tree !== (await treeUnderCheck(deps.git, cwd, base))
+    )
+      return checks();
+    emitSafely(deps.emit, {
+      type: "note",
+      cardId: input.cardId,
+      detail: `${base} has not moved since the checks passed on this commit, so they are not run again`,
+    });
+    return passed.report;
+  };
+
+  return { checks, checksOnce };
+}
+
+/**
+ * Names exactly what the checks judge: the commit, and the point of the base its changes
+ * are measured from. Two equal names are the same files and the same diff. Undefined when
+ * that can't be told: uncommitted changes, or git doesn't answer.
+ */
+async function treeUnderCheck(
+  git: GitRunner,
+  cwd: string,
+  base: string,
+): Promise<string | undefined> {
+  const dirty = await git.run(["status", "--porcelain"], cwd);
+  if (dirty.code !== 0 || dirty.stdout.trim() !== "") return undefined;
+  const against = await diffBase(git, cwd, base);
+  const head = await git.run(["rev-parse", "HEAD"], cwd);
+  const fork = await git.run(["merge-base", against, "HEAD"], cwd);
+  const commit = head.stdout.trim();
+  return head.code === 0 && fork.code === 0 && commit !== ""
+    ? `${commit} from ${fork.stdout.trim()}`
+    : undefined;
+}

@@ -49,7 +49,7 @@ describe("runCard events", () => {
       "agent-started",
       "agent-finished",
       "verdict",
-      "check-finished",
+      "note",
     ]);
     expect(events[5]).toEqual({
       type: "verdict",

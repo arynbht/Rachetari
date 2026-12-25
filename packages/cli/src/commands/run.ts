@@ -6,6 +6,7 @@ import {
   describeChecks,
   type GitRunner,
   type LoopCard,
+  MAX_LANES,
   mayRepush,
   type LoopDeps,
   type LinkFs,
@@ -51,6 +52,8 @@ export interface RunFlags {
   cards?: string;
   maxCards?: string;
   maxMinutes?: string;
+  /** The most cards at once, 1 to 3. Default 3, or what a resumed run had. */
+  lanes?: string;
   /** Actually run. Without it, print the plan. */
   go?: boolean;
   /**
@@ -121,6 +124,8 @@ interface Plan {
   /** Roles without their current file, and the fix; empty when all is well. */
   roleFiles: string[];
   limits: { maxCards?: number; maxMinutes?: number };
+  /** The most cards at once. */
+  lanes: number;
   /** How cards are judged and delivered (rachetari.json `review`, `deliver`). */
   mode: { review: "end" | "per-card"; deliver: "merge" | "pr" };
 }
@@ -161,6 +166,9 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     `base: ${p.base}${p.resume ? " (resuming .rachetari/run.json)" : ""}`,
     `limits: ${p.limits.maxCards ?? "none"} card(s), ${p.limits.maxMinutes ?? "none"} minute(s)`,
     `review: ${p.mode.review === "end" ? "at the end (build and pre-check every card first)" : "per card"}; low cards: ${p.mode.deliver === "pr" ? "open a PR" : "merge into the base"}${p.base !== p.integration ? ` (${p.base} is not the integration branch ${p.integration}, so every card opens a PR)` : mayRepush(p.base, p.integration) ? "" : ` (${p.base} is a release branch, so every card opens a PR)`}`,
+    p.lanes === 1
+      ? "lanes: one card at a time"
+      : `lanes: up to ${p.lanes} cards at once, fewer while this machine is short of CPU or RAM; cards whose files in scope overlap wait for each other`,
     `cards (${p.cards.length}):`,
     ...p.cards.map(
       (c) =>
@@ -247,14 +255,21 @@ async function usableConfig(
   return loaded;
 }
 
-/** The limits, and a `--base` that is at least a branch name. */
-function checkFlags(flags: RunFlags): { limits: Plan["limits"] } {
+/** The limits and lanes, and a `--base` that is at least a branch name. */
+function checkFlags(flags: RunFlags): {
+  limits: Plan["limits"];
+  lanes: number | undefined;
+} {
   if (flags.base !== undefined && !isBranchName(flags.base))
     throw new Refusal(`refusing base "${flags.base}": not a branch name`);
   try {
     const maxCards = positive("--max-cards", flags.maxCards);
     const maxMinutes = positive("--max-minutes", flags.maxMinutes);
+    const lanes = positive("--lanes", flags.lanes);
+    if (lanes !== undefined && lanes > MAX_LANES)
+      throw new Error(`--lanes takes 1 to ${MAX_LANES}, not ${lanes}`);
     return {
+      lanes,
       limits: {
         ...(maxCards ? { maxCards } : {}),
         ...(maxMinutes ? { maxMinutes } : {}),
@@ -389,7 +404,7 @@ async function execute(
 
 /**
  * Cards live at `cards/<id>.md` on develop (the builder reads them from its worktree).
- * `rachetari run [--resume] [--cards a,b] [--max-cards n] [--max-minutes n] [--go]`.
+ * `rachetari run [--resume] [--cards a,b] [--max-cards n] [--max-minutes n] [--lanes n] [--go]`.
  * Builds the loop's real dependency set (see `createRealRunEnv`), prints the plan, and
  * with `--go` runs it. Dry run unless `--go`. Refuses when preflight fails, when the base
  * is not a local branch, and when a bypass permission mode is configured. Low cards merge
@@ -405,7 +420,7 @@ export async function runRun(
 ): Promise<number> {
   const repo = repoDir(path);
   try {
-    const { limits } = checkFlags(flags);
+    const { limits, lanes: asked } = checkFlags(flags);
     const rachetariJsonPath = join(repo, "rachetari.json");
     const { config, permissions } = await usableConfig(
       env,
@@ -416,6 +431,8 @@ export async function runRun(
     const base = await resolveBase(env, repo, flags, integration);
     const saved = await readSavedRun(env.store, repo, !!flags.resume);
     const { cards, skipped } = await selectCards(env, flags, repo, saved, base);
+    const lanes =
+      asked ?? (flags.resume ? saved.state?.lanes : undefined) ?? MAX_LANES;
 
     const preflightDeps: PreflightDeps = {
       fs: { exists: env.fs.exists, readText: env.fs.readText },
@@ -457,6 +474,7 @@ export async function runRun(
       checks: describeChecks(env.platform, config.commands, base),
       roleFiles: await roleFileProblems(env.fs, repo),
       limits,
+      lanes,
       mode: {
         review: config.review ?? "end",
         deliver: base === integration ? (config.deliver ?? "merge") : "pr",
@@ -483,6 +501,7 @@ export async function runRun(
         base,
         platform: env.platform,
         validator: cardPackageValidator,
+        lanes,
         ...(Object.keys(limits).length ? { limits } : {}),
       },
     });

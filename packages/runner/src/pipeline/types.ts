@@ -1,5 +1,6 @@
 import type { LinkFs } from "./link-deps.js";
 import type { AgentPermissionsConfig, Role } from "./permissions.js";
+import type { Turns } from "./turns.js";
 import type {
   GitResult,
   GitRunner,
@@ -208,6 +209,8 @@ export interface PipelineDeps {
   env: Readonly<Record<string, string | undefined>>;
   /** Optional event hook; a throwing listener never stops a run. */
   emit?: (event: RunEvent) => void;
+  /** Shared by the cards of a run that go side by side; absent for a card on its own. */
+  turns?: Turns;
 }
 
 /** A question a builder stopped on, and the owner's answer in their own words. */

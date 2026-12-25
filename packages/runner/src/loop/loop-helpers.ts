@@ -57,19 +57,33 @@ export function limitStop(
   return undefined;
 }
 
+/** The size a card is planned at (`/plan`): what one that isn't done yet may still add. */
+const PLANNED_LINES = 300;
+
+/**
+ * `going` is how many cards run in the other lanes. Where each card goes on to its
+ * delivery (`review: "per-card"`) they count as delivered already, at the planned size or
+ * the largest so far, so starting one more can't pass a review budget one lane would keep.
+ */
 export function preflightInput(
   input: LoopInput,
   state: RunState,
   cs: CardState,
+  going: number,
 ): PreflightInput {
+  const landing = input.config.review === "per-card" ? going : 0;
+  const each = Math.max(
+    PLANNED_LINES,
+    ...state.cards.filter((c) => delivered(c.outcome)).map((c) => c.lines ?? 0),
+  );
   return {
     repoPath: input.repoPath,
     rachetariJsonPath: input.rachetariJsonPath,
     cardText: cs.card.cardText,
     usage: {
-      runningAgents: 0,
-      reviewableLines: state.usage.reviewableLines,
-      cards: state.usage.cards,
+      runningAgents: going,
+      reviewableLines: state.usage.reviewableLines + landing * each,
+      cards: state.usage.cards + landing,
       ...(state.usage.agentRamGb !== undefined
         ? { agentRamGb: state.usage.agentRamGb }
         : {}),

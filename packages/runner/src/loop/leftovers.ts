@@ -40,38 +40,63 @@ export const norm = (p: string): string =>
   p.split("\\").join("/").toLowerCase();
 const MAX_DEPTH = 64;
 
+/** Says whether a process is one of `roots` or sits under one, looking no further than `stop`. */
+function under(
+  roots: ReadonlySet<number>,
+  now: ProcInfo[],
+  stop: ReadonlySet<number> = new Set(),
+): (pid: number) => boolean {
+  const parent = new Map(now.map((p) => [p.pid, p.ppid]));
+  return (pid) => {
+    let cur: number | undefined = pid;
+    for (let i = 0; i < MAX_DEPTH && cur !== undefined && cur > 0; i++) {
+      if (roots.has(cur)) return true;
+      if (stop.has(cur)) return false;
+      cur = parent.get(cur);
+    }
+    return false;
+  };
+}
+
+/** The command names this folder or something in it: `app.wt/T-1` is not `app.wt/T-10`. */
+function namesFolder(cmd: string, folder: string): boolean {
+  if (folder === "") return false;
+  for (
+    let at = cmd.indexOf(folder);
+    at !== -1;
+    at = cmd.indexOf(folder, at + 1)
+  )
+    if (!/[\w.-]/.test(cmd[at + folder.length] ?? "")) return true;
+  return false;
+}
+
 /**
  * What a card left running: processes that were not there when the card started and
  * either run from the card's worktree or sit under a process the runner spawned for the
- * card. Nothing else is picked, so the owner's own processes are never touched.
+ * card. Nothing else is picked, so the owner's own processes are never touched, and
+ * nothing under `others` (what the runner spawned for other cards) ever is.
  */
 export function findLeftovers(a: {
   before: ReadonlySet<number>;
   now: ProcInfo[];
   listeners: Listener[];
   roots: ReadonlySet<number>;
+  others?: ReadonlySet<number>;
   worktree: string;
   self: number;
 }): Leftover[] {
-  const parent = new Map(a.now.map((p) => [p.pid, p.ppid]));
   const wt = norm(a.worktree);
-  const underRoot = (pid: number): boolean => {
-    let cur: number | undefined = pid;
-    for (let i = 0; i < MAX_DEPTH && cur !== undefined && cur > 0; i++) {
-      if (a.roots.has(cur)) return true;
-      // Windows reuses pids and keeps a dead parent's: a process older than the card can
-      // look like the child of one the runner spawned. It never is, nor is anything under it.
-      if (a.before.has(cur)) return false;
-      cur = parent.get(cur);
-    }
-    return false;
-  };
+  // Windows reuses pids and keeps a dead parent's: a process older than the card can
+  // look like the child of one the runner spawned. It never is, nor is anything under it.
+  const mine = under(a.roots, a.now, a.before);
+  const theirs = under(a.others ?? new Set(), a.now);
   return a.now
     .filter(
       (p) =>
         p.pid !== a.self &&
         !a.before.has(p.pid) &&
-        (underRoot(p.pid) || (wt !== "" && norm(p.cmd).includes(wt))),
+        !theirs(p.pid) &&
+        (mine(p.pid) || namesFolder(norm(p.cmd), wt)),
     )
     .map((p) => ({
       pid: p.pid,
@@ -82,28 +107,38 @@ export function findLeftovers(a: {
 
 /**
  * Kills recorded leftovers, then checks they are gone and their ports are free; one
- * retry after `wait`. A pid now running a different command is someone else's: left alone.
+ * retry after `wait`. A pid now running a different command is someone else's: left alone,
+ * and so is anything under `others`, asked afresh each time since cards keep spawning.
  */
 export async function sweepLeftovers(
   table: ProcessTable,
   leftovers: Leftover[],
   wait: (ms: number) => Promise<void>,
+  others: () => ReadonlySet<number> = () => new Set(),
 ): Promise<SweepResult> {
   if (leftovers.length === 0)
     return { killed: 0, stillRunning: [], busyPorts: [] };
-  const ours = (live: ProcInfo[]): Leftover[] => {
+  let live = await table.processes();
+  const ours = (): Leftover[] => {
+    const theirs = under(others(), live);
     const byPid = new Map(live.map((p) => [p.pid, p.cmd.slice(0, 200)]));
-    return leftovers.filter((l) => byPid.get(l.pid) === l.cmd);
+    return leftovers.filter(
+      (l) => byPid.get(l.pid) === l.cmd && !theirs(l.pid),
+    );
   };
-  let targets = ours(await table.processes());
+  let targets = ours();
   const killed = targets.length;
   for (let attempt = 0; attempt < 2 && targets.length > 0; attempt++) {
     for (const l of targets) await table.killTree(l.pid);
     await wait(1_000);
-    targets = ours(await table.processes());
+    live = await table.processes();
+    targets = ours();
   }
   const ports = new Set(leftovers.flatMap((l) => l.ports));
-  const busyPorts = (await table.listeners())
+  const listeners = await table.listeners();
+  const theirs = under(others(), live);
+  const busyPorts = listeners
+    .filter((l) => !theirs(l.pid))
     .map((l) => l.port)
     .filter((p, i, all) => ports.has(p) && all.indexOf(p) === i);
   return { killed, stillRunning: targets.map((l) => l.pid), busyPorts };

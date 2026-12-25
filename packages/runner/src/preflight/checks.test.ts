@@ -161,16 +161,29 @@ describe("checkSlots", () => {
     });
     expect((await checkSlots(deps, usage)).status).toBe("pass");
   });
-  it("runs one card at a time on a machine nobody has measured", async () => {
+  it("takes up to three cards on a machine nobody has measured, while CPU and RAM allow", async () => {
     const r = await checkSlots(fakeDeps(), usage, MJ);
     expect(r.status).toBe("pass");
-    expect(r.reason).toContain("one card at a time");
+    expect(r.reason).toContain("isn't measured");
     const spike = fakeDeps({ cpu: 70 });
     expect((await checkSlots(spike, usage, MJ)).status).toBe("pass");
-    const busy = { ...usage, runningAgents: 1 };
-    expect((await checkSlots(fakeDeps(), busy, MJ)).status).toBe("fail");
+    const at = (runningAgents: number) =>
+      checkSlots(fakeDeps(), { ...usage, runningAgents }, MJ);
+    expect((await at(2)).status).toBe("pass");
+    expect((await at(3)).status).toBe("fail");
     const low = fakeDeps({ freeRamGb: 1.5 });
     expect((await checkSlots(low, usage, MJ)).reason).toContain("RAM");
+  });
+  it("takes a third card only with 4 GB of RAM free", async () => {
+    const at = (freeRamGb: number, runningAgents: number) =>
+      checkSlots(
+        fakeDeps({ files, freeRamGb }),
+        { ...usage, runningAgents },
+        MJ,
+      );
+    expect((await at(3.9, 1)).status).toBe("pass");
+    expect((await at(3.9, 2)).reason).toContain("at most 2 cards at once");
+    expect((await at(4, 2)).status).toBe("pass");
   });
   it("fails when machine.json is unreadable or newer", async () => {
     expect(

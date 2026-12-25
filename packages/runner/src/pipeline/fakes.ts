@@ -38,6 +38,24 @@ export function fakeGit(rules: GitRule[] = []) {
   return { git, calls };
 }
 
+/** The base moved while each card was built: merging it in gives the card a new commit. */
+export function baseMoved(before = "sha1", after = "sha2"): GitRule[] {
+  const merged = new Set<string>();
+  const head = (a: string[], cwd: string) =>
+    a[0] === "rev-parse" && a[1] === "HEAD" && cwd.includes(".wt");
+  return [
+    [
+      (a, cwd) => {
+        if (a[0] === "merge" && a[1] === "--no-edit") merged.add(cwd);
+        return false;
+      },
+      {},
+    ],
+    [(a, cwd) => head(a, cwd) && merged.has(cwd), ok(`${after}\n`)],
+    [head, ok(`${before}\n`)],
+  ];
+}
+
 export const claudeJson = (o: Record<string, unknown> = {}) =>
   JSON.stringify({
     type: "result",

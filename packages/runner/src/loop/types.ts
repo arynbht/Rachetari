@@ -73,7 +73,7 @@ export interface CardState {
   sweep?: SweepResult;
 }
 
-/** The content of `.rachetari/run.json`. */
+/** The content of `.rachetari/run.json`. Up to `lanes` cards are `running` at once. */
 export interface RunState {
   v: 1;
   runId: string;
@@ -87,6 +87,8 @@ export interface RunState {
    * most free RAM a card has used this run, measured; preflight needs that much free.
    */
   usage: { cards: number; reviewableLines: number; agentRamGb?: number };
+  /** The most cards this run works on at once; a resume keeps it. */
+  lanes?: number;
   cards: CardState[];
   /** Stash entries the runner made of a dirty main checkout; listed for the owner. */
   stashes?: string[];
@@ -119,6 +121,8 @@ export interface LoopInput {
   /** Same shape as the per-card input's config (risk paths, models, commands). */
   config: CardRunInput["config"];
   limits?: { maxCards?: number; maxMinutes?: number };
+  /** The most cards at once, 1 to 3. Default: a resumed run's own, else 3. */
+  lanes?: number;
   validator?: CardValidator;
   machineJsonPath?: string;
   platform?: string;

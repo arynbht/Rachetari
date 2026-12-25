@@ -57,7 +57,8 @@ For one small change without a plan: `rachetari fast "fix the typo in the footer
 
 ## For the first real day
 
-- Pick two or three small cards, not a big one.
+- Pick two or three small cards, not a big one. Up to three run at once when their files
+  don't overlap.
 - To see everything before it lands, set `"deliver": "pr"` in `rachetari.json`: every card
   opens a pull request. Take it out when you trust it.
 - `"budget": { "cardUsd": 3 }` in `rachetari.json` stops a card that costs more than that.

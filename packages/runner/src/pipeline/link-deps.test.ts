@@ -186,7 +186,9 @@ describe("runCard links dependencies", () => {
     const { p, events, calls } = go(fs);
     await p;
     expect(fs.symlinks).toHaveLength(1);
-    expect(events.some((e) => e.type === "note")).toBe(false);
+    expect(
+      events.some((e) => e.type === "note" && /linked/.test(e.detail)),
+    ).toBe(false);
     expect(calls.some((c) => /install|\bci\b/.test(c.args.join(" ")))).toBe(
       false,
     );

@@ -27,7 +27,8 @@ Last written: 2026-12-25, cloud session, branch `claude/ready-to-use`.
 - [waiting on owner] Packaging: Electron and Playwright out of the root install, a
   published `rachetari` command, one card store, the judge on `claude -p`.
 - [parked] The `runLoop` split, after the first real run on an owner's project.
-- [planned, not started] Refit 4.16 lanes, 4.17 stacked cards, 4.21 to 4.23.
+- [built, on `work/lanes`] Refit 4.16 lanes: up to three cards at once.
+- [planned, not started] Refit 4.17 stacked cards, 4.21 to 4.23.
 - [planned, not started] Remote cleanup: old branches on origin.
 
 ## Owner's open calls
@@ -43,7 +44,8 @@ Last written: 2026-12-25, cloud session, branch `claude/ready-to-use`.
   - SCOPE.md says a risk-path card "never merges unattended" (it was "never runs").
   - A failing `commands.setup` step (Docker down) gets a builder fix round.
   - /done uses `commands.tests` as is, which may be the full suite.
-  - A machine never measured by `/setup` builds one card at a time.
+  - A machine never measured by `/setup` builds up to three cards at once, two under 4 GB
+    of free RAM.
   - A delivered card's file is set to `status: done` on its own branch.
 
 ## Owner's rulings this session, word for word

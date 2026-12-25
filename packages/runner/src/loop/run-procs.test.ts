@@ -105,6 +105,19 @@ describe("stopEarlierRun", () => {
     });
   });
 
+  it("stops the builders of every card a crashed run was working on", async () => {
+    const pids = [200, 210, 220];
+    const { r, killed } = await takeOver(
+      pids.map((pid) => ({ ...mark, pid })),
+      [owner, ...pids.map((pid) => ({ ...builder, pid }))],
+    );
+    expect(killed.sort()).toEqual(pids);
+    expect(r).toEqual({
+      ok: true,
+      notes: ["stopped 3 process(es) the crashed run left running"],
+    });
+  });
+
   it("leaves a reused pid alone, the runner's and the builder's, with its children", async () => {
     const later = T + 9e6;
     const { r, killed } = await takeOver(

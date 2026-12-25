@@ -10,13 +10,18 @@ export interface RetryContext {
   inspect(cs: CardState): Promise<{ state: string; sha?: string }>;
   repush(cs: CardState, sha: string): Promise<boolean>;
   recoverMachine(cs: CardState, dropWork: boolean): Promise<void>;
-  mergeLow(cs: CardState): Promise<Outcome>;
+  /** Undefined when the base has moved since the card's checks: a merge alone won't do. */
+  mergeLow(cs: CardState): Promise<Outcome | undefined>;
   /** The card's worktree as a session again; undefined when it is gone. */
   attach(cs: CardState): Promise<CardSession | undefined>;
   rebuild(cs: CardState): Promise<CardRunResult>;
 }
 
-const DELIVERY = new Set(["push-failed", "pr-failed"]);
+const DELIVERY = new Set([
+  "push-failed",
+  "pr-failed",
+  "develop-not-checked-out",
+]);
 const REVIEW = new Set(["review-unusable", "head-moved-during-review"]);
 
 const cost = (r: CardRunResult): number =>
@@ -28,9 +33,10 @@ const recovered = (cs: CardState, what: string): void => {
 
 /**
  * The one retry after infrastructure trouble, aimed at the step that failed: a local
- * merge is pushed, a failed merge is merged again, a failed push or PR is delivered
- * again without a new review, an unusable review gets a fresh reviewer on the same
- * build. Anything else drops the card's work and builds it again.
+ * merge is pushed, a failed merge is merged again, a failed push or PR (or a merge whose
+ * base has moved since) is delivered again without a new review, an unusable review gets a
+ * fresh reviewer on the same build. Anything else drops the card's work and builds it
+ * again.
  */
 export async function retryInfra(
   ctx: RetryContext,
@@ -54,7 +60,8 @@ export async function retryInfra(
   }
   if (failedOnlyAtMerge(o, cs.card.gate)) {
     await ctx.recoverMachine(cs, false);
-    return { result: { ...result, outcome: await ctx.mergeLow(cs) }, spent };
+    const outcome = await ctx.mergeLow(cs);
+    if (outcome) return { result: { ...result, outcome }, spent };
   }
   const reason = "reason" in o ? o.reason : "";
   const session =

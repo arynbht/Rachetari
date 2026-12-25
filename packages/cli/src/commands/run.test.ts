@@ -237,6 +237,8 @@ describe("rachetari run, dry run", () => {
   it("rejects bad numbers and a missing rachetari.json", async () => {
     expect(await setup().run({ maxCards: "0" })).toBe(1);
     expect(await setup().run({ maxMinutes: "x" })).toBe(1);
+    for (const lanes of ["0", "4", "1.5", "two"])
+      expect(await setup().run({ lanes })).toBe(1);
     const t = setup();
     t.files.delete("/r/app/rachetari.json");
     expect(await t.run()).toBe(1);
@@ -476,6 +478,22 @@ describe("rachetari run --go", () => {
     await t.run({ go: true, cards: "T-0001" });
     expect(t.ran[0]?.config.agentEnv).toEqual({ pass: ["DATABASE_URL_TEST"] });
   });
+  it("takes up to three cards at once, or as many as --lanes says", async () => {
+    const lanesOf = (t: ReturnType<typeof setup>) =>
+      (
+        JSON.parse(t.files.get("/r/app/.rachetari/run.json") ?? "{}") as {
+          lanes?: number;
+        }
+      ).lanes;
+    const usual = setup();
+    expect(await usual.run({ go: true })).toBe(0);
+    expect(text(usual.out)).toContain("up to 3 cards at once");
+    expect(lanesOf(usual)).toBe(3);
+    const one = setup();
+    expect(await one.run({ go: true, lanes: "1" })).toBe(0);
+    expect(text(one.out)).toContain("lanes: one card at a time");
+    expect(lanesOf(one)).toBe(1);
+  });
   it("honours --max-cards", async () => {
     const t = setup();
     expect(await t.run({ go: true, maxCards: "1" })).toBe(0);
@@ -555,6 +573,16 @@ describe("rachetari run --resume", () => {
     });
     expect(await t.run({ resume: true, go: true })).toBe(0);
     expect(t.ran.map((i) => i.cardId)).toEqual(["T-0002"]);
+  });
+  it("keeps the run's own lanes, unless --lanes says otherwise", async () => {
+    const saved = state(["T-0002"]).replace('"v":1', '"v":1,"lanes":2');
+    const t = setup({ files: { "/r/app/.rachetari/run.json": saved } });
+    expect(await t.run({ resume: true })).toBe(0);
+    expect(text(t.out)).toContain("up to 2 cards at once");
+    expect(await t.run({ resume: true, lanes: "1" })).toBe(0);
+    expect(text(t.out)).toContain("lanes: one card at a time");
+    expect(await t.run({ resume: true, go: true })).toBe(0);
+    expect(t.files.get("/r/app/.rachetari/run.json")).toMatch(/"lanes": 2/);
   });
   it("refuses while the runner it would resume is alive, and clears its own record at the end (F45)", async () => {
     const PROCS = "/r/app/.rachetari/run-procs.json";
