@@ -21,18 +21,29 @@ What's here:
 | `cards/done/`      | Finished cards                                                                                                                   |
 | `docs/`            | `refit-plan.md` (the plan), `glossary.md`, `open-questions.md`, and `archive/` for finished logs                                 |
 
+## Start here
+
+`docs/start-here.md` is the short way from nothing to a finished run on your own project.
+
 ## Install on a machine
 
-Once per machine, and again after pulling a change to `kit/`:
+Once per machine, and again after pulling a change:
 
 ```sh
+pnpm install
+pnpm build
+npm install -g ./packages/cli
 pnpm kit:install
 ```
 
-It copies `/setup` and the commands (`/card`, `/park`, `/done`, `/handoff`, `/pickup`,
-`/no-comments`, `/plan`) into `~/.claude/skills/` and stamps each copy, so
-`pnpm kit:install --check` can tell whether a machine is current. Copy `skills/` to
-`~/.claude/kit-skills/` too if you want the library `/setup` offers from.
+`npm install -g` links the `rachetari` command to this checkout, so a later `pnpm build`
+updates it too. `pnpm kit:install` copies `/setup` and the commands (`/card`, `/park`,
+`/done`, `/handoff`, `/pickup`, `/no-comments`, `/plan`) into `~/.claude/skills/` and
+stamps each copy, so `pnpm kit:install --check` can tell whether a machine is current.
+Copy `skills/` to `~/.claude/kit-skills/` too if you want the library `/setup` offers from.
+
+The shell: `pnpm --filter @arynbht/rachetari-desktop build` once, then
+`pnpm --filter @arynbht/rachetari-desktop preview` opens it.
 
 Then, in any repo, run `/setup`. Without overwriting anything, it writes a minimal kit:
 the `CLAUDE.md` section, the card template and backlog, the commands, the runner's role

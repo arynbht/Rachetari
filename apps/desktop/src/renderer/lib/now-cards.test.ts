@@ -98,6 +98,9 @@ describe("Now's words", () => {
     expect(plainTitle("feat(app)!: the export button")).toBe(
       "The export button",
     );
+    expect(plainTitle("Pin Node (`repo.toolchain`)")).toBe(
+      "Pin Node (repo.toolchain)",
+    );
     expect(plainTitle("Settings: one section at a time")).toBe(
       "Settings: one section at a time",
     );
@@ -160,7 +163,10 @@ describe("what a run could do next", () => {
     for (const left of [
       card({ step: "stopped" }),
       card({ step: "waiting" }),
-      card({ ...held("usage-limit"), step: "stopped" }),
+      card({
+        step: "held",
+        held: { reason: "push-failed", detail: "", resumes: true },
+      }),
       card({ ...held("builder-question"), answer: "Yes." }),
     ])
       expect(canRun(run("stopped", left), [planned])).toBe("resume");

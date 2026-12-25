@@ -73,7 +73,9 @@ test("with nothing waiting, Now says so", async () => {
     top.getByRole("heading", { name: "Nothing needs you." }),
   ).toBeVisible();
   await expect(top).toHaveAttribute("data-tone", "ok");
-  await expect(top).toContainText("One card is running. Two cards are next.");
+  await expect(top).toContainText(
+    "One card is running. The backlog has 2 ideas.",
+  );
   await expect(
     page.getByText("Questions and pull requests wait here."),
   ).toBeVisible();

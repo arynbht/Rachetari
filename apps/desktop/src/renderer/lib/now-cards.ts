@@ -38,7 +38,7 @@ export interface NowBoard {
 /** "feat(app)!: the export button" as "The export button". */
 export function plainTitle(title: string): string {
   const said = title.replace(/^[a-z]+(\([^)]*\))?!?:\s+/, "").trim() || title;
-  return said.charAt(0).toUpperCase() + said.slice(1);
+  return (said.charAt(0).toUpperCase() + said.slice(1)).replaceAll("`", "");
 }
 
 const NEED_NOTE: Record<NeedsYouItem["kind"], string> = {
@@ -78,6 +78,9 @@ function nextNote(task: TaskItem): string {
   if (task.column === "next") return "Idea";
   return task.column === "blocked" ? "Blocked" : "Ready";
 }
+
+/** A line of the backlog: nobody has made it a card yet. */
+export const isIdea = (card: NowCard): boolean => card.task?.column === "next";
 
 const NEXT_ORDER: TaskItem["column"][] = ["ready", "blocked", "draft", "next"];
 
@@ -147,7 +150,7 @@ export function leftOf(run: RunView | null, items: TaskItem[]): RunCard[] {
     (c) =>
       !landed.has(c.id) &&
       (c.answer ||
-        c.held?.reason === "usage-limit" ||
+        c.held?.resumes ||
         (!c.held && (c.step === "stopped" || c.step === "waiting"))),
   );
 }

@@ -14,6 +14,7 @@ import { errorMessage } from "@/lib/errors";
 import {
   boardOf,
   canRun,
+  isIdea,
   leftOf,
   type NowCard,
   type Tone,
@@ -42,6 +43,16 @@ const NUMBER = "No One Two Three Four Five Six Seven Eight Nine Ten".split(" ");
 const some = (n: number, verb: [one: string, many: string]) =>
   `${NUMBER[n] ?? n} ${n === 1 ? `card is ${verb[0]}` : `cards are ${verb[1]}`}`;
 
+/** Cards waiting to be built, and the backlog's ideas, which are not cards yet. */
+function whatsNext(next: NowCard[]): string {
+  const ideas = next.filter(isIdea).length;
+  const cards = next.length - ideas;
+  const backlog = `the backlog has ${ideas} ${ideas === 1 ? "idea" : "ideas"}`;
+  if (cards === 0) return ideas > 0 ? `T${backlog.slice(1)}.` : "";
+  const waiting = some(cards, ["next", "next"]);
+  return ideas > 0 ? `${waiting}, and ${backlog}.` : `${waiting}.`;
+}
+
 /** The top when nothing waits on you, or there's nothing here yet. */
 function Clear({
   state,
@@ -53,7 +64,7 @@ function Clear({
 }: {
   state: NowState;
   running: number;
-  next: number;
+  next: NowCard[];
   /** Cards the last run ended without. */
   left: number;
   headingRef: Ref<HTMLHeadingElement>;
@@ -86,7 +97,7 @@ function Clear({
         {running > 0
           ? `${some(running, ["running", "running"])}. `
           : "No card is running. "}
-        {next > 0 && `${some(next, ["next", "next"])}.`}
+        {whatsNext(next)}
       </p>
     </Frame>
   );
@@ -357,7 +368,7 @@ function Top({
       <Clear
         state={state}
         running={board.run.length}
-        next={board.next.length}
+        next={board.next}
         left={left}
         headingRef={heading}
         actions={can && <RunButton big can={can} onPlan={onPlan} />}
