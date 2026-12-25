@@ -40,6 +40,12 @@ export const IpcChannel = {
   ShotsGet: "shots:get",
   /** Write the owner's answer to a builder's question into the run's questions.md. */
   RunAnswer: "run:answer",
+  /** What a run would do, from Rachetari's own dry run; starts nothing. */
+  RunPlan: "run:plan",
+  /** Start exactly the plan that was shown, or refuse and say why. */
+  RunStart: "run:start",
+  /** Stop the run this shell started in the repo. */
+  RunStop: "run:stop",
   MapGet: "map:get",
   /** Push channel (main → renderer): requests the map's session cancelled. */
   MapBlocked: "map:blocked",

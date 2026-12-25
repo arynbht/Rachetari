@@ -170,6 +170,7 @@ export function NowBoard({
   onOpenHistory,
   underNeed,
   underRun,
+  underNext,
 }: {
   board: Board;
   shownKey: string | null;
@@ -180,6 +181,8 @@ export function NowBoard({
   underNeed: ReactNode;
   /** Under the Running rows: how the run itself stands. */
   underRun: ReactNode;
+  /** Under the Next rows: starting them. */
+  underNext: ReactNode;
 }) {
   const shared = { shownKey, now, onShow };
   return (
@@ -208,7 +211,9 @@ export function NowBoard({
         title="Next"
         cards={board.next}
         empty="Nothing is planned."
-      />
+      >
+        {underNext}
+      </Column>
       <Column
         {...shared}
         id="now-merged"

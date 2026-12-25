@@ -4,7 +4,7 @@ import type {
   NowState,
   TaskItem,
 } from "../../shared/ipc";
-import type { RunCard } from "../../shared/run";
+import type { RunCard, RunView } from "../../shared/run";
 
 // What Now puts in its four columns, and in what words. Pure, so a test can say
 // where a card belongs without a window.
@@ -135,6 +135,34 @@ export function boardOf(now: NowState, items: TaskItem[]): NowBoard {
       .sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))
       .map(card("ok", () => "")),
   };
+}
+
+/** The cards a run that has ended could carry on with; not one that landed since. */
+export function leftOf(run: RunView | null, items: TaskItem[]): RunCard[] {
+  if (!run || run.status === "running") return [];
+  const landed = new Set(
+    items.filter((t) => t.column === "done").map((t) => t.id),
+  );
+  return run.cards.filter(
+    (c) =>
+      !landed.has(c.id) &&
+      (c.answer ||
+        c.held?.reason === "usage-limit" ||
+        (!c.held && (c.step === "stopped" || c.step === "waiting"))),
+  );
+}
+
+/** What a run could do now: carry the last one on, start the approved cards, or neither. */
+export function canRun(
+  run: RunView | null,
+  items: TaskItem[],
+): "resume" | "start" | null {
+  if (run?.status === "running") return null;
+  if (leftOf(run, items).length > 0) return "resume";
+  // The runner builds the approved cards in cards/, which have no branch until then.
+  return items.some((t) => t.column === "ready" && t.file !== null && !t.branch)
+    ? "start"
+    : null;
 }
 
 /** The first sentence that asks something is the headline; the rest explains it. */

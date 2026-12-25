@@ -36,7 +36,7 @@ function heldTodo(id: string, reason: string): string {
     case "card-refused":
       return `Fix what it names in cards/${id}.md, or do the card in a session of your own, then ${again}.`;
     case "usage-limit":
-      return "Once the usage limit resets, carry on with `rachetari run --resume --go`.";
+      return "Once the usage limit resets, resume the run on Now, or with `rachetari run --resume --go`.";
     default:
       return `Read ${id} in ${REPORT}, fix the cause, then ${again}.`;
   }
@@ -90,7 +90,7 @@ export function runNeeds(snapshot: KitSnapshot): NeedsYouItem[] {
         kind: reason === "builder-question" ? "question" : "run-held",
         why: heldWhy(run, card, reason, detail),
         todo: answered
-          ? "It has your answer. Carry on with `rachetari run --resume --go`."
+          ? "It has your answer. Resume the run on Now, or with `rachetari run --resume --go`."
           : heldTodo(card.id, reason),
         ...(answered && { answered }),
       },

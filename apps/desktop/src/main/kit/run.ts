@@ -322,8 +322,15 @@ function withAnswer(card: RunCard, answers: Map<string, string>): RunCard {
     : card;
 }
 
-/** The run the two files describe; null when run.json isn't one we know. */
-export function parseRun(run: unknown, ndjson: string): RunView | null {
+/**
+ * The run the two files describe; null when run.json isn't one we know. `gone` is a
+ * run that never said it ended and has no process left: it's shown as stopped.
+ */
+export function parseRun(
+  run: unknown,
+  ndjson: string,
+  gone = false,
+): RunView | null {
   const file = RunFile.safeParse(run);
   if (!file.success) return null;
   const { runId, startedAt, status, stopReason, stopDetail, usage } = file.data;
@@ -335,14 +342,17 @@ export function parseRun(run: unknown, ndjson: string): RunView | null {
   const unfinished = new Set(
     entries.filter((c) => c.status !== "done").map((c) => c.card.cardId),
   );
-  const ended = status === "stopped" || status === "complete";
+  const lost = gone && status === "running";
+  const ended = lost || status === "stopped" || status === "complete";
   const cards = entries.map((c) => cardOf(c, events, unfinished, ended));
   return {
     runId,
-    status: status ?? "unknown",
-    stopReason: stopReason
-      ? [words(stopReason), stopDetail].filter(Boolean).join(": ")
-      : null,
+    status: lost ? "stopped" : (status ?? "unknown"),
+    stopReason: lost
+      ? "its process ended before it finished"
+      : stopReason
+        ? [words(stopReason), stopDetail].filter(Boolean).join(": ")
+        : null,
     startedAt:
       startedAt === undefined ? null : new Date(startedAt).toISOString(),
     lastEventAt: events.at(-1)?.t ?? null,
@@ -353,6 +363,12 @@ export function parseRun(run: unknown, ndjson: string): RunView | null {
   };
 }
 
+/** Whether the run last heard at that time still has a process. */
+export type RunAlive = (
+  repo: string,
+  heardAt: string | null,
+) => Promise<boolean>;
+
 /**
  * The repo's current or last run, or null when it has none. A run.json that
  * can't be read or parsed just now gives `last` back, so a run on show doesn't
@@ -361,6 +377,7 @@ export function parseRun(run: unknown, ndjson: string): RunView | null {
 export async function readRun(
   repo: string,
   last: RunView | null = null,
+  alive?: RunAlive,
 ): Promise<RunView | null> {
   const dir = join(repo, ".rachetari");
   let source: string;
@@ -375,7 +392,13 @@ export async function readRun(
     tailOf(join(dir, "events.ndjson")).catch(() => ""),
     readFile(join(dir, "questions.md"), "utf8").catch(() => ""),
   ]);
-  const view = parseRun(run, events);
+  let view = parseRun(run, events);
+  if (
+    alive &&
+    view?.status === "running" &&
+    !(await alive(repo, view.lastEventAt ?? view.startedAt))
+  )
+    view = parseRun(run, events, true);
   if (!view || !questions) return view;
   const answers = answersOf(source, questions);
   return { ...view, cards: view.cards.map((c) => withAnswer(c, answers)) };

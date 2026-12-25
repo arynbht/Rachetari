@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { ago, span, useNow } from "@/lib/time";
 
 import type { RunCard, RunStep, RunView } from "../../shared/run";
@@ -62,7 +64,16 @@ export function quietSince(run: RunCard, now: number): string | null {
 }
 
 /** The run itself in a sentence or two, under Now's Running column. */
-export function RunLine({ run, now }: { run: RunView; now: number }) {
+export function RunLine({
+  run,
+  now,
+  children,
+}: {
+  run: RunView;
+  now: number;
+  /** What can be done about it: stopping it, or carrying it on. */
+  children?: ReactNode;
+}) {
   const heard = run.lastEventAt ?? run.startedAt;
   const running = run.status === "running";
   const quiet =
@@ -84,10 +95,10 @@ export function RunLine({ run, now }: { run: RunView; now: number }) {
       {quiet && (
         <p className="text-need">
           No word{heard ? ` for ${span(now - Date.parse(heard))}` : ""}, so it
-          may have stopped or crashed. Check its terminal. If it&apos;s gone,
-          carry on with <code>rachetari run --resume --go</code>.
+          may be stuck. Stop it, then resume it.
         </p>
       )}
+      {children}
     </div>
   );
 }

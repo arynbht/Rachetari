@@ -94,7 +94,7 @@ test("Yes fills the answer and the file in, and saving keeps the card up", async
   writeRun(fx.repo, { run: runJson([asked(ASK)], { status: "complete" }) });
   await expect(row(/^Needs you/)).toContainText("Resume");
   await expect(top()).toHaveAttribute("data-tone", "need");
-  await expect(top()).toContainText("rachetari run --resume --go");
+  await expect(top()).toContainText("when you resume the run");
   await shot("answer-saved");
   expect(await runAxe(page)).toEqual([]);
 

@@ -13,6 +13,9 @@ other card is on the board under it.
 - It opens on what needs you, oldest first. With nothing waiting it says "Nothing needs
   you."
 - A click on any row brings that card to the top. "Back to ..." returns.
+- A run starts in two clicks. The first shows the plan at the top, in yellow since it
+  waits for your yes; the second starts exactly the cards listed. A run that ended with
+  cards left says so there, with the button that carries it on.
 - What there is to see goes at the right: the card's saved pictures, else what failed, else
   what has happened to it. Pictures run on under the board, which cuts them off.
 - The checklist's fifteen areas are always in sight at the bottom, the clear ones too, so
@@ -75,7 +78,7 @@ all of it off.
 
 ## Where things are
 
-- `components/now/`: the top (`TopCard`, `Frame`, `Shots`), the board (`NowBoard`) and the
+- `components/now/`: the top (`TopCard`, `PlanTop`, `Frame`, `Shots`), the board (`NowBoard`) and the
   areas (`HealthBar`). `lib/now-cards.ts` decides which column a card is in, and its words.
 - `components/Page.tsx`: the coloured top and sheet of every screen but Now.
   `lib/tones.ts` has each screen's colour and sentence. `Ticks.tsx` is one mark per

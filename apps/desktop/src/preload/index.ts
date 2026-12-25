@@ -50,6 +50,14 @@ import {
   TasksRequest,
   TasksState,
 } from "../shared/ipc";
+import {
+  RunPlanRequest,
+  RunPlanResult,
+  RunStartRequest,
+  RunStartResult,
+  RunStopRequest,
+  RunStopResult,
+} from "../shared/run-start";
 
 const api = {
   repos: {
@@ -268,6 +276,34 @@ const api = {
         RunAnswerRequest.parse(request),
       );
       return RunAnswerResult.parse(raw);
+    },
+    /** What a run would do; starts nothing. */
+    async plan(repoPath: string, resume: boolean) {
+      const raw: unknown = await ipcRenderer.invoke(
+        IpcChannel.RunPlan,
+        RunPlanRequest.parse({ repoPath, resume }),
+      );
+      return RunPlanResult.parse(raw);
+    },
+    /** Start exactly the plan with this mark, or say why not. */
+    async start(repoPath: string, plan: { resume: boolean; mark: string }) {
+      const raw: unknown = await ipcRenderer.invoke(
+        IpcChannel.RunStart,
+        RunStartRequest.parse({
+          repoPath,
+          resume: plan.resume,
+          mark: plan.mark,
+        }),
+      );
+      return RunStartResult.parse(raw);
+    },
+    /** Stop the run this shell started, or say why not. */
+    async stop(repoPath: string) {
+      const raw: unknown = await ipcRenderer.invoke(
+        IpcChannel.RunStop,
+        RunStopRequest.parse({ repoPath }),
+      );
+      return RunStopResult.parse(raw);
     },
   },
 

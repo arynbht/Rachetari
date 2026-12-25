@@ -67,8 +67,10 @@ import { readHistory, readNight } from "./engine/history";
 import { readHome } from "./engine/home";
 import { itemKey, NowHub } from "./engine/now";
 import { registerRunAnswer } from "./engine/run-answer";
+import { registerRunStart, runCommand, RunStarter } from "./engine/run-start";
 import { readShots } from "./engine/shots";
 import { taskDetail, tasksState } from "./engine/tasks";
+import { RunProcesses } from "./kit/run-process";
 import { fetchRepo } from "./kit/source";
 import { registeredRepo } from "./store/registered";
 import { addRepo, listRepos, removeRepo } from "./store/repos";
@@ -197,6 +199,10 @@ function push(channel: string, schema: ZodType, payload: unknown): void {
     );
 }
 
+/** Rachetari's own command, which starts and plans runs, and the runs it has going. */
+const runner = runCommand(isE2E, app.getAppPath());
+const runProcesses = new RunProcesses();
+
 /** Every sidebar repo's kit files, watched while the window is open (see engine/now). */
 const nowHub = new NowHub({
   onState: (state) => {
@@ -215,6 +221,11 @@ const nowHub = new NowHub({
   },
   onBadges: (badges) => push(IpcChannel.NowBadgesUpdate, NowBadges, badges),
   onNew: notifyNeedsYou,
+  // The e2e seeds runs that never had a process, so there it takes a command.
+  runAlive:
+    isE2E && !runner
+      ? undefined
+      : (repo, heardAt) => runProcesses.alive(repo, heardAt),
   onGone: withdrawNotice,
 });
 
@@ -434,6 +445,7 @@ async function registered(asked: string): Promise<string> {
 
 function registerRunFiles(): void {
   registerRunAnswer(ipcMain, registered);
+  registerRunStart(ipcMain, registered, new RunStarter(runner, runProcesses));
   ipcMain.handle(IpcChannel.ShotsGet, async (_event, raw: unknown) => {
     const { repoPath: asked, cardId } = ShotsRequest.parse(raw);
     const repoPath = await registered(asked);

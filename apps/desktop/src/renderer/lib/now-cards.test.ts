@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { NeedsYouItem, NowState, TaskItem } from "../../shared/ipc";
-import type { RunCard } from "../../shared/run";
+import type { RunCard, RunView } from "../../shared/run";
 import {
   boardOf,
+  canRun,
   headlineOf,
   plainTitle,
   sectionName,
@@ -127,5 +128,48 @@ describe("Now's words", () => {
       "UX",
       "Security",
     ]);
+  });
+});
+
+describe("what a run could do next", () => {
+  const card = (over: Partial<RunCard>) =>
+    ({ step: "done", held: null, ...over }) as RunCard;
+  const run = (status: string, ...cards: RunCard[]) =>
+    ({ status, cards }) as RunView;
+  const planned = {
+    column: "ready",
+    file: "cards/T-0001.md",
+    branch: null,
+  } as TaskItem;
+
+  it("does nothing while one is going, and starts approved cards after", () => {
+    expect(canRun(run("running", card({ step: "stopped" })), [planned])).toBe(
+      null,
+    );
+    expect(canRun(null, [planned])).toBe("start");
+    expect(canRun(run("complete", card({})), [planned])).toBe("start");
+    expect(canRun(null, [{ ...planned, branch: "card/T-0001" }])).toBe(null);
+    expect(canRun(null, [{ ...planned, column: "draft" }])).toBe(null);
+  });
+
+  it("carries a run on before it starts another, so no answer is lost", () => {
+    const held = (reason: string) => ({
+      step: "held" as const,
+      held: { reason, detail: "" },
+    });
+    for (const left of [
+      card({ step: "stopped" }),
+      card({ step: "waiting" }),
+      card({ ...held("usage-limit"), step: "stopped" }),
+      card({ ...held("builder-question"), answer: "Yes." }),
+    ])
+      expect(canRun(run("stopped", left), [planned])).toBe("resume");
+    const landed = { ...planned, id: "T-0009", column: "done" } as TaskItem;
+    const stopped = card({ id: "T-0009", step: "stopped" });
+    expect(canRun(run("stopped", stopped), [landed])).toBe(null);
+    // A question with no answer yet has nothing to carry on.
+    expect(
+      canRun(run("complete", card(held("builder-question"))), [planned]),
+    ).toBe("start");
   });
 });

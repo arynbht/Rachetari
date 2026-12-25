@@ -11,7 +11,7 @@ import type { DisplayBranch } from "../../shared/ipc";
 import type { RunView } from "../../shared/run";
 import { readCardFiles } from "./card-files";
 import { git } from "./git-run";
-import { readRun } from "./run";
+import { readRun, type RunAlive } from "./run";
 import {
   displayBranch,
   type DoneCard,
@@ -63,6 +63,7 @@ export const EMPTY_SNAPSHOT: KitSnapshot = {
 export async function readKit(
   repo: string,
   lastRun: RunView | null = null,
+  alive?: RunAlive,
 ): Promise<KitSnapshot> {
   const display = await displayBranch(repo);
   const files = await readCardFiles(repo, display.ref);
@@ -75,7 +76,7 @@ export async function readKit(
       readSkills(repo, display),
       readEvents(repo, 50, display),
       hasMap(repo),
-      readRun(repo, lastRun),
+      readRun(repo, lastRun, alive),
     ]);
   return { cards, display, backlog, done, nights, skills, events, map, run };
 }
@@ -121,7 +122,13 @@ export type WatchRepo = (
     intervalMs: number;
     /** For tests; production uses kitFingerprint and readKit. */
     fingerprint?: (repo: string) => Promise<string>;
-    read?: (repo: string, lastRun?: RunView | null) => Promise<KitSnapshot>;
+    read?: (
+      repo: string,
+      lastRun?: RunView | null,
+      alive?: RunAlive,
+    ) => Promise<KitSnapshot>;
+    /** Whether a run still has a process; without it, run.json is believed. */
+    alive?: RunAlive | undefined;
   },
 ) => KitWatcher;
 
@@ -134,7 +141,7 @@ export type WatchRepo = (
 export const watchRepo: WatchRepo = (
   repo,
   onEvent,
-  { intervalMs, fingerprint = kitFingerprint, read = readKit },
+  { intervalMs, fingerprint = kitFingerprint, read = readKit, alive },
 ) => {
   let stopped = false;
   let last = "";
@@ -157,7 +164,7 @@ export const watchRepo: WatchRepo = (
       // after a failed read, whose error stays until a full read works, nor
       // with a `read` given for a test, which has its own say on the run.
       if (kit && lastMark !== null && read === readKit) {
-        kit = { ...kit, run: await readRun(repo, kit.run) };
+        kit = { ...kit, run: await readRun(repo, kit.run, alive) };
         tell(kit);
       }
       const mark = await fingerprint(repo).catch(() => null);
@@ -165,7 +172,7 @@ export const watchRepo: WatchRepo = (
       if (mark !== null && mark === lastMark && sinceFull < FULL_READ_EVERY)
         return;
       sinceFull = 0;
-      kit = await read(repo, kit?.run ?? null);
+      kit = await read(repo, kit?.run ?? null, alive);
       lastMark = mark;
       tell(kit);
     } catch (err) {

@@ -1,17 +1,34 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/errors";
-import { boardOf, type NowCard, type Tone } from "@/lib/now-cards";
+import {
+  boardOf,
+  canRun,
+  leftOf,
+  type NowCard,
+  type Tone,
+} from "@/lib/now-cards";
 import { useNow } from "@/lib/time";
 import { useNowState, useTasksState } from "@/lib/use-repo-state";
 
-import type { NowQuestionGroup, NowState } from "../../shared/ipc";
+import type { NowQuestionGroup, NowState, TaskItem } from "../../shared/ipc";
 import { openQuestionsText } from "../../shared/open-questions";
 import { DisplayBranchLine } from "./DisplayBranch";
 import { Frame } from "./now/Frame";
 import { HealthBar } from "./now/HealthBar";
 import { NowBoard } from "./now/NowBoard";
+import { PlanTop } from "./now/PlanTop";
+import { StopRun } from "./now/RunButtons";
 import { TopCard } from "./now/TopCard";
 import { RunLine } from "./RunPanel";
 
@@ -30,10 +47,17 @@ function Clear({
   state,
   running,
   next,
+  left,
+  headingRef,
+  actions,
 }: {
   state: NowState;
   running: number;
   next: number;
+  /** Cards the last run ended without. */
+  left: number;
+  headingRef: Ref<HTMLHeadingElement>;
+  actions: ReactNode;
 }) {
   if (state.cardCount === 0 && !state.run)
     return (
@@ -45,7 +69,19 @@ function Clear({
       </Frame>
     );
   return (
-    <Frame about="" headline="Nothing needs you.">
+    <Frame
+      about=""
+      headline={
+        left > 0
+          ? `The run ended with ${left} ${left === 1 ? "card" : "cards"} left.`
+          : "Nothing needs you."
+      }
+      headingRef={headingRef}
+      actions={actions}
+    >
+      {left > 0 && state.run?.stopReason && (
+        <p>It stopped: {state.run.stopReason}.</p>
+      )}
       <p>
         {running > 0
           ? `${some(running, ["running", "running"])}. `
@@ -99,12 +135,12 @@ function useShown(cards: NowCard[], first: NowCard | null) {
 
 /** Brings a clicked notification's card up, once the board has it. */
 function useFocus(
+  heading: RefObject<HTMLHeadingElement>,
   focus: { id: string; seq: number } | null,
   need: NowCard[],
   shown: NowCard | null,
   pick: (card: Picked) => void,
 ) {
-  const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef(0);
   const wanted = useRef<string | null>(null);
   useEffect(() => {
@@ -122,7 +158,6 @@ function useFocus(
     wanted.current = null;
     heading.current?.focus();
   });
-  return heading;
 }
 
 function Problem({ children }: { children: ReactNode }) {
@@ -179,7 +214,178 @@ function More({
   );
 }
 
+/** Whether a plan is at the top, and whether it carries the last run on. */
+type Plan = { resume: boolean } | null;
+
+/** The plan at the top. The headline takes the focus as it comes and goes. */
+function usePlanUp(heading: RefObject<HTMLHeadingElement>) {
+  const [plan, setPlan] = useState<Plan>(null);
+  const moved = useRef(false);
+  const show = useCallback((next: Plan) => {
+    moved.current = true;
+    setPlan(next);
+  }, []);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    heading.current?.focus();
+  }, [plan, heading]);
+  /** Another card is picked instead, so the focus stays where it is. */
+  const drop = useCallback(() => setPlan(null), []);
+  return { plan, show, drop };
+}
+
+/** What a run could do next, and how many cards the last one ended without. */
+function runLeft(state: NowState | null, items: TaskItem[]) {
+  const run = state?.run ?? null;
+  return { can: canRun(run, items), left: leftOf(run, items).length };
+}
+
+/** The top's colour. A plan, or a run with cards left, waits for your yes. */
+function toneOf(
+  state: NowState | null,
+  ready: boolean,
+  planUp: boolean,
+  shown: NowCard | null,
+  can: ReturnType<typeof canRun>,
+): Tone {
+  if (planUp) return "need";
+  if (shown) return shown.tone;
+  if (can === "resume") return "need";
+  return ready && state?.cardCount !== 0 ? "ok" : "next";
+}
+
+/** Brings the plan up: the one step before anything can start. */
+function RunButton({
+  can,
+  big = false,
+  onPlan,
+}: {
+  can: ReturnType<typeof canRun>;
+  big?: boolean;
+  onPlan: (plan: Plan) => void;
+}) {
+  if (!can) return null;
+  return (
+    <Button
+      size={big ? "lg" : "sm"}
+      variant={big ? "default" : "secondary"}
+      onClick={() => onPlan({ resume: can === "resume" })}
+    >
+      {can === "resume" ? "Resume the run" : "Start a run"}
+    </Button>
+  );
+}
+
+/** The board, with how the run stands and the way to start or carry one on. */
+function BoardOf({
+  state,
+  board,
+  shown,
+  now,
+  can,
+  onShow,
+  onPlan,
+  onOpenHistory,
+}: {
+  state: NowState | null;
+  board: ReturnType<typeof boardOf>;
+  shown: NowCard | null;
+  now: number;
+  can: ReturnType<typeof canRun>;
+  onShow: (card: NowCard) => void;
+  onPlan: (plan: Plan) => void;
+  onOpenHistory: () => void;
+}) {
+  const run = state?.run ?? null;
+  // Beside a card on show; with none, the button is at the top.
+  const button = shown && <RunButton can={can} onPlan={onPlan} />;
+  return (
+    <NowBoard
+      board={board}
+      shownKey={shown?.key ?? null}
+      now={now}
+      onShow={onShow}
+      onOpenHistory={onOpenHistory}
+      underNeed={<CopyQuestions groups={state?.questions ?? []} />}
+      underRun={
+        run && (
+          <RunLine run={run} now={now}>
+            {run.status === "running" ? (
+              <StopRun repoPath={state?.repoPath ?? ""} />
+            ) : (
+              can === "resume" && <div className="pt-1">{button}</div>
+            )}
+          </RunLine>
+        )
+      }
+      underNext={can === "start" && <div className="mt-2.5">{button}</div>}
+    />
+  );
+}
+
 const EMPTY = { need: [], run: [], next: [], ok: [] };
+
+/** The card on show, or that nothing needs you. */
+function Top({
+  state,
+  shown,
+  first,
+  board,
+  now,
+  heading,
+  pick,
+  onOpenTask,
+  onPlan,
+  can,
+  left,
+}: {
+  state: NowState;
+  shown: NowCard | null;
+  first: NowCard | null;
+  board: ReturnType<typeof boardOf>;
+  now: number;
+  heading: RefObject<HTMLHeadingElement>;
+  pick: (card: Picked | null) => void;
+  onOpenTask: (id: string) => void;
+  onPlan: (plan: Plan) => void;
+  can: ReturnType<typeof canRun>;
+  left: number;
+}) {
+  if (!shown)
+    return (
+      <Clear
+        state={state}
+        running={board.run.length}
+        next={board.next.length}
+        left={left}
+        headingRef={heading}
+        actions={can && <RunButton big can={can} onPlan={onPlan} />}
+      />
+    );
+  return (
+    // key starts a newly shown card afresh, at its first question.
+    <TopCard
+      key={shown.key}
+      repoPath={state.repoPath}
+      card={shown}
+      now={now}
+      {...askedOf(state, shown)}
+      headingRef={heading}
+      runGoing={state.run?.status === "running"}
+      onStay={() => pick(shown)}
+      onResume={() => onPlan({ resume: true })}
+      more={
+        <More
+          shown={shown}
+          first={first}
+          onOpenTask={onOpenTask}
+          onBack={() => pick(null)}
+        />
+      }
+    />
+  );
+}
 
 export function Now({
   repoPath,
@@ -208,11 +414,20 @@ export function Now({
   const all = useMemo(() => Object.values(board).flat(), [board]);
   const first = board.need[0] ?? null;
   const { shown, pick } = useShown(all, first);
-  const heading = useFocus(focus, board.need, shown, pick);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { plan, show: showPlan, drop } = usePlanUp(heading);
+  const bring = useCallback(
+    (card: Picked) => {
+      drop();
+      pick(card);
+    },
+    [drop, pick],
+  );
+  useFocus(heading, focus, board.need, plan ? null : shown, bring);
   const now = useNow(ready);
+  const { can, left } = runLeft(state, tasks?.items ?? []);
 
-  const quiet = ready && state?.cardCount !== 0 ? "ok" : "next";
-  const tone: Tone = shown?.tone ?? quiet;
+  const tone = toneOf(state, ready, Boolean(plan), shown, can);
   useEffect(() => onTone(tone), [onTone, tone]);
 
   const problem = error ?? state?.error;
@@ -224,34 +439,31 @@ export function Now({
         data-tone={tone}
         className="min-h-[14.5rem] shrink-0 overflow-hidden px-9 pt-3.5"
       >
-        {!ready || !state ? (
-          !problem && <Frame about="" headline="Reading the cards…" />
-        ) : shown ? (
-          // key starts a newly shown card afresh, at its first question.
-          <TopCard
-            key={shown.key}
+        {ready && state && plan ? (
+          <PlanTop
+            // key reads the other plan afresh.
+            key={String(plan.resume)}
             repoPath={repoPath}
-            card={shown}
-            now={now}
-            {...askedOf(state, shown)}
+            resume={plan.resume}
             headingRef={heading}
-            runGoing={state.run?.status === "running"}
-            onStay={() => pick(shown)}
-            more={
-              <More
-                shown={shown}
-                first={first}
-                onOpenTask={onOpenTask}
-                onBack={() => pick(null)}
-              />
-            }
+            onClose={() => showPlan(null)}
+          />
+        ) : ready && state ? (
+          <Top
+            state={state}
+            shown={shown}
+            first={first}
+            board={board}
+            now={now}
+            heading={heading}
+            pick={pick}
+            onOpenTask={onOpenTask}
+            onPlan={showPlan}
+            can={can}
+            left={left}
           />
         ) : (
-          <Clear
-            state={state}
-            running={board.run.length}
-            next={board.next.length}
-          />
+          !problem && <Frame about="" headline="Reading the cards…" />
         )}
       </section>
       {/* The top keeps its height and the board scrolls, so what the card asks
@@ -260,14 +472,15 @@ export function Now({
         <div className="tone-page flex min-h-0 flex-1 flex-col rounded-t-xl">
           <div className="min-h-0 flex-1 overflow-y-auto px-9 pb-4 pt-5">
             {problem && <Problem>{problem}</Problem>}
-            <NowBoard
+            <BoardOf
+              state={state}
               board={board}
-              shownKey={shown?.key ?? null}
+              shown={plan ? null : shown}
               now={now}
-              onShow={pick}
+              can={plan ? null : can}
+              onShow={bring}
+              onPlan={showPlan}
               onOpenHistory={onOpenHistory}
-              underNeed={<CopyQuestions groups={state?.questions ?? []} />}
-              underRun={state?.run && <RunLine run={state.run} now={now} />}
             />
             <div className="mt-4">
               <DisplayBranchLine display={state?.display} />

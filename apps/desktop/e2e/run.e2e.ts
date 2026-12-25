@@ -162,7 +162,7 @@ test("a run that went quiet isn't shown as surely alive", async () => {
   await expect(
     page
       .getByRole("group", { name: "The run" })
-      .getByText(/No word for 90 min, so it may have stopped or crashed/),
+      .getByText(/No word for 90 min, so it may be stuck/),
   ).toBeVisible();
   await page
     .getByRole("region", { name: /^Running/ })

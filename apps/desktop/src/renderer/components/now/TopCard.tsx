@@ -32,6 +32,8 @@ export interface TopCardProps {
   headingRef: Ref<HTMLHeadingElement>;
   /** The run's cards can still move, so an answer waits for the next resume. */
   runGoing: boolean;
+  /** Brings up the plan that carries the run on. */
+  onResume: () => void;
   /** Keeps this card up when saving its answer moves it to another column. */
   onStay: () => void;
   /** "Back to ..." and "Open the card", for the end of the row of buttons. */
@@ -213,6 +215,11 @@ function NeedCard(p: TopCardProps) {
           {need.kind === "approve" && card.task && (
             <MarkReady repoPath={repoPath} item={card.task} big />
           )}
+          {card.run?.held?.reason === "usage-limit" && !p.runGoing && (
+            <Button size="lg" onClick={p.onResume}>
+              Resume the run
+            </Button>
+          )}
           {need.kind === "merge" && prUrl && (
             <a
               href={prUrl}
@@ -258,6 +265,11 @@ function RunQuestionCard(p: TopCardProps & { question: string }) {
           answer={answer}
           onSaved={p.onStay}
         >
+          {said && !p.runGoing && (
+            <Button size="lg" onClick={p.onResume}>
+              Resume the run
+            </Button>
+          )}
           {p.more}
         </AnswerRun>
       }
@@ -277,13 +289,7 @@ function RunQuestionCard(p: TopCardProps & { question: string }) {
           <p>
             {p.runGoing
               ? "The run is still going. This card carries on the next time you resume it."
-              : "This card carries on when you resume the run:"}
-            {!p.runGoing && (
-              <>
-                {" "}
-                <Inline text="`rachetari run --resume --go`" />
-              </>
-            )}
+              : "This card carries on when you resume the run."}
           </p>
         </div>
       )}

@@ -8,6 +8,7 @@
 import { resolve } from "node:path";
 
 import { questionParts } from "../kit/parse";
+import type { RunAlive } from "../kit/run";
 import {
   EMPTY_SNAPSHOT,
   type KitSnapshot,
@@ -337,6 +338,8 @@ export interface NowHubOptions {
   /** How often the repo on show is read, and every other one. */
   intervals?: { shown: number; others: number };
   watch?: WatchRepo;
+  /** Whether a run that says it's going still has a process (kit/run-process). */
+  runAlive?: RunAlive | undefined;
 }
 
 interface Watched {
@@ -494,7 +497,7 @@ export class NowHub {
         this.told(entry);
         this.badges();
       },
-      { intervalMs: entry.interval },
+      { intervalMs: entry.interval, alive: this.options.runAlive },
     );
     entry.watcher = watcher;
     watcher.ready.catch((err: unknown) => {

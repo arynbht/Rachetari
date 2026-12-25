@@ -698,7 +698,10 @@ was running and nothing waited on the owner. The look is the owner's pick (D-26)
   without a terminal.
 - **7.3b Colour on every screen.** Each opens on the colour of its state and one sentence
   that says it; rows take the colour of theirs. Check: `e2e/screens.e2e.ts`, both themes.
-- **7.4 Start and resume a run.** The plan is shown first and a second click starts it.
+- **7.4 Start and resume a run.** The plan is shown first and a second click starts it,
+  or shows the new plan if a card changed in between. The shell runs `rachetari run` itself,
+  as a process of its own, so a run outlives the window; it refuses a second one, stops one
+  it started, and shows a run whose process is gone as stopped.
   Check: a run finished without a terminal.
 - **Pause:** the owner uses it for a week, and that decides what comes next: watching files
   instead of polling git, an installed app, and which views to cut.
