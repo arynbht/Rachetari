@@ -259,6 +259,24 @@ describe("what it refuses", () => {
     expect(code).toBe(2);
   });
 
+  it("to change a live database through an app on this machine", async () => {
+    const app = await startPracticeApp("open");
+    try {
+      const dir = project({
+        "stranger.json": JSON.stringify(practiceConfig(app.url)),
+        ".env.local": "TURSO_DATABASE_URL=libsql://shop-me.turso.io\n",
+      });
+      await stranger(dir);
+      const fake = findingsIn(dir).find((f) => f.id === "sec.webhook");
+      expect(fake?.result).toBe("not tried");
+      expect(JSON.stringify(fake)).toContain(
+        "TURSO_DATABASE_URL points at a database that is not on this machine",
+      );
+    } finally {
+      await app.stop();
+    }
+  });
+
   it("an app that isn't running", async () => {
     const { code, err } = await stranger(project(), {
       url: "http://127.0.0.1:9",

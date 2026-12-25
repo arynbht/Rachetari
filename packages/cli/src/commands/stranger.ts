@@ -11,6 +11,7 @@ import { fillIn, parseConfig, type StrangerConfig } from "./stranger/config.js";
 import {
   type HostRules,
   hostRules,
+  liveDatabase,
   mayTouch,
   needsOwnership,
 } from "./stranger/hosts.js";
@@ -47,7 +48,12 @@ function withProjectEnv(
   dir: string,
   env: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
-  const files = [".env", ".env.local"]
+  const files = [
+    ".env",
+    ".env.development",
+    ".env.local",
+    ".env.development.local",
+  ]
     .map((name) => join(dir, name))
     .filter((path) => existsSync(path))
     .map((path) => parseEnv(readFileSync(path, "utf8")));
@@ -142,9 +148,13 @@ async function test(
   io: StrangerEnv,
 ): Promise<number> {
   const config = readConfig(dir, flags.url);
-  const rules = hostRules(flags.iOwnThis ?? [], !!flags.allowWrites);
-  const base = baseUrl(config, flags.url, rules);
   const env = withProjectEnv(dir, io.env);
+  const rules = hostRules(
+    flags.iOwnThis ?? [],
+    !!flags.allowWrites,
+    liveDatabase(env),
+  );
+  const base = baseUrl(config, flags.url, rules);
   refuseSameAccount(config, env);
   const client = createClient(rules);
   const browser = lazyBrowser(io.env, rules);

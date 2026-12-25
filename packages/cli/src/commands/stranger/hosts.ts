@@ -20,14 +20,36 @@ export function isPrivateHost(hostname: string): boolean {
 export interface HostRules {
   owned: ReadonlySet<string>;
   allowWrites: boolean;
+  /** The variable that ties the app to a database off this machine, when one does. */
+  liveDatabase?: string | undefined;
+}
+
+const DATABASE =
+  /^(libsql|postgres(ql)?|mysql|mariadb|mongodb(\+srv)?|rediss?):$/;
+const HOSTED = /\.(supabase\.co|turso\.io|firebaseio\.com)$/;
+
+/**
+ * An app on localhost can still read and write a live database. The name of the first
+ * variable that says so; a host without a dot is a container's name on this machine.
+ */
+export function liveDatabase(env: NodeJS.ProcessEnv): string | undefined {
+  return Object.keys(env).find((name) => {
+    const value = env[name] ?? "";
+    if (!URL.canParse(value)) return false;
+    const { protocol, hostname } = new URL(value);
+    if (!DATABASE.test(protocol)) return HOSTED.test(hostname);
+    return hostname.includes(".") && !isPrivateHost(hostname);
+  });
 }
 
 export const hostRules = (
   owned: readonly string[],
   allowWrites: boolean,
+  database?: string,
 ): HostRules => ({
   owned: new Set(owned.map((h) => h.trim().toLowerCase())),
   allowWrites,
+  liveDatabase: database,
 });
 
 export const mayTouch = (rules: HostRules, url: URL): boolean =>
@@ -36,7 +58,15 @@ export const mayTouch = (rules: HostRules, url: URL): boolean =>
   rules.owned.has(url.host);
 
 export const mayWrite = (rules: HostRules, url: URL): boolean =>
-  isPrivateHost(url.hostname) || (mayTouch(rules, url) && rules.allowWrites);
+  rules.allowWrites
+    ? mayTouch(rules, url)
+    : isPrivateHost(url.hostname) && !rules.liveDatabase;
+
+/** Why it may not change anything there. */
+export const needsWrites = (rules: HostRules, url: URL): string =>
+  isPrivateHost(url.hostname)
+    ? `${rules.liveDatabase} points at a database that is not on this machine, and this could change what is in it; use a throwaway database, or add --allow-writes to let it.`
+    : `it would change something on ${url.host}, a public address; add --allow-writes to let it.`;
 
 export const needsOwnership = (host: string): string =>
   `${host} is not on this machine. If it is yours, add --i-own-this ${host}`;

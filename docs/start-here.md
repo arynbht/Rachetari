@@ -88,7 +88,8 @@ could not try.
 
 - **On staging**, name the address yourself: `--url https://staging.example.com --i-own-this
 staging.example.com`. Changes, fake payments and many tries in a row stay off there until
-  you add `--allow-writes`. A Supabase database needs its own `--i-own-this`.
+  you add `--allow-writes`, nor on localhost when the app's settings point at a
+  database elsewhere. A Supabase database needs its own `--i-own-this`.
 - **What it leaves behind**: A's record really is changed (use a test one), a test order may
   end up paid (make a new unpaid one each time), and A's sign-in may be locked for a few
   minutes after thirty wrong passwords. It never deletes anything.

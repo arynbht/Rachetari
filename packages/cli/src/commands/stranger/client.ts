@@ -1,4 +1,10 @@
-import { type HostRules, mayTouch, mayWrite, needsOwnership } from "./hosts.js";
+import {
+  type HostRules,
+  mayTouch,
+  mayWrite,
+  needsOwnership,
+  needsWrites,
+} from "./hosts.js";
 import { CantTry } from "./outcome.js";
 
 export const REQUEST_LIMIT = 600;
@@ -100,9 +106,7 @@ function refuseUnsafe(rules: HostRules, req: Send, method: string): void {
   if (!mayTouch(rules, url)) throw new CantTry(`${needsOwnership(url.host)}.`);
   const changes = req.changes ?? !["GET", "HEAD", "OPTIONS"].includes(method);
   if (changes && !mayWrite(rules, url))
-    throw new CantTry(
-      `it would change something on ${url.host}, a public address; add --allow-writes to let it.`,
-    );
+    throw new CantTry(needsWrites(rules, url));
 }
 
 /**

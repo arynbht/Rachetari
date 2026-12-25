@@ -1,7 +1,7 @@
 import { fillIn, isPageSignIn, type KeyboardPage } from "../config.js";
 import { samePlace } from "../answers.js";
 import { type Context, forEachIn } from "../context.js";
-import { mayWrite } from "../hosts.js";
+import { mayWrite, needsWrites } from "../hosts.js";
 import { type AxeProblem, findAxe, runAxe } from "../keyboard/axe.js";
 import type { Page } from "../keyboard/page.js";
 import { followSteps } from "../keyboard/steps.js";
@@ -149,9 +149,7 @@ const axe: Judge = (at, walked) => {
 async function byKeyboardAlone(ctx: Context): Promise<Outcome> {
   const steps = ctx.section("keyboardPath");
   if (!mayWrite(ctx.client.rules, ctx.base))
-    return notTried(
-      `the steps could change something on ${ctx.base.host}; add --allow-writes to let them.`,
-    );
+    return notTried(needsWrites(ctx.client.rules, ctx.base));
   const page = await pageAs(ctx, undefined);
   try {
     const problem = await followSteps(page, fillIn(steps, ctx.env), ctx.base);
