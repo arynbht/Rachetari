@@ -39,6 +39,9 @@ What the code and config already do. Everything here is read from the repo as it
 - Prettier: 80 columns, double quotes, semicolons, trailing commas (`.prettierrc.json`).
 - ESLint: `@eslint/js` and `typescript-eslint` recommended; React rules for the desktop
   renderer.
+- `pnpm lint` keeps each file's result by content in `node_modules/.cache/eslint.json`;
+  CI calls eslint itself, uncached. So no rule may read another file: turning on typed
+  linting means dropping the cache first.
 - Size limits (`eslint.config.js`, blank lines and comments not counted): 100 lines per
   function, 500 per file (800 for tests), complexity 20. Older code over a limit is listed
   there at its own size and can't grow.
