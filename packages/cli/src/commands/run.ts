@@ -30,6 +30,7 @@ import {
   type StateStore,
 } from "@arynbht/rachetari-runner";
 import type { Notifier } from "./notify.js";
+import { roleFileProblems } from "./role-files.js";
 import { cardBudget, chosenRoles, isBranchName, oneOf } from "./run-config.js";
 
 export interface RunFlags {
@@ -99,6 +100,8 @@ interface Plan {
   skipped: Array<{ file: string; reason: string }>;
   preflight: Array<{ cardId: string; report: PreflightReport }>;
   permissions: Record<"builder" | "reviewer", string[]>;
+  /** Roles without their current file, and the fix; empty when all is well. */
+  roleFiles: string[];
   limits: { maxCards?: number; maxMinutes?: number };
   /** How cards are judged and delivered (rachetari.json `review`, `deliver`). */
   mode: { review: "end" | "per-card"; deliver: "merge" | "pr" };
@@ -212,7 +215,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     `cards (${p.cards.length}):`,
     ...p.cards.map(
       (c) =>
-        `  ${c.cardId}  ${c.gate}  ${c.cardPath}  [${c.filesInScope.join(", ")}]`,
+        `  ${c.cardId}  ${c.gate}  ${c.cardPath}  [${c.filesInScope.join(", ")}]${c.dependsOn?.length ? `  after ${c.dependsOn.join(", ")}` : ""}`,
     ),
   ];
   if (p.skipped.length)
@@ -224,6 +227,8 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   l.push("agent permission flags:");
   for (const role of ["builder", "reviewer"] as const)
     l.push(`  ${role}: ${p.permissions[role].join(" ")}`);
+  if (p.roleFiles.length)
+    l.push("role files:", ...p.roleFiles.map((x) => `  ${x}`));
   if (failed) l.push("preflight failed: refusing to run.");
   else if (p.preflight.some((x) => !x.report.ok))
     l.push(
@@ -507,6 +512,7 @@ export async function runRun(
       skipped,
       preflight: results,
       permissions,
+      roleFiles: await roleFileProblems(env.fs, repo),
       limits,
       mode: {
         review: config.review ?? "end",

@@ -67,6 +67,6 @@ export const V2_KEYS = [
 /** Frontmatter keys v2 accepts but does not require. */
 export const V2_OPTIONAL_KEYS = ["depends_on"] as const;
 
-/** Plan 5.2's size limits: warnings, not errors. */
+/** The size limits `/plan` uses (`LIMITS` in its plan.mjs): warnings, not errors. */
 export const MAX_CRITERIA = 5;
-export const MAX_FILES = 5;
+export const MAX_FILES = 10;

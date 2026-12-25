@@ -149,6 +149,24 @@ describe("rachetari run, dry run", () => {
     expect(t.procCalls).toEqual([]);
     expect(t.files.has("/r/app/.rachetari/run.json")).toBe(false);
   });
+  it("shows which cards a card waits for, and nothing when it waits for none (trial F43b)", async () => {
+    const t = setup({
+      files: {
+        "/r/app/cards/T-0002.md": card("T-0002").replace(
+          "source: prompt",
+          "source: prompt\ndepends_on: [T-0054, T-0057]",
+        ),
+      },
+    });
+    expect(await t.run()).toBe(0);
+    const lines = text(t.out)
+      .split("\n")
+      .filter((l) => l.includes("[src/a.ts]"));
+    expect(lines).toEqual([
+      "  T-0001  low  cards/T-0001.md  [src/a.ts]",
+      "  T-0002  low  cards/T-0002.md  [src/a.ts]  after T-0054, T-0057",
+    ]);
+  });
   it("skips an approved card that is already merged into the base", async () => {
     const t = setup();
     t.mergedIds.add("T-0001");
@@ -203,6 +221,51 @@ describe("rachetari run, dry run", () => {
     expect(await t.run({ go: true })).toBe(1);
     expect(text(t.err)).toContain("bypass");
     expect(t.ran).toEqual([]);
+  });
+});
+
+describe("rachetari run, role files (trial F35, F40)", () => {
+  const planWith = async (names: string[], flags: RunFlags = {}) => {
+    const t = setup({
+      files: Object.fromEntries(
+        names.map((n) => [`/r/app/.claude/agents/${n}.md`, "role"]),
+      ),
+    });
+    t.env.fs.exists = (p) => Promise.resolve(t.files.has(norm(p)));
+    expect(await t.run(flags)).toBe(0);
+    return text(t.out);
+  };
+
+  it("says nothing when both roles have the current file", async () => {
+    const o = await planWith([
+      "rachetari-builder",
+      "rachetari-reviewer",
+      "builder",
+    ]);
+    expect(o).not.toContain("role file");
+  });
+  it("names the old file a role falls back to, and the fix", async () => {
+    const o = await planWith(["rachetari-reviewer", "builder"]);
+    const lines = o.split("\n").filter((l) => l.includes(".claude/agents/"));
+    expect(lines).toEqual([
+      "  builder: uses the old .claude/agents/builder.md, which may be out of date; copy ~/.claude/skills/setup/templates/agents/builder.md to .claude/agents/rachetari-builder.md and commit it",
+    ]);
+  });
+  it("says when a role has no file at all, and the fix", async () => {
+    const o = await planWith(["rachetari-builder"]);
+    const lines = o.split("\n").filter((l) => l.includes(".claude/agents/"));
+    expect(lines).toEqual([
+      "  reviewer: no role file, so its agent cannot start; copy ~/.claude/skills/setup/templates/agents/reviewer.md to .claude/agents/rachetari-reviewer.md and commit it",
+    ]);
+  });
+  it("--json carries the same lines", async () => {
+    const j = JSON.parse(await planWith([], { json: true })) as {
+      roleFiles: string[];
+    };
+    expect(j.roleFiles.map((l) => l.split(":")[0])).toEqual([
+      "builder",
+      "reviewer",
+    ]);
   });
 });
 
@@ -459,6 +522,34 @@ describe("rachetari fast (the fast lane)", () => {
     expect(r.errors).toEqual([]);
     expect(r.ok && r.approved).toBe(true);
     expect(c.cardText).toContain("# T-0042 · fix the typo in the footer");
+  });
+
+  it("cuts a long title between words and keeps the whole request as the criterion (trial F37)", () => {
+    const request =
+      "make the workout summary card show total volume in kilograms and round it to one decimal place";
+    const { cardText } = fastCard("T-0042", request, [], new Date(0));
+    const { criteria } = parseCard(cardText);
+    expect(cardText).toContain(
+      "# T-0042 · make the workout summary card show total volume in kilograms and round\n",
+    );
+    expect(criteria.map((c) => c.text)).toEqual([request]);
+  });
+  it("stays valid when the request names a tag, which a bare <...> criterion would not", () => {
+    const { cardText } = fastCard(
+      "T-0042",
+      "make the page heading on the settings screen for the workout plan use the <Header> component, not `<h1>`",
+      [],
+      new Date(0),
+    );
+    const r = validateCard(parseCard(cardText));
+    expect(r.errors).toEqual([]);
+    expect(r.card.criteria[0]?.text).toContain(
+      "use the `<Header>` component, not `<h1>`",
+    );
+  });
+  it("cuts a single word longer than the title limit", () => {
+    const { cardText } = fastCard("T-0042", "x".repeat(90), [], new Date(0));
+    expect(cardText).toContain(`# T-0042 · ${"x".repeat(72)}\n`);
   });
 
   it("plans only the fast card, ignoring cards/, and runs it with --go", async () => {
