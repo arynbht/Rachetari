@@ -1,25 +1,29 @@
+import { Check, CircleHelp, type LucideIcon, Minus, X } from "lucide-react";
+
 import type { ChecklistStatus } from "../../shared/ipc";
 
 export interface StatusMeta {
   label: string;
-  /** Tailwind background for the status dot. */
-  dot: string;
-  /** Tailwind text colour for the status label. */
+  Icon: LucideIcon;
+  /** Text colour for the icon and the label, on a row's tint. */
   text: string;
+  /** Its mark among the ticks at the top of Health. */
+  fill: string;
 }
 
 export const STATUS_META: Record<ChecklistStatus, StatusMeta> = {
-  pass: { label: "Pass", dot: "bg-ok", text: "text-ok" },
-  fail: { label: "Fail", dot: "bg-bad", text: "text-bad" },
+  pass: { label: "Pass", Icon: Check, text: "text-ok", fill: "bg-foreground" },
+  fail: { label: "Fail", Icon: X, text: "text-bad", fill: "bg-bad" },
   unchecked: {
     label: "Unchecked",
-    dot: "bg-need",
+    Icon: CircleHelp,
     text: "text-need",
+    fill: "bg-quiet ring-1 ring-inset ring-foreground",
   },
-  // slate-400 (not 500) so the label clears WCAG AA contrast on the card bg.
   "n/a": {
     label: "N/A",
-    dot: "bg-muted-foreground",
+    Icon: Minus,
     text: "text-muted-foreground",
+    fill: "bg-foreground/25",
   },
 };

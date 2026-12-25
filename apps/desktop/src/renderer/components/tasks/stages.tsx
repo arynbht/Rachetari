@@ -117,7 +117,7 @@ export function StageHeading({
   return (
     <h4
       id={id}
-      className="flex items-center justify-between gap-2 px-1 text-xs font-semibold"
+      className="flex items-center justify-between gap-2 px-1 text-[13px] font-semibold"
     >
       {label} <Load count={count} limit={limit} />
     </h4>

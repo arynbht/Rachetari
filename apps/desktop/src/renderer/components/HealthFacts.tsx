@@ -7,7 +7,7 @@ export function HealthFacts({ repoPath }: { repoPath: string }) {
   const { skills, lastNight } = state.health;
   return (
     <section aria-labelledby="health-facts" className="space-y-2">
-      <h3 id="health-facts" className="text-sm font-semibold">
+      <h3 id="health-facts" className="text-[17px] font-semibold">
         Skills and last night
       </h3>
       <div className="space-y-1 text-sm text-muted-foreground">

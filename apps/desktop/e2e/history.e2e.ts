@@ -32,7 +32,7 @@ async function shot(name: string): Promise<void> {
 
 test("History lists the finished cards with filters, and a card opens in Tasks", async () => {
   const { page } = launched;
-  await expect(page.getByText("2 finished · 1 night report")).toBeVisible();
+  await expect(page.getByText("2 cards have finished.")).toBeVisible();
   const table = page.getByRole("table", { name: /Finished cards/ });
   await expect(table.getByRole("rowheader")).toHaveText([
     "T-0002 · feat: add the report page",
@@ -107,7 +107,7 @@ test("the Docs viewer shows each task-list item's tick as text", async () => {
     boxes.filter((b) => b === "☐").length,
   );
 
-  await expect(page.getByText("2 finished · 1 night report")).toBeVisible();
+  await expect(page.getByText("2 cards have finished.")).toBeVisible();
   await docs
     .getByRole("heading", { name: "Repo checklist" })
     .scrollIntoViewIfNeeded();

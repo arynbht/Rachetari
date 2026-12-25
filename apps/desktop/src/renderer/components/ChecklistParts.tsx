@@ -20,22 +20,25 @@ export const count = (lines: Line[], status: Line["status"]) =>
 
 /** The recorded totals, labelled so they read without the colours. */
 export function Totals({ lines }: { lines: Line[] }) {
-  const items: [string, number, string][] = [
-    ["Pass", count(lines, "pass"), STATUS_META.pass.text],
-    ["Fail", count(lines, "fail"), STATUS_META.fail.text],
-    ["Unchecked", count(lines, "unchecked"), STATUS_META.unchecked.text],
-    ["N/A", count(lines, "n/a"), STATUS_META["n/a"].text],
-    ["Total", lines.length, "text-foreground"],
+  const items: [string, number, string | null][] = [
+    ["Pass", count(lines, "pass"), STATUS_META.pass.fill],
+    ["Fail", count(lines, "fail"), STATUS_META.fail.fill],
+    ["Unchecked", count(lines, "unchecked"), STATUS_META.unchecked.fill],
+    ["N/A", count(lines, "n/a"), STATUS_META["n/a"].fill],
+    ["Total", lines.length, null],
   ];
   return (
     <dl
       aria-label="Checklist totals"
-      className="flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums"
+      className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums"
     >
-      {items.map(([label, n, text]) => (
-        <div key={label} className="flex gap-1">
+      {items.map(([label, n, fill]) => (
+        <div key={label} className="flex items-center gap-1.5">
+          {fill && (
+            <span aria-hidden className={`h-3 w-1.5 rounded-full ${fill}`} />
+          )}
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className={`font-medium ${text}`}>{n}</dd>
+          <dd className="font-semibold">{n}</dd>
         </div>
       ))}
     </dl>
@@ -64,10 +67,11 @@ export function LineRow({
 }) {
   const meta = STATUS_META[line.status];
   return (
-    <li className="border-t border-border/60 px-4 py-2">
+    <li className="border-t border-foreground/10 px-4 py-2">
       <div className="flex items-center gap-3">
-        <span
-          className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`}
+        <meta.Icon
+          className={`h-4 w-4 shrink-0 ${meta.text}`}
+          strokeWidth={2.5}
           aria-hidden
         />
         <span className="min-w-0 flex-1">
@@ -98,11 +102,15 @@ export function LineRow({
           </span>
         </span>
         {line.stage && (
-          <span className="shrink-0 rounded border border-border px-1.5 text-[11px] text-muted-foreground">
+          <span className="shrink-0 rounded bg-background/60 px-1.5 text-[11px] text-muted-foreground">
             {line.stage}
           </span>
         )}
-        <span className={`shrink-0 text-xs ${meta.text}`}>{meta.label}</span>
+        <span
+          className={`w-16 shrink-0 text-right text-xs font-semibold ${meta.text}`}
+        >
+          {meta.label}
+        </span>
       </div>
     </li>
   );
@@ -123,7 +131,7 @@ export function byGaps(a: Group, b: Group): number {
 
 const SECTION_COLUMNS: Line["status"][] = ["pass", "fail", "unchecked", "n/a"];
 const SECTION_GRID =
-  "grid w-full grid-cols-[1rem_minmax(0,1fr)_repeat(4,5.5rem)] items-center gap-x-3 p-3 text-left text-sm";
+  "grid w-full grid-cols-[1rem_minmax(0,1fr)_repeat(4,5.5rem)] items-center gap-x-3 px-3.5 py-3 text-left text-[15px]";
 
 /** One section of CHECKLIST.md: its counts in labelled columns, or why it's greyed. */
 export function SectionHeader({
@@ -139,7 +147,7 @@ export function SectionHeader({
     return (
       <h4 className={SECTION_GRID}>
         <span aria-hidden />
-        <span className="font-medium">{sectionName(group.name)}</span>
+        <span className="font-semibold">{sectionName(group.name)}</span>
         <span className="col-span-4 text-xs">
           {group.na !== null ? `n/a: ${group.na}` : "not assessed"}
         </span>
@@ -158,7 +166,9 @@ export function SectionHeader({
         ) : (
           <ChevronRight className="h-4 w-4 text-muted-foreground" />
         )}
-        <span className="truncate font-medium">{sectionName(group.name)}</span>
+        <span className="truncate font-semibold">
+          {sectionName(group.name)}
+        </span>
         {SECTION_COLUMNS.map((status) => {
           const n = count(group.lines, status);
           return (
@@ -176,6 +186,12 @@ export function SectionHeader({
       </button>
     </h4>
   );
+}
+
+/** An area in the colour of its worst check. */
+function areaTint(group: Group): string {
+  if (count(group.lines, "fail") > 0) return "bg-bad-tint";
+  return count(group.lines, "unchecked") > 0 ? "bg-need-tint" : "bg-ok-tint";
 }
 
 export function GroupCard({
@@ -207,11 +223,7 @@ export function GroupCard({
       <Card
         data-section={group.name}
         data-state={state}
-        className={
-          greyed
-            ? "border-dashed bg-transparent text-muted-foreground"
-            : undefined
-        }
+        className={`border-0 ${greyed ? "bg-next-tint text-muted-foreground" : areaTint(group)}`}
       >
         <SectionHeader
           group={group}
@@ -223,7 +235,7 @@ export function GroupCard({
     );
   }
   return (
-    <Card>
+    <Card className={`border-0 ${areaTint(group)}`}>
       <h4>
         <button
           type="button"
@@ -267,60 +279,55 @@ export function Subtitle({
     : hasChecklist
       ? `What must stay true for this repo, from "Repo checklist" in BACKLOG.md · ${setup}`
       : 'What must stay true for this repo, from "Repo checklist" in BACKLOG.md.';
-  return <p className="text-xs text-muted-foreground">{text}</p>;
+  return <p className="text-sm text-muted-foreground">{text}</p>;
 }
 
 /** The stage and what decides it. */
 function StageSection({ view }: { view: ChecklistView }) {
   return (
     <section aria-labelledby="checklist-stage" className="space-y-2">
-      <h3 id="checklist-stage" className="text-sm font-semibold">
+      <h3 id="checklist-stage" className="text-[17px] font-semibold">
         Stage
       </h3>
-      <Card className="space-y-1 p-3 text-sm">
-        <p className="font-medium">{view.stage ?? "No stage written"}</p>
+      <div className="space-y-1">
+        <p className="text-[22px] font-bold leading-tight tracking-[-0.012em]">
+          {view.stage ?? "No stage written"}
+        </p>
         {view.stageWhy && (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             What decides it: <Inline text={view.stageWhy} />
           </p>
         )}
-      </Card>
+      </div>
     </section>
   );
 }
 
-/** The totals, and in CHECKLIST.md mode the order toggle. */
+/** What the rows are, and in CHECKLIST.md mode the order toggle. */
 function LinesHeader({
-  lines,
   bySection,
   alphabetical,
   onToggleAlphabetical,
 }: {
-  lines: Line[];
   bySection: boolean;
   alphabetical: boolean;
   onToggleAlphabetical: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id="checklist-lines" className="text-sm font-semibold">
+      <h3 id="checklist-lines" className="text-[17px] font-semibold">
         {bySection ? "Sections" : "Lines by stage"}
       </h3>
       {bySection ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <Totals lines={lines} />
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-pressed={alphabetical}
-            onClick={onToggleAlphabetical}
-          >
-            Alphabetical
-          </Button>
-        </div>
-      ) : (
-        <Totals lines={lines} />
-      )}
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-pressed={alphabetical}
+          onClick={onToggleAlphabetical}
+        >
+          Alphabetical
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -340,7 +347,6 @@ function LinesSection({
   onToggleAlphabetical: () => void;
 }) {
   const bySection = view.source === "CHECKLIST.md";
-  const lines = view.groups.flatMap((g) => g.lines);
   const groups = bySection
     ? [...view.groups].sort(
         alphabetical ? (a, b) => a.name.localeCompare(b.name) : byGaps,
@@ -349,7 +355,6 @@ function LinesSection({
   return (
     <section aria-labelledby="checklist-lines" className="space-y-2">
       <LinesHeader
-        lines={lines}
         bySection={bySection}
         alphabetical={alphabetical}
         onToggleAlphabetical={onToggleAlphabetical}

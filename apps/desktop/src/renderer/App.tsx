@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { Checklist } from "@/components/Checklist";
 import { Header, type View } from "@/components/Header";
@@ -15,6 +23,24 @@ import type { NowBadges, NowFocus, RepoEntry, Theme } from "../shared/ipc";
 
 /** The view a repo opens on. */
 const DEFAULT_VIEW: View = "now";
+
+/** What the header shares its colour with: a view, or the list of repos. */
+type Screen = View | "home";
+type Tones = Partial<Record<Screen, Tone>>;
+
+/** For each screen, the function that says its colour; made once, so they're stable. */
+function toneSetters(set: Dispatch<SetStateAction<Tones>>) {
+  const of = (screen: Screen) => (tone: Tone) =>
+    set((prev) => (prev[screen] === tone ? prev : { ...prev, [screen]: tone }));
+  return {
+    home: of("home"),
+    now: of("now"),
+    tasks: of("tasks"),
+    checklist: of("checklist"),
+    history: of("history"),
+    map: of("map"),
+  };
+}
 
 export function App() {
   // The preload exposes `window.rachetari`; if it failed to load, surface a clear
@@ -49,8 +75,9 @@ export function App() {
     area: string;
     seq: number;
   } | null>(null);
-  // The colour of the card at the top of Now, which the header shares.
-  const [nowTone, setNowTone] = useState<Tone>("next");
+  // The colour each screen opens on, which the header shares.
+  const [tones, setTones] = useState<Tones>({});
+  const onTone = useMemo(() => toneSetters(setTones), []);
   const focusSeq = useRef(0);
   // What a clicked notification does, renewed each render so the listener,
   // which outlives renders, acts on the repo selected now.
@@ -157,7 +184,7 @@ export function App() {
     setNowFocus(null);
     setTasksFocus(null);
     setHealthFocus(null);
-    setNowTone("next");
+    setTones(({ home }) => (home ? { home } : {}));
     // Opening a repo fetches it, so the other machine's card branches appear.
     // A fetch can fail late (it may run up to its time limit): by then another
     // repo, or this one again, may have been opened, so a stale failure is dropped.
@@ -184,21 +211,18 @@ export function App() {
   const elsewhere = badges
     .filter((b) => b.repoPath !== selected)
     .reduce((n, b) => n + b.count, 0);
-  const onNow = selectedRepo !== null && view === "now";
+  const screen: Screen = selectedRepo ? view : "home";
   const panel = (id: View) => ({
     id: `panel-${id}`,
     role: "tabpanel",
     "aria-labelledby": `tab-${id}`,
     tabIndex: 0,
     hidden: view !== id,
-    className: "focus-visible:outline-none",
+    className: "min-h-0 flex-1 focus-visible:outline-none",
   });
 
   return (
-    <div
-      data-tone={onNow ? nowTone : "next"}
-      className="flex h-screen flex-col"
-    >
+    <div data-tone={tones[screen] ?? "next"} className="flex h-screen flex-col">
       <Header
         repoName={selectedRepo?.name ?? null}
         view={view}
@@ -212,9 +236,7 @@ export function App() {
       {/* relative makes main the containing block for anything absolutely
           placed inside it, like the sr-only table captions: otherwise they sit
           outside its scroll, stretch the window and give it a second scrollbar. */}
-      <main
-        className={`relative flex min-h-0 flex-1 flex-col overflow-y-auto ${onNow ? "" : "tone-page rounded-t-xl"}`}
-      >
+      <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         {error && (
           <p
             className="tone-page mx-9 my-3 shrink-0 rounded-lg px-3.5 py-2.5 text-sm text-bad"
@@ -229,10 +251,7 @@ export function App() {
           // starts the newly selected repo's views afresh.
           <div key={selectedRepo.path} className="contents">
             {opened.has("now") && (
-              <div
-                {...panel("now")}
-                className="min-h-0 flex-1 focus-visible:outline-none"
-              >
+              <div {...panel("now")}>
                 <Now
                   repoPath={selectedRepo.path}
                   focus={nowFocus}
@@ -242,40 +261,41 @@ export function App() {
                     showView("checklist");
                   }}
                   onOpenHistory={() => showView("history")}
-                  onTone={setNowTone}
+                  onTone={onTone.now}
                 />
               </div>
             )}
             {opened.has("tasks") && (
               <div {...panel("tasks")}>
-                <div className="mx-auto max-w-[1280px] px-9 py-6">
-                  <Tasks
-                    repoPath={selectedRepo.path}
-                    focus={tasksFocus}
-                    onOpenHistory={() => showView("history")}
-                  />
-                </div>
+                <Tasks
+                  repoPath={selectedRepo.path}
+                  focus={tasksFocus}
+                  onOpenHistory={() => showView("history")}
+                  onTone={onTone.tasks}
+                />
               </div>
             )}
             {opened.has("checklist") && (
               <div {...panel("checklist")}>
-                <div className="mx-auto max-w-5xl px-9 py-6">
-                  <Checklist repoPath={selectedRepo.path} focus={healthFocus} />
-                </div>
+                <Checklist
+                  repoPath={selectedRepo.path}
+                  focus={healthFocus}
+                  onTone={onTone.checklist}
+                />
               </div>
             )}
             {opened.has("history") && (
               <div {...panel("history")}>
-                <div className="mx-auto max-w-5xl px-9 py-6">
-                  <History repoPath={selectedRepo.path} onOpenTask={openTask} />
-                </div>
+                <History
+                  repoPath={selectedRepo.path}
+                  onOpenTask={openTask}
+                  onTone={onTone.history}
+                />
               </div>
             )}
             {opened.has("map") && (
               <div {...panel("map")}>
-                <div className="mx-auto max-w-[1440px] px-9 py-6">
-                  <RepoMap repoPath={selectedRepo.path} />
-                </div>
+                <RepoMap repoPath={selectedRepo.path} onTone={onTone.map} />
               </div>
             )}
           </div>
@@ -285,6 +305,7 @@ export function App() {
             onOpenRepo={handleSelect}
             onAdd={() => void handleAdd()}
             onRemove={(path) => void handleRemove(path)}
+            onTone={onTone.home}
           />
         )}
       </main>

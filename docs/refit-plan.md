@@ -696,6 +696,8 @@ was running and nothing waited on the owner. The look is the owner's pick (D-26)
   answer" writes it. There is no diff first: the form is all that's written, nothing is
   committed, and it can be changed until the run is resumed. Check: a question answered
   without a terminal.
+- **7.3b Colour on every screen.** Each opens on the colour of its state and one sentence
+  that says it; rows take the colour of theirs. Check: `e2e/screens.e2e.ts`, both themes.
 - **7.4 Start and resume a run.** The plan is shown first and a second click starts it.
   Check: a run finished without a terminal.
 - **Pause:** the owner uses it for a week, and that decides what comes next: watching files

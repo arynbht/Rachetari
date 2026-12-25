@@ -12,6 +12,7 @@ import {
 
 import { Card } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
+import { FILL, itemTone } from "@/lib/tones";
 import { ago, useNow } from "@/lib/time";
 
 import type {
@@ -59,15 +60,11 @@ function OpenQuestions({
   const id = useId();
   const count = `${questions.length} open question${questions.length === 1 ? "" : "s"}`;
   return (
-    <div
-      role="group"
-      aria-labelledby={id}
-      className="rounded-lg border border-need/40 bg-need/[0.06]"
-    >
+    <div role="group" aria-labelledby={id} className="rounded-lg bg-need-tint">
       <h4 id={id} className="px-3 pt-2.5 text-sm font-semibold text-need">
         {count}
       </h4>
-      <ol className="divide-y divide-need/15">
+      <ol className="divide-y divide-need/20">
         {questions.map((q) => (
           <li key={q.n} className="flex gap-3 px-3 py-2">
             <span
@@ -98,7 +95,7 @@ function OpenQuestions({
         ))}
       </ol>
       {todo && (
-        <p className="border-t border-need/15 px-3 py-2 text-xs text-muted-foreground">
+        <p className="border-t border-need/20 px-3 py-2 text-xs text-muted-foreground">
           {todo}
         </p>
       )}
@@ -138,7 +135,7 @@ function RecordHeader({
   return (
     <div
       data-record="header"
-      className="shrink-0 space-y-2 border-b border-border/60 px-4 py-3"
+      className={`shrink-0 space-y-2 px-4 py-3 ${item.unreadable ? "bg-bad-tint" : FILL[itemTone(item)]}`}
     >
       <div className="flex items-start justify-between gap-3">
         <h3 className="min-w-0 break-words text-base font-semibold leading-6">
@@ -194,7 +191,7 @@ function RecordWaits({ waits }: { waits: TaskItem["needs"] }) {
       {waits.map((n) => (
         <li
           key={`${n.kind}:${n.todo}`}
-          className="flex items-start gap-2 rounded-md border border-need/40 bg-need/[0.06] px-3 py-2 text-xs"
+          className="flex items-start gap-2 rounded-lg bg-need-tint px-3 py-2 text-xs"
         >
           <CircleAlert
             className="mt-0.5 size-3.5 shrink-0 text-need"

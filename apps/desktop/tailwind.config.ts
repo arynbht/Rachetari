@@ -30,7 +30,10 @@ export default {
           tint: "rgb(var(--next-tint) / <alpha-value>)",
           strong: "rgb(var(--next-strong) / <alpha-value>)",
         },
-        bad: "rgb(var(--bad) / <alpha-value>)",
+        bad: {
+          DEFAULT: "rgb(var(--bad) / <alpha-value>)",
+          tint: "rgb(var(--bad-tint) / <alpha-value>)",
+        },
         background: "rgb(var(--background) / <alpha-value>)",
         foreground: "rgb(var(--foreground) / <alpha-value>)",
         primary: {

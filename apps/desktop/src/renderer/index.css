@@ -57,6 +57,7 @@
     --ok-tint: 213 241 223;
     --ok-strong: 164 223 188;
     --bad: 179 38 30;
+    --bad-tint: 255 226 221;
     color-scheme: light;
   }
 
@@ -93,6 +94,7 @@
     --ok-tint: 31 69 49;
     --ok-strong: 127 199 157;
     --bad: 255 157 148;
+    --bad-tint: 84 38 35;
     color-scheme: dark;
   }
 

@@ -1,3 +1,5 @@
+import { TINT } from "@/lib/tones";
+
 import type { TaskItem } from "../../../shared/ipc";
 
 /** Only the cards waiting on the owner, as one list, each with what to do. */
@@ -26,8 +28,8 @@ export function NeedsList({
                 type="button"
                 data-key={t.key}
                 onClick={() => onSelect(t.key)}
-                className={`flex w-full flex-col gap-1.5 rounded-lg border bg-card px-3 py-2 text-left text-xs hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  t.unreadable ? "border-bad/70" : "border-border"
+                className={`flex w-full flex-col gap-1.5 rounded-lg px-3.5 py-2.5 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  t.unreadable ? "bg-bad-tint hover:bg-bad-tint/70" : TINT.need
                 }`}
               >
                 <span className="flex min-w-0 items-baseline gap-2">

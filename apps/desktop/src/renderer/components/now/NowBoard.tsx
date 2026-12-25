@@ -9,6 +9,7 @@ import {
   type Tone,
 } from "@/lib/now-cards";
 import { span } from "@/lib/time";
+import { TINT } from "@/lib/tones";
 
 import { CiBadge } from "../CiBadge";
 import { useCiState } from "../CiLine";
@@ -18,15 +19,8 @@ import { useCiState } from "../CiLine";
 
 const SHOWN = 5;
 
-const ROW: Record<Tone, string> = {
-  need: "bg-need-tint hover:bg-need-tint/70",
-  run: "bg-run-tint hover:bg-run-tint/70",
-  next: "bg-next-tint hover:bg-next-tint/70",
-  ok: "bg-ok-tint hover:bg-ok-tint/70",
-};
-
 /** The row on show has its strong colour; "next" has none, so it gets a line. */
-const SHOWN_ROW: Record<Tone, string> = {
+export const SHOWN_ROW: Record<Tone, string> = {
   need: "",
   run: "",
   next: "ring-1 ring-inset ring-input",
@@ -72,7 +66,7 @@ function Row({
   return (
     <li
       data-tone={shown ? card.tone : undefined}
-      className={`flex h-[42px] items-center rounded-lg ${shown ? SHOWN_ROW[card.tone] : ROW[card.tone]}`}
+      className={`flex h-[42px] items-center rounded-lg ${shown ? SHOWN_ROW[card.tone] : TINT[card.tone]}`}
     >
       <button
         type="button"

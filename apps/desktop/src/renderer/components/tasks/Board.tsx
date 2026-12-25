@@ -1,5 +1,7 @@
-import { ChevronRight, CircleAlert, GitPullRequest } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, GitPullRequest } from "lucide-react";
 import { type KeyboardEvent, useId, useRef } from "react";
+
+import { itemTone, TINT } from "@/lib/tones";
 
 import type { TaskColumn, TaskItem } from "../../../shared/ipc";
 import { CiBadge } from "../CiBadge";
@@ -18,9 +20,9 @@ import {
 } from "./stages";
 
 /**
- * One card on the board. What it waits on decides how it looks: rose when it
- * can't be read, sky when its PR waits to be merged, greyed while its branch
- * is still being drafted, and amber for what it asks of the owner.
+ * One card on the board, in the colour it has on Now: yellow when it needs the
+ * owner, blue while it's built or its PR is open, grey until then. One that
+ * can't be read is red, and one still being drafted has grey words.
  */
 function BoardCard({
   item,
@@ -34,11 +36,9 @@ function BoardCard({
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }) {
   const drafting = item.status === "drafting";
-  const border = item.unreadable
-    ? "border-bad/70"
-    : item.column === "pr"
-      ? "border-run/70"
-      : "border-transparent";
+  const fill = item.unreadable
+    ? "bg-bad-tint hover:bg-bad-tint/70"
+    : TINT[itemTone(item)];
   return (
     <button
       type="button"
@@ -46,7 +46,7 @@ function BoardCard({
       onClick={() => onSelect(item.key)}
       onKeyDown={onKeyDown}
       aria-current={selected ? "true" : undefined}
-      className={`flex w-full flex-col gap-1 rounded-md border bg-background p-2 text-left text-xs hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${border} ${
+      className={`flex w-full flex-col gap-1 rounded-lg px-3 py-2.5 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${fill} ${
         selected ? "ring-2 ring-ring" : ""
       } ${drafting ? "text-muted-foreground" : ""}`}
     >
@@ -60,7 +60,7 @@ function BoardCard({
           </span>
         )}
       </span>
-      <span className="line-clamp-2 text-sm font-medium">{item.title}</span>
+      <span className="line-clamp-2 text-sm font-semibold">{item.title}</span>
       {item.unreadable ? (
         <span className="flex items-center gap-1 font-medium text-bad">
           <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -101,17 +101,14 @@ function NextUpBand({
   const listId = useId();
   const first = items[0];
   return (
-    <section
-      aria-labelledby={headingId}
-      className="rounded-lg border border-border/60 bg-background/40"
-    >
+    <section aria-labelledby={headingId} className="rounded-lg bg-next-tint">
       <h4 id={headingId} className="text-xs">
         <button
           type="button"
           aria-expanded={open}
           aria-controls={listId}
           onClick={onToggle}
-          className="flex w-full min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full min-w-0 items-center gap-2 rounded-lg px-3 py-2.5 text-left hover:bg-quiet/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronRight
             className={`h-3.5 w-3.5 shrink-0 transition-transform ease-out motion-reduce:transition-none ${
@@ -144,7 +141,7 @@ function NextUpBand({
                 type="button"
                 data-key={t.key}
                 onClick={() => onSelect(t.key)}
-                className="flex w-full gap-2 rounded px-1 py-1 text-left text-xs hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex w-full gap-2 rounded px-1 py-1 text-left text-xs hover:bg-quiet focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="w-4 shrink-0 tabular-nums text-muted-foreground">
                   {i + 1}
@@ -174,10 +171,14 @@ function DoneBand({
   return (
     <section
       aria-labelledby={headingId}
-      className="rounded-lg border border-border/60 bg-background/40 px-3 py-2"
+      className="rounded-lg bg-ok-tint px-3 py-2.5"
     >
       <div className="flex items-baseline gap-2">
-        <h4 id={headingId} className="text-xs font-semibold">
+        <h4
+          id={headingId}
+          className="flex items-center gap-1.5 text-xs font-semibold"
+        >
+          <Check className="h-3.5 w-3.5 text-ok" aria-hidden />
           Done{" "}
           <span className="font-normal tabular-nums text-muted-foreground">
             {done.length}
@@ -200,7 +201,7 @@ function DoneBand({
                 type="button"
                 data-key={t.key}
                 onClick={() => onSelect(t.key)}
-                className="grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto_6rem] items-baseline gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto_6rem] items-baseline gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-background/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="font-mono text-muted-foreground">{t.id}</span>{" "}
                 <span className="truncate">{t.title}</span>{" "}
@@ -292,12 +293,16 @@ export function Board({
         ))}
       </ul>
     ) : (
-      <p className="text-xs text-muted-foreground">None</p>
+      <p className="px-1 py-1 text-xs text-muted-foreground">None</p>
     );
   };
 
   return (
-    <section ref={ref} aria-labelledby="tasks-board" className="space-y-2">
+    <section
+      ref={ref}
+      aria-labelledby="tasks-board"
+      className="grid grid-cols-[minmax(0,1fr)] gap-4"
+    >
       <h3 id="tasks-board" className="sr-only">
         Board
       </h3>
@@ -307,7 +312,7 @@ export function Board({
         onToggle={onToggleNextUp}
         onSelect={onSelect}
       />
-      <div className="grid grid-cols-5 gap-2">
+      <div className="grid grid-cols-5 gap-3">
         {STAGES.map((stage) => {
           const headingId = `tasks-board-${stage.id}`;
           const count = items.filter((t) =>
@@ -321,7 +326,7 @@ export function Board({
               limit={stage.limit}
             />
           );
-          const box = "min-w-0 space-y-2 rounded-lg bg-secondary p-2";
+          const box = "min-w-0 space-y-2";
           // Draft and Ready share one load: a group of two columns.
           return stage.columns.length > 1 ? (
             <div
@@ -331,14 +336,14 @@ export function Board({
               className="col-span-2 flex min-w-0 flex-col gap-1.5"
             >
               {heading}
-              <div className="grid flex-1 grid-cols-2 gap-2">
+              <div className="grid flex-1 grid-cols-2 gap-3">
                 {stage.columns.map((c) => {
                   const subId = `tasks-board-${c.id}`;
                   return (
                     <section key={c.id} aria-labelledby={subId} className={box}>
                       <h5
                         id={subId}
-                        className="flex items-baseline justify-between text-xs text-muted-foreground"
+                        className="flex items-baseline justify-between px-1 text-xs text-muted-foreground"
                       >
                         {c.label}{" "}
                         <span className="tabular-nums">
@@ -370,6 +375,10 @@ export function Board({
         onSelect={onSelect}
         onOpenHistory={onOpenHistory}
       />
+      <p className="px-1 text-xs text-muted-foreground">
+        Arrow keys move between cards, Enter opens one, Escape brings the board
+        back.
+      </p>
     </section>
   );
 }

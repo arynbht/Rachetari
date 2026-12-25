@@ -4,7 +4,8 @@ import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { errorMessage } from "@/lib/errors";
-import { sectionName } from "@/lib/now-cards";
+import { sectionName, type Tone } from "@/lib/now-cards";
+import { FILL, homeSays, repoTone } from "@/lib/tones";
 
 import type {
   HomeRepo,
@@ -12,6 +13,7 @@ import type {
   NeedsYouItem,
   RepoEntry,
 } from "../../shared/ipc";
+import { Page } from "./Page";
 
 // Home: the landing view before a repo is picked, one card per registered
 // repo. Each says which cards are live and who holds them, what needs the
@@ -35,7 +37,7 @@ const NEEDS_SHOWN = 3;
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-0.5">
-      <dt className="font-medium">{label}</dt>
+      <dt className="font-semibold">{label}</dt>
       <dd className="space-y-0.5">{children}</dd>
     </div>
   );
@@ -93,13 +95,16 @@ function RepoHead({
           type="button"
           onClick={onOpen}
           title={`Open ${repo.name}`}
-          className="flex w-full items-baseline gap-2.5 rounded-md text-left text-[17px] font-semibold underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="flex w-full items-baseline gap-2.5 rounded-md text-left text-[22px] font-bold tracking-[-0.012em] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <span id={titleId} className="truncate">
             {repo.name}
           </span>
           {waiting > 0 && (
-            <span className="shrink-0 rounded-md bg-need-tint px-2 py-0.5 text-sm">
+            <span
+              data-tone="need"
+              className="shrink-0 rounded-md px-2 py-0.5 text-sm font-semibold tracking-normal"
+            >
               {waiting}
               <span className="sr-only"> waiting on you</span>
             </span>
@@ -135,7 +140,11 @@ function RepoCard({
   const now = repo.now;
   const night = now.health.lastNight;
   return (
-    <Card className="space-y-3 p-4" role="article" aria-labelledby={titleId}>
+    <Card
+      className={`space-y-4 border-0 p-5 ${now.error ? "bg-bad-tint" : FILL[repoTone(repo)]}`}
+      role="article"
+      aria-labelledby={titleId}
+    >
       <RepoHead
         repo={repo}
         titleId={titleId}
@@ -174,8 +183,10 @@ function RepoCard({
             <>
               <ul>
                 {now.needsYou.slice(0, NEEDS_SHOWN).map((n) => (
-                  <li key={`${n.id}#${n.kind}`} className="text-need">
-                    {KIND_LABEL[n.kind]}: {n.id}
+                  <li key={`${n.id}#${n.kind}`}>
+                    <span className="font-medium text-need">
+                      {KIND_LABEL[n.kind]}: {n.id}
+                    </span>
                     <span className="text-muted-foreground"> · {n.why}</span>
                   </li>
                 ))}
@@ -222,10 +233,36 @@ function Totals({ repos }: { repos: HomeRepo[] }) {
   const live = repos.reduce((n, r) => n + r.now.cards.length, 0);
   const waiting = repos.reduce((n, r) => n + r.now.needsYou.length, 0);
   return (
-    <p className="text-sm text-muted-foreground">
+    <p>
       {repos.length} {repos.length === 1 ? "repository" : "repositories"} ·{" "}
       {live} live {live === 1 ? "card" : "cards"} · {waiting} waiting on you
     </p>
+  );
+}
+
+function HomeActions({
+  loading,
+  onRefresh,
+  onAdd,
+}: {
+  loading: boolean;
+  /** Null while there's nothing to read again. */
+  onRefresh: (() => void) | null;
+  onAdd: () => void;
+}) {
+  return (
+    <div className="flex gap-2">
+      {onRefresh && (
+        <Button variant="secondary" disabled={loading} onClick={onRefresh}>
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
+      )}
+      <Button onClick={onAdd}>
+        <FolderPlus className="h-4 w-4" aria-hidden />
+        Add a repo
+      </Button>
+    </div>
   );
 }
 
@@ -234,12 +271,14 @@ export function Home({
   onOpenRepo,
   onAdd,
   onRemove,
+  onTone,
 }: {
   /** The registered repos: Home reads again when they change. */
   repos: RepoEntry[];
   onOpenRepo: (repoPath: string) => void;
   onAdd: () => void;
   onRemove: (repoPath: string) => void;
+  onTone: (tone: Tone) => void;
 }) {
   const [view, setView] = useState<HomeView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -278,56 +317,47 @@ export function Home({
   }, []);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-9 py-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold tracking-[-0.02em]">All repos</h2>
-          {view && view.repos.length > 0 && <Totals repos={view.repos} />}
-        </div>
-        <div className="flex gap-2">
-          {repos.length > 0 && (
-            <Button
-              variant="secondary"
-              disabled={loading}
-              onClick={() => void load()}
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+    <Page
+      name="All repos"
+      says={homeSays(view?.repos ?? null, repos.length)}
+      onTone={onTone}
+      detail={
+        view && view.repos.length > 0 ? <Totals repos={view.repos} /> : null
+      }
+      aside={
+        <HomeActions
+          loading={loading}
+          onRefresh={repos.length > 0 ? () => void load() : null}
+          onAdd={onAdd}
+        />
+      }
+    >
+      <div className="space-y-5">
+        {error && (
+          <p className="text-sm text-bad" role="alert">
+            {error}
+          </p>
+        )}
+
+        {repos.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No repositories yet. Add a local folder to get started.
+          </p>
+        ) : loading && !view ? (
+          <p className="text-sm text-muted-foreground">Reading the repos…</p>
+        ) : view ? (
+          <div className="space-y-3">
+            {view.repos.map((repo) => (
+              <RepoCard
+                key={repo.repoPath}
+                repo={repo}
+                onOpen={() => onOpenRepo(repo.repoPath)}
+                onRemove={() => onRemove(repo.repoPath)}
               />
-              Refresh
-            </Button>
-          )}
-          <Button onClick={onAdd}>
-            <FolderPlus className="h-4 w-4" aria-hidden />
-            Add a repo
-          </Button>
-        </div>
+            ))}
+          </div>
+        ) : null}
       </div>
-
-      {error && (
-        <p className="text-sm text-bad" role="alert">
-          {error}
-        </p>
-      )}
-
-      {repos.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No repositories yet. Add a local folder to get started.
-        </p>
-      ) : loading && !view ? (
-        <p className="text-sm text-muted-foreground">Reading the repos…</p>
-      ) : view ? (
-        <div className="space-y-3">
-          {view.repos.map((repo) => (
-            <RepoCard
-              key={repo.repoPath}
-              repo={repo}
-              onOpen={() => onOpenRepo(repo.repoPath)}
-              onRemove={() => onRemove(repo.repoPath)}
-            />
-          ))}
-        </div>
-      ) : null}
-    </div>
+    </Page>
   );
 }

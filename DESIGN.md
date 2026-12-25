@@ -24,26 +24,30 @@ other card is on the board under it.
 Colours are `r g b` variables in `src/renderer/index.css`, named in `tailwind.config.ts`.
 No component uses a palette colour (`amber-400`) or a hex value.
 
-| State     | Means                              | Names                                   |
-| --------- | ---------------------------------- | --------------------------------------- |
-| Yellow    | It needs you; unchecked            | `need`, `need-tint`, `need-strong`      |
-| Blue      | It's running                       | `run`, `run-tint`, `run-strong`         |
-| Grey      | It's next, or there's nothing here | `next-tint`, `next-strong`, `secondary` |
-| Green     | It merged or passed; nothing waits | `ok`, `ok-tint`, `ok-strong`            |
-| Red, text | It failed                          | `bad`                                   |
+| State  | Means                              | Names                                   |
+| ------ | ---------------------------------- | --------------------------------------- |
+| Yellow | It needs you; unchecked            | `need`, `need-tint`, `need-strong`      |
+| Blue   | It's running                       | `run`, `run-tint`, `run-strong`         |
+| Grey   | It's next, or there's nothing here | `next-tint`, `next-strong`, `secondary` |
+| Green  | It merged or passed; nothing waits | `ok`, `ok-tint`, `ok-strong`            |
+| Red    | It failed, or it can't be read     | `bad`, `bad-tint`                       |
 
 - Plain is text, `-tint` a row, `-strong` the top of Now and the row on show.
+- Red has no strong colour: a screen where something failed opens yellow, since that
+  needs you.
 - `data-tone="need"` (or `run`, `next`, `ok`) paints an area its strong colour and turns
   everything in it to ink, in both themes. `tone-page` inside one goes back to the page's
   own colours.
+- A card has one colour everywhere: on Now, Cards and in its record. `itemTone` in
+  `lib/tones.ts` decides it. A checklist area takes its worst check's colour.
 - Colour never says something alone: a word or an icon says it too.
 - Text is at least 4.5:1 on what it sits on. axe checks every colour in both themes.
 
 ## Type and shape
 
 - Figtree, shipped with the app in `src/renderer/fonts/` (`OFL.txt`). Code is monospace.
-- A headline is 43px up to 60 characters, 32px up to 130 and 22px past that. A view's title
-  is 24px, a row 15px, a note 14px.
+- A headline is 43px up to 60 characters, 32px up to 130 and 22px past that. A screen's
+  sentence is 32px, or 22px with a card open, a row 15px, a note 14px.
 - Sentence case everywhere: no tracked capitals, no small label above a heading.
 - Radius 16px for the sheet, 11px for a row, 9px for a button. No shadow except on what
   opens over the page. No gradient, no glass, no stripe down a side, no card in a card.
@@ -61,7 +65,10 @@ all of it off.
 - The window opens at 1280x800 and goes down to 860x560.
 - A 64px header has the name, the tabs Now, Cards, Health, History and Map, the repo, "All
   repos" with how many items wait in the others, and the theme.
-- On Now the header shares the top's colour. Other views sit on a sheet under a grey one.
+- Every screen opens on a coloured top: its name, one sentence that says its state ("4
+  cards need you."), and its one or two buttons. The header shares the colour. Under it a
+  sheet in the page's own colour scrolls, and the top stays in sight.
+- With a card open, the top of Cards shrinks to one line, so the record gets the room.
 - The top of Now is as tall as its text; the board takes the rest and scrolls inside it.
 - The tabs are an ARIA tablist with arrow, Home and End keys. A panel stays mounted once
   opened, so switching tabs keeps its state.
@@ -70,6 +77,9 @@ all of it off.
 
 - `components/now/`: the top (`TopCard`, `Frame`, `Shots`), the board (`NowBoard`) and the
   areas (`HealthBar`). `lib/now-cards.ts` decides which column a card is in, and its words.
+- `components/Page.tsx`: the coloured top and sheet of every screen but Now.
+  `lib/tones.ts` has each screen's colour and sentence. `Ticks.tsx` is one mark per
+  counted thing.
 - `components/ui/`: `button.tsx` (default, secondary, outline, ghost; default, sm, lg,
   icon) and `card.tsx`. `components/tasks/` has the Cards view's parts.
 - Components are `PascalCase.tsx`; `components/ui/` and `lib/` files are lower case. `@/`
@@ -78,4 +88,4 @@ all of it off.
 ## Before you change it
 
 Try it with a long title, an empty repo, nothing waiting, and the smallest window, in both
-themes: `e2e/now-states.e2e.ts` opens each. `SCREENSHOT_DIR=<folder>` saves pictures.
+themes: `e2e/now-states.e2e.ts` and `e2e/screens.e2e.ts` open each. `SCREENSHOT_DIR=<folder>` saves pictures.

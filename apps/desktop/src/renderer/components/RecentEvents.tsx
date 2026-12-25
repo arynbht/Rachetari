@@ -14,7 +14,7 @@ export function RecentEvents({
   const recent = state?.recent ?? [];
   return (
     <section aria-labelledby="history-recent" className="space-y-2">
-      <h3 id="history-recent" className="text-sm font-semibold">
+      <h3 id="history-recent" className="text-[17px] font-semibold">
         Recent
       </h3>
       {recent.length === 0 ? (
@@ -22,17 +22,17 @@ export function RecentEvents({
           Nothing has happened on these cards yet.
         </p>
       ) : (
-        <Card>
-          <ol className="max-h-96 divide-y divide-border overflow-y-auto">
+        <Card className="overflow-hidden border-0">
+          <ol className="max-h-96 divide-y divide-background overflow-y-auto">
             {recent.map((e) => (
               <li key={e.sha}>
                 <button
                   type="button"
                   onClick={() => e.cardId && onOpenTask(e.cardId)}
                   disabled={!e.cardId}
-                  className="flex w-full items-start gap-3 px-4 py-2 text-left text-xs hover:bg-accent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:hover:bg-transparent"
+                  className="flex w-full items-start gap-3 px-3.5 py-2 text-left text-[13px] hover:bg-accent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:hover:bg-transparent"
                 >
-                  <span className="w-28 shrink-0 text-muted-foreground">
+                  <span className="w-32 shrink-0 text-muted-foreground">
                     {when(e.at)}
                   </span>
                   <span className="w-16 shrink-0 font-mono text-run">
