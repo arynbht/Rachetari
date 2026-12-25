@@ -22,28 +22,46 @@ export function orderByDependencies(cards: LoopCard[]): LoopCard[] {
   return out;
 }
 
-/** True when `card/<id>` was merged into `base` (a merge commit naming it) or the card is in `cards/done/`. */
+/** A merge subject as git or GitHub writes it: what was merged, and into which branch. */
+const MERGE_SUBJECT =
+  /^Merge (?:branch|branches|remote-tracking branch|pull request) (.+?)(?: into (\S+))?$/;
+
+/** Does this subject say `card/<id>` was merged, and not into another card's branch? */
+function mergesCard(subject: string, id: string): boolean {
+  const [, from = "", into = ""] = MERGE_SUBJECT.exec(subject) ?? [];
+  if (/(^|\/)card\//.test(into)) return false;
+  const named = from.split(/[\s',]+/);
+  return named.some((n) => n === `card/${id}` || n.endsWith(`/card/${id}`));
+}
+
+/**
+ * True when `card/<id>` was merged into `base` or the card is in `cards/done/`. On the
+ * base's own line any merge commit naming the card counts. A merge that came in with
+ * another branch counts only when its subject says the card is what was merged: a card's
+ * branch also holds merges *into* it (the runner merges the base in before delivery), and
+ * those can reach the base while the card is unfinished.
+ */
 export async function mergedOnBase(
   git: GitRunner,
   repoPath: string,
   base: string,
   id: string,
 ): Promise<boolean> {
-  const log = await git.run(
-    [
-      "log",
-      "--first-parent",
-      "--merges",
-      "-n",
-      "1",
-      "--format=%H",
-      "-E",
-      `--grep=card/${id}([^0-9A-Za-z]|$)`,
-      base,
-    ],
+  const naming = ["-E", `--grep=card/${id}([^0-9A-Za-z]|$)`, base];
+  const own = await git.run(
+    ["log", "--first-parent", "--merges", "-n", "1", "--format=%H", ...naming],
     repoPath,
   );
-  if (log.code === 0 && log.stdout.trim() !== "") return true;
+  if (own.code === 0 && own.stdout.trim() !== "") return true;
+  const all = await git.run(
+    ["log", "--merges", "--format=%s", ...naming],
+    repoPath,
+  );
+  if (
+    all.code === 0 &&
+    all.stdout.split("\n").some((subject) => mergesCard(subject.trim(), id))
+  )
+    return true;
   const done = await git.run(
     ["cat-file", "-e", `${base}:cards/done/${id}.md`],
     repoPath,

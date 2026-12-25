@@ -31,6 +31,8 @@ export interface InvokeOptions {
   brief: string;
   roleModel: RoleModel;
   maxTurns: number;
+  /** Dollars this agent may spend; `claude` stops it there. No cap when absent. */
+  maxBudgetUsd?: number | undefined;
   timeoutMs: number;
   env: Readonly<Record<string, string | undefined>>;
   /** rachetari.json `agentPermissions`; defaults apply when absent. */
@@ -49,6 +51,7 @@ const stripFrontmatter = (t: string) =>
 export function buildClaudeArgs(o: {
   roleModel: RoleModel;
   maxTurns: number;
+  maxBudgetUsd?: number | undefined;
   roleText: string;
   /** Default `builder`. */
   role?: Role;
@@ -60,6 +63,9 @@ export function buildClaudeArgs(o: {
     "json",
     "--max-turns",
     String(o.maxTurns),
+    ...(o.maxBudgetUsd !== undefined
+      ? ["--max-budget-usd", o.maxBudgetUsd.toFixed(2)]
+      : []),
     "--model",
     o.roleModel.model,
     "--effort",

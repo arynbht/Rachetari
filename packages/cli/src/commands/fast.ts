@@ -32,9 +32,24 @@ export async function nextCardId(env: RunEnv, repo: string): Promise<string> {
   return `T-${String(next).padStart(4, "0")}`;
 }
 
+const TITLE_MAX = 72;
+
+/** The request, cut between words when it is too long for a title. */
+function titleOf(request: string): string {
+  if (request.length <= TITLE_MAX) return request;
+  const space = request.lastIndexOf(" ", TITLE_MAX);
+  return request.slice(0, space > 0 ? space : TITLE_MAX);
+}
+
+/** Puts `<...>` in backticks: bare, the card validator reads it as an unfilled template. */
+const quoteTags = (text: string) =>
+  text.replace(/`[^`]*`|<[^<>]*>/g, (m) =>
+    m.startsWith("<") ? `\`${m}\`` : m,
+  );
+
 /**
- * The fast lane's card (SCOPE.md, "The fast lane"): the request as its title, the
- * runner's checks as its one criterion, and the files named or any file. The runner
+ * The fast lane's card (SCOPE.md, "The fast lane"): the request as its title and its one
+ * criterion, checked by the runner's checks, and the files named or any file. The runner
  * commits it on the card branch; a change past the fast-lane size goes to the owner as a
  * PR instead of merging.
  */
@@ -46,7 +61,7 @@ export function fastCard(
 ): LoopCard {
   const day = `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`;
   const oneLine = request.replace(/\s+/g, " ").trim();
-  const title = oneLine.slice(0, 72);
+  const title = titleOf(oneLine);
   const scope = files.length > 0 ? files : ["**"];
   const text = `---
 format: 2
@@ -71,7 +86,7 @@ A fast-lane request: "${oneLine}"
 
 ## Acceptance criteria
 
-- [ ] A1: ${title} · check: the runner's checks (lint, typecheck, affected tests) pass
+- [ ] A1: ${quoteTags(oneLine)} · check: the runner's checks (lint, typecheck, affected tests) pass
 
 ## Files in scope
 

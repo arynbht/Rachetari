@@ -208,6 +208,12 @@ export interface PipelineDeps {
   emit?: (event: RunEvent) => void;
 }
 
+/** A question a builder stopped on, and the owner's answer in their own words. */
+export interface OwnerAnswer {
+  question: string;
+  answer: string;
+}
+
 export interface CardRunInput {
   repoPath: string;
   cardId: string;
@@ -223,6 +229,11 @@ export interface CardRunInput {
    * as a PR instead of merging.
    */
   fast?: { cardText: string };
+  /**
+   * The questions this card stopped on that the owner has answered, oldest first. The
+   * card then carries on in the worktree and branch it stopped in.
+   */
+  answers?: OwnerAnswer[];
   config: Pick<RachetariJson, "riskPaths" | "integration" | "agentEnv"> & {
     models?: { roles?: Partial<Record<Role, RoleModel>> };
     /** rachetari.json `budget`: a card whose agents cost more than `cardUsd` holds. */

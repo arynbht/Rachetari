@@ -15,6 +15,7 @@ import type {
 } from "../pipeline/types.js";
 import type { PreflightInput } from "../preflight/types.js";
 import { runPreflight } from "../preflight/run.js";
+import { writeQuestions } from "./answers.js";
 import {
   cleanupMerged,
   discardCardWork,
@@ -24,6 +25,7 @@ import {
 import { dependencyProblem } from "./dependencies.js";
 import {
   announceOutcome,
+  cardRunInput,
   delivered,
   freshState,
   limitStop,
@@ -36,7 +38,7 @@ import {
 } from "./loop-helpers.js";
 import { createRecords } from "./records.js";
 import { createMachineCare } from "./recovery.js";
-import { renderQuestions, renderReport } from "./report.js";
+import { renderReport } from "./report.js";
 import { retryInfra, type RetryContext } from "./retry.js";
 import {
   mayRepush,
@@ -176,6 +178,17 @@ export async function runLoop(
     state.usage.reviewableLines += cs.lines ?? 0;
   };
 
+  /** Drops unfinished work before a rebuild; an answered card carries on from its own. */
+  const dropWork = async (cs: CardState): Promise<void> => {
+    if (cs.answers) return;
+    await discardCardWork(
+      deps.pipeline.git,
+      input.repoPath,
+      cs.card.cardId,
+      deps.pipeline.fs,
+    );
+  };
+
   const recover = async (cs: CardState): Promise<Recovery> => {
     if (cs.step === "pre-checked") return "judge";
     if (cs.step === "report" || cs.step === "cleanup") {
@@ -199,13 +212,7 @@ export async function runLoop(
       await finishCard(cs);
       return "finished";
     }
-    if (b.state === "unmerged")
-      await discardCardWork(
-        deps.pipeline.git,
-        input.repoPath,
-        cs.card.cardId,
-        deps.pipeline.fs,
-      );
+    if (b.state === "unmerged") await dropWork(cs);
     delete cs.outcome;
     cs.status = "pending";
     delete cs.step;
@@ -243,19 +250,8 @@ export async function runLoop(
     }
   };
 
-  const cardInput = (cs: CardState): CardRunInput => ({
-    repoPath: input.repoPath,
-    cardId: cs.card.cardId,
-    cardPath: cs.card.cardPath,
-    filesInScope: cs.card.filesInScope,
-    gate: cs.card.gate,
-    ...(cs.costUsd ? { spentUsd: cs.costUsd } : {}),
-    ...(cs.card.fast ? { fast: { cardText: cs.card.cardText } } : {}),
-    config: input.config,
-    base,
-    ...(input.config.deliver ? { deliver: input.config.deliver } : {}),
-    ...(input.platform ? { platform: input.platform } : {}),
-  });
+  const cardInput = (cs: CardState): CardRunInput =>
+    cardRunInput(input, base, cs);
   const buildFn = deps.buildCardFn ?? buildCard;
   const attachFn = deps.attachCardFn ?? attachCard;
   const sessions = new Map<string, CardSession>();
@@ -285,11 +281,13 @@ export async function runLoop(
         base,
       ),
     repush,
-    recoverMachine: async (cs, dropWork) =>
-      care.recoverMachine(cs, {
+    recoverMachine: async (cs, drop) => {
+      if (drop && cs.answers) await clearLeftBranch(cs);
+      await care.recoverMachine(cs, {
         dirty: await care.mainCheckoutDirty(),
-        ...(dropWork ? { dropWork } : {}),
-      }),
+        ...(drop && !cs.answers ? { dropWork: true } : {}),
+      });
+    },
     mergeLow: (cs) =>
       mergeLow(
         deps.pipeline,
@@ -397,7 +395,7 @@ export async function runLoop(
     const pf = await preflightCard(cs);
     if (pf?.stop) return { stop: pf.stop };
     if (pf?.held) return { skip: true };
-    if (cs.status === "pending") await clearLeftBranch(cs);
+    if (cs.status === "pending" && !cs.answers) await clearLeftBranch(cs);
     return {};
   };
 
@@ -420,12 +418,7 @@ export async function runLoop(
       sessions.get(cs.card.cardId) ?? (await attachFn(pipeline, cardInput(cs)));
     if (!s) {
       note(cs.card.cardId, "its worktree is gone; building it again");
-      await discardCardWork(
-        deps.pipeline.git,
-        input.repoPath,
-        cs.card.cardId,
-        deps.pipeline.fs,
-      );
+      await dropWork(cs);
       await markRunning(cs);
       return settle(cs, await retry(cs, await runOnce(cs)));
     }
@@ -517,6 +510,10 @@ export async function runLoop(
   };
 
   await save();
+  // The answers are in run.json now. Off the list, none can be read as the answer to a
+  // later question.
+  if (state.cards.some((c) => c.answers))
+    await writeQuestions(deps.store, questionsPath, state);
   const stop: StopReason | undefined =
     (input.config.review ?? "end") === "end"
       ? await judgeAtEnd()
@@ -526,7 +523,7 @@ export async function runLoop(
   if (stop) state.stopReason = stop;
   await save();
   await writeReport();
-  await deps.store.writeAtomic(questionsPath, renderQuestions(state));
+  await writeQuestions(deps.store, questionsPath, state);
   const reason: StopReason = stop ?? "complete";
   emit({ type: "run-stopped", reason });
   await records.flush();

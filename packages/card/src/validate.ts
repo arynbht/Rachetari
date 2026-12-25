@@ -26,7 +26,9 @@ export interface CheckResult {
 }
 
 const placeholder = (s: string) => /^<.*>$/.test(s.trim());
-const hasPlaceholder = (s: string) => /<[^<>]*>/.test(s);
+/** `<...>` left from the template. Inside code (`/api/<name>`) it is part of the text. */
+const hasPlaceholder = (s: string) =>
+  /^`?<[^<>]*>`?$/.test(s.trim()) || /<[^<>]*>/.test(s.replace(/`[^`]*`/g, ""));
 const oneOf = (list: readonly string[], v: string) => list.includes(v);
 
 /** Collects errors and warnings for one card. */

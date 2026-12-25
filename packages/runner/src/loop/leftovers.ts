@@ -56,6 +56,9 @@ export function findLeftovers(a: {
     let cur: number | undefined = pid;
     for (let i = 0; i < MAX_DEPTH && cur !== undefined && cur > 0; i++) {
       if (a.roots.has(cur)) return true;
+      // Windows reuses pids and keeps a dead parent's: a process older than the card can
+      // look like the child of one the runner spawned. It never is, nor is anything under it.
+      if (a.before.has(cur)) return false;
       cur = parent.get(cur);
     }
     return false;

@@ -36,6 +36,50 @@ export function assertNotProtected(branch: string, integration?: string): void {
 export type WorktreeResult =
   { ok: true; path: string; branch: string } | { ok: false; error: string };
 
+/** The card's worktree, when it is there and on the card's branch. */
+export async function attachedWorktree(
+  git: GitRunner,
+  repoPath: string,
+  cardId: string,
+): Promise<{ path: string; branch: string } | undefined> {
+  let path: string;
+  try {
+    path = worktreePath(repoPath, cardId);
+  } catch {
+    return undefined;
+  }
+  const branch = `card/${cardId}`;
+  const cur = await git.run(["rev-parse", "--abbrev-ref", "HEAD"], path);
+  return cur.code === 0 && cur.stdout.trim() === branch
+    ? { path, branch }
+    : undefined;
+}
+
+/**
+ * The worktree a held card stopped in, or its branch checked out again when only the
+ * worktree is gone. Undefined when the branch is gone too: there is nothing to reopen.
+ */
+export async function reopenWorktree(
+  git: GitRunner,
+  repoPath: string,
+  cardId: string,
+): Promise<WorktreeResult | undefined> {
+  const there = await attachedWorktree(git, repoPath, cardId);
+  if (there) return { ok: true, ...there };
+  const branch = `card/${cardId}`;
+  const tip = await git.run(
+    ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`],
+    repoPath,
+  );
+  if (tip.code !== 0) return undefined;
+  await git.run(["worktree", "prune"], repoPath);
+  const path = worktreePath(repoPath, cardId);
+  const r = await git.run(["worktree", "add", path, branch], repoPath);
+  return r.code === 0
+    ? { ok: true, path, branch }
+    : { ok: false, error: r.stderr.trim().slice(0, 300) };
+}
+
 /** Creates the card's worktree and branch from `base` (default develop). */
 export async function createWorktree(
   git: GitRunner,

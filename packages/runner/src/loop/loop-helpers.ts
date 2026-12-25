@@ -1,5 +1,5 @@
 import { holdClass } from "../pipeline/hold-class.js";
-import type { Outcome, RunEvent } from "../pipeline/types.js";
+import type { CardRunInput, Outcome, RunEvent } from "../pipeline/types.js";
 import type { GitRunner, PreflightInput } from "../preflight/types.js";
 import { orderByDependencies } from "./dependencies.js";
 import type {
@@ -81,6 +81,27 @@ export function preflightInput(
   };
 }
 
+export function cardRunInput(
+  input: LoopInput,
+  base: string,
+  cs: CardState,
+): CardRunInput {
+  return {
+    repoPath: input.repoPath,
+    cardId: cs.card.cardId,
+    cardPath: cs.card.cardPath,
+    filesInScope: cs.card.filesInScope,
+    gate: cs.card.gate,
+    ...(cs.costUsd ? { spentUsd: cs.costUsd } : {}),
+    ...(cs.card.fast ? { fast: { cardText: cs.card.cardText } } : {}),
+    ...(cs.answers ? { answers: cs.answers } : {}),
+    config: input.config,
+    base,
+    ...(input.config.deliver ? { deliver: input.config.deliver } : {}),
+    ...(input.platform ? { platform: input.platform } : {}),
+  };
+}
+
 export function loopPaths(input: LoopInput) {
   const dir = `${input.repoPath}/.rachetari`;
   return {
@@ -126,7 +147,10 @@ export const waitsInRun = (state: RunState, cs: CardState): boolean =>
     state.cards.some((c) => c.card.cardId === d && c.status !== "done"),
   );
 
-/** A card's changed lines; after a merge, base...card is empty, so the merge's own (F12). */
+/**
+ * A card's changed lines, without its own card file; after a merge, base...card is empty,
+ * so the merge's own (F12).
+ */
 export async function cardLines(
   git: GitRunner,
   repoPath: string,
@@ -138,5 +162,9 @@ export async function cardLines(
       ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
       : [`${base}...card/${cs.card.cardId}`];
   const numstat = await git.run(["diff", "--numstat", ...range], repoPath);
-  return numstat.code === 0 ? sumLines(numstat.stdout) : 0;
+  if (numstat.code !== 0) return 0;
+  const rows = numstat.stdout
+    .split(/\r?\n/)
+    .filter((row) => row.split("\t")[2] !== cs.card.cardPath);
+  return sumLines(rows.join("\n"));
 }
