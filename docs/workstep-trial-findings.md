@@ -116,3 +116,22 @@ Not confirmed: whether the desktop notification appeared (a person has to look).
 Worked as designed: the builder stopped and asked instead of guessing, the reviewer
 checked the exact commit, `rachetari status` followed the run live, and the test guard
 refused a second test run while the builder's was going.
+
+## Third day, 2026-12-24: two runners at once
+
+Two runners worked through one plan, each in its own copy of the repo. The run records are
+kept in the pilot's own repo.
+
+| ID  | Finding                                                                                                                                                                  | Where                               | Status                                                                                                                              |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| F50 | Preflight refused every card with a migration, even one that named it and was approved, so the rule that such a card ends as a PR could never run                        | `preflight/checks.ts`               | fixed in #135                                                                                                                       |
+| F51 | **An approved card was held for another runner's files.** The card had merged `origin/<base>`, but its changes were measured against the local `<base>`, which was older | `pipeline/checks.ts`, `run-card.ts` | fixed here: once the card has merged a newer `origin/<base>`, that is what it is measured against, for scope, size and the reviewer |
+| F52 | A `rachetari.json` written on Windows names `npm.cmd`, so its checks could not start anywhere else                                                                       | `pipeline/process.ts`               | fixed here: off Windows a bare `npm.cmd` runs as `npm`                                                                              |
+
+Where the rows still marked "open" above stand:
+
+- F34, F46 and F49 are fixed in #134. F45 is fixed in #132.
+- F38 is fixed: the Windows-only tests were corrected in #130.
+- F48 (the shell) is being built on `fix/shell-live-cards`.
+- F10 is settled: preflight uses the memory a run's own agents were seen to use.
+- F13 (more than one card at a time in one run) is still planned, as refit 4.16.
