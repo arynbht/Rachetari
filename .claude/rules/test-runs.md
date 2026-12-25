@@ -11,5 +11,8 @@ every session, builder and worktree.
 - Run one test file or one package instead of the whole suite when that shows the change.
 - Keep test output short: the failing tests and the tail only.
 
+Enforced by `.claude/hooks/guard-commands.mjs`: it refuses a vitest start while another
+vitest process is running.
+
 Why: on 2026-11-25 parallel test runs plus a stray process left under 1 GB of 32 GB free;
 a 20-run test loop stalled and its evidence was lost.

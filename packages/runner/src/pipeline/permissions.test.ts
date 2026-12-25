@@ -4,6 +4,8 @@ import { buildClaudeArgs, invokeAgent } from "./agent.js";
 import { fakeProc } from "./fakes.js";
 import {
   ALWAYS_DENIED_TOOLS,
+  BUILDER_ALLOWED_TOOLS,
+  REVIEWER_ALLOWED_TOOLS,
   assertSafeMode,
   resolvePermissions,
 } from "./permissions.js";
@@ -51,11 +53,17 @@ describe("builder permissions", () => {
     expect(a.join(" ")).not.toMatch(/dangerously|bypass/i);
   });
 
-  it("applies configured allow rules and adds to, never removes, the denies", () => {
+  it("adds configured allow rules to the built-in list (F4) and adds to, never removes, the denies", () => {
     const p = resolvePermissions("builder", {
-      builder: { allowedTools: ["Read"], disallowedTools: ["Bash(rm*)"] },
+      builder: {
+        allowedTools: ["Bash(npm run:*)"],
+        disallowedTools: ["Bash(rm*)"],
+      },
     });
-    expect(p.allowedTools).toEqual(["Read"]);
+    expect(p.allowedTools).toEqual([
+      ...BUILDER_ALLOWED_TOOLS,
+      "Bash(npm run:*)",
+    ]);
     expect(p.disallowedTools).toContain("Bash(rm*)");
     expect(p.disallowedTools).toContain("Bash(gh pr merge*)");
   });
@@ -66,7 +74,7 @@ describe("reviewer permissions", () => {
     const p = resolvePermissions("reviewer", {
       reviewer: { allowedTools: ["Read", "Edit", "Write", "Bash(pnpm:*)"] },
     });
-    expect(p.allowedTools).toEqual(["Read", "Bash(pnpm:*)"]);
+    expect(p.allowedTools).toEqual([...REVIEWER_ALLOWED_TOOLS]);
     expect(p.disallowedTools).toEqual(
       expect.arrayContaining(["Edit", "Write"]),
     );
@@ -74,6 +82,19 @@ describe("reviewer permissions", () => {
     expect(d.allowedTools.some((t) => /^(Edit|Write)/.test(t))).toBe(false);
     expect(d.allowedTools).toContain("Bash(pnpm:*)");
   });
+});
+
+describe("installs are always denied", () => {
+  it.each(["builder", "reviewer"] as const)(
+    "%s may not run npm ci or pnpm install, even when the config allows it",
+    (role) => {
+      const p = resolvePermissions(role, {
+        [role]: { allowedTools: ["Bash(npm ci:*)", "Bash(npm install:*)"] },
+      });
+      for (const c of ["npm ci", "npm install", "pnpm install", "pnpm add"])
+        expect(p.disallowedTools).toContain(`Bash(${c}*)`);
+    },
+  );
 });
 
 describe("bypass modes are refused", () => {

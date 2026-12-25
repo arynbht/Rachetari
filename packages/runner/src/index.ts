@@ -4,7 +4,9 @@ export {
   AGENT_ENV_LOGIN,
   AGENT_ENV_API_KEY,
   agentDenyRules,
+  agentEnvProblems,
   buildAgentEnv,
+  ENV_NAME,
   type AgentEnvOptions,
 } from "./preflight/agent-env.js";
 export {
@@ -18,6 +20,7 @@ export {
   checkDrive,
   checkReviewBudget,
   checkSlots,
+  RAM_FLOOR_GB,
 } from "./preflight/checks.js";
 export { type DbWriteLog } from "./preflight/db-write.js";
 export { createGitRunner, GIT_ENV, GIT_TIMEOUT_MS } from "./preflight/git.js";
@@ -61,13 +64,16 @@ export {
 } from "./pipeline/checks.js";
 export {
   detectDiffFindings,
+  EVIDENCE_SCOPE,
   inScope,
   parseNameStatus,
 } from "./pipeline/diff.js";
 export { createGhPrOpener, GH_TIMEOUT_MS } from "./pipeline/pr.js";
+export { HOLD_CLASSES, holdClass } from "./pipeline/hold-class.js";
 export { createProcessRunner } from "./pipeline/process.js";
 export { normalizeFinding, parseVerdict } from "./pipeline/review.js";
 export { runCard } from "./pipeline/run-card.js";
+export { FAST_LANE, SMALL_DIFF_LINES } from "./pipeline/fast-lane.js";
 export {
   assertNotProtected,
   createWorktree,
@@ -99,7 +105,18 @@ export {
   type RepushResult,
   type RepushStatus,
 } from "./loop/repush.js";
-export { renderReport } from "./loop/report.js";
+export { classCounts, renderQuestions, renderReport } from "./loop/report.js";
+export {
+  createProcessTable,
+  findLeftovers,
+  sweepLeftovers,
+  type Leftover,
+  type Listener,
+  type ProcessTable,
+  type ProcInfo,
+  type SweepResult,
+} from "./loop/leftovers.js";
+export { mergedOnBase, orderByDependencies } from "./loop/dependencies.js";
 export { resume, runLoop } from "./loop/run-loop.js";
 export { createFileStore, parseRunState } from "./loop/store.js";
 export type * from "./loop/types.js";

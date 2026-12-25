@@ -1,23 +1,5 @@
 import DOMPurify from "dompurify";
-import { marked, type Tokens } from "marked";
-
-// Render ```mermaid fences as <pre class="mermaid"> holding the diagram source,
-// so the Docs screen can hand them to mermaid.run after the HTML is in the DOM.
-// All other code uses marked's default rendering.
-marked.use({
-  renderer: {
-    code(token: Tokens.Code): string | false {
-      if (token.lang === "mermaid") {
-        const escaped = token.text
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;");
-        return `<pre class="mermaid">${escaped}</pre>`;
-      }
-      return false;
-    },
-  },
-});
+import { marked } from "marked";
 
 // Force every surviving link to open safely: real anchors get noopener/noreferrer
 // and (for anything targeting outside) _blank, so a doc link can't reach back into

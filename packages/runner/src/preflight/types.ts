@@ -5,6 +5,8 @@ export interface CheckResult {
   id: string;
   status: CheckStatus;
   reason: string;
+  /** The review budget is used up: the run stops cleanly, unlike any other failure. */
+  spent?: true;
 }
 
 export interface GitResult {
@@ -18,7 +20,7 @@ export interface GitRunner {
   run(args: string[], cwd: string): Promise<GitResult>;
 }
 
-/** Everything a check touches on the machine, so tests need no real one. */
+/** Everything a check touches on the machine. */
 export interface PreflightDeps {
   fs: {
     exists(path: string): Promise<boolean>;
@@ -53,6 +55,16 @@ export interface RachetariJson {
     minutesPerDay: number;
   };
   riskPaths: Record<string, string[]>;
+  /**
+   * The integration branch: the only branch a low card is merged into locally and pushed
+   * (default `develop`; a trunk-based repo sets `main`). Any other base gets a PR.
+   */
+  integration?: string;
+  /**
+   * Names of test-scoped variables passed from the runner's environment to agents and
+   * checks, such as `DATABASE_URL_TEST` (agent-env.ts). Never production secrets.
+   */
+  agentEnv?: { pass: string[] };
 }
 
 /** What this run has used so far. */
@@ -61,6 +73,8 @@ export interface RunUsage {
   runningAgents: number;
   reviewableLines: number;
   cards: number;
+  /** The most free RAM one card has used this run, measured; absent until one has run. */
+  agentRamGb?: number;
 }
 
 export interface CardValidation {
@@ -69,9 +83,10 @@ export interface CardValidation {
   /** Paths or globs from the card's "Files in scope". */
   filesInScope: string[];
   problems: string[];
+  /** The card's "Skills" bullets as written; absent when the validator doesn't say. */
+  skills?: string[];
 }
 
-/** Card validity per refit 5.4, which does not exist yet: the runner takes this. */
 export interface CardValidator {
   validate(cardText: string): CardValidation;
 }

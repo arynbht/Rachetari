@@ -40,12 +40,20 @@ describe("createGhPrOpener", () => {
     }
   });
   it.each(["main", "staging"])(
-    "refuses base %s with no process",
+    "opens a PR into %s (a PR is how a card reaches a branch the runner never merges into)",
     async (base) => {
-      const { proc, specs } = fakeProc(() => ({}));
+      const { proc, specs } = fakeProc(() => ({
+        stdout: "https://github.com/o/r/pull/7\n",
+      }));
       const r = await createGhPrOpener(proc, {}).open({ ...args, base });
-      expect(r.ok).toBe(false);
-      expect(specs).toHaveLength(0);
+      expect(r.ok).toBe(true);
+      expect(specs[0]?.args.slice(0, 4)).toEqual([
+        "pr",
+        "create",
+        "--base",
+        base,
+      ]);
+      expect(specs[0]?.args).not.toContain("merge");
     },
   );
   it("reports a timeout, a failure and a missing url", async () => {

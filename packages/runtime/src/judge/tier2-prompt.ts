@@ -1,6 +1,6 @@
 // Judge tier 2, prompts: the rubric, the gate's instructions, the text of what
 // the reviewer and the gate are shown, and reading their replies back.
-import { type Effort, looksLikeSecret } from "@arynbht/rivetari-engine";
+import { type Effort, looksLikeSecret } from "@arynbht/rachetari-engine";
 import { z } from "zod";
 
 import type { Card } from "../task/card.js";
@@ -41,7 +41,7 @@ function decisionsSection(
   ];
 }
 
-export const RUBRIC = `You are the judge in a Rivetari, reviewing one change (a diff) before a human merges it.
+export const RUBRIC = `You are the Rachetari judge, reviewing one change (a diff) before a human merges it.
 
 You may raise exactly three kinds of BLOCKING finding:
 - "defect": a correctness bug, security issue, data loss, race, or unhandled failure path that this diff introduces or leaves reachable.

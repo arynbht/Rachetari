@@ -52,6 +52,7 @@ Each entry: what, why, the options, what I'd recommend, the placeholder, and the
 - **Recommend:** (a). The Map tab only displays `floorplan/index.html` when one exists.
 - **Placeholder:** A row in `skills/INDEX.md` marked shelved; no folder.
 - **Issue:** [#9](https://github.com/arynbht/Rachetari/issues/9)
+- **Partly settled:** 2026-12-21 by the owner (D-25): `/plan` and `/setup` use the floorplan plugin when it is installed on the machine. It is still not vendored into `skills/`.
 
 ## S-06 · T-0005 · Skill terraform-skill (scan needed allowed lines; license unclear)
 
@@ -155,12 +156,12 @@ Each entry: what, why, the options, what I'd recommend, the placeholder, and the
 ## S-17 · T-0006 · Salvage the copied shell tests that would need edits
 
 - **What:** Rivetari shell tests whose checks still apply but which call dropped channels or runtime fixtures: `e2e/axe.e2e.ts`, `e2e/registered-repos.e2e.ts`, `e2e/shell-defaults.e2e.ts`, `e2e/history-scroll.e2e.ts`, honest-basics test 4, `src/main/store/settings.test.ts`, the CI tests in `now-health.test.ts`, `docs.test.ts`.
-- **Why:** In phase 0 the owner chose "edit them, and list each edit" (S1). Tonight's rules say always shelve a copied test that would need changing, so they are dropped and listed in EXTRACTED.md, and new tests cover the kept views instead.
+- **Why:** In phase 0 the owner chose "edit them, and list each edit" (S1). Tonight's rules say always shelve a copied test that would need changing, so they are dropped and listed in docs/archive/EXTRACTED.md, and new tests cover the kept views instead.
 - **Options:** (a) Copy each one and edit it, listing every edit (the phase 0 decision). (b) Keep only the new tests.
 - **Recommend:** (a) for `registered-repos.e2e.ts` and `axe.e2e.ts` at least: they check the fence and accessibility across views, which the new per-view tests cover only in part.
-- **Placeholder:** None in the code: the new e2e tests stand on their own. The dropped tests are listed in EXTRACTED.md under each card.
+- **Placeholder:** None in the code: the new e2e tests stand on their own. The dropped tests are listed in docs/archive/EXTRACTED.md under each card.
 - **Issue:** [#22](https://github.com/arynbht/Rachetari/issues/22)
-- **Partly settled:** 2026-11-25 by T-0021, with the owner's (a) for two of the eight: `e2e/registered-repos.e2e.ts` and `e2e/axe.e2e.ts` are salvaged (copied verbatim, then edited; every edit is in EXTRACTED.md under T-0021). The other six stay shelved, so #22 stays open.
+- **Partly settled:** 2026-11-25 by T-0021, with the owner's (a) for two of the eight: `e2e/registered-repos.e2e.ts` and `e2e/axe.e2e.ts` are salvaged (copied verbatim, then edited; every edit is in docs/archive/EXTRACTED.md under T-0021). The other six stay shelved, so #22 stays open.
 
 ## S-18 · T-0011 · Docs viewer renders task-list checkboxes with no label (axe: critical)
 

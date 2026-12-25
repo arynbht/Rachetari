@@ -1,6 +1,7 @@
 import type {
   CardRunInput,
   CardRunResult,
+  FixRoundKind,
   Gate,
   Outcome,
   PipelineDeps,
@@ -12,16 +13,21 @@ import type {
   PreflightInput,
   PreflightReport,
 } from "../preflight/types.js";
+import type { BuildResult, CardSession } from "../pipeline/run-card.js";
 import type { CleanupResult } from "./cleanup.js";
+import type { Leftover, ProcessTable, SweepResult } from "./leftovers.js";
 
+/**
+ * Why a run ended. Only a budget (cards, time, review budget, usage limit) or having no
+ * runnable card ends it; a held card never does.
+ */
 export type StopReason =
   | "complete"
   | "review-budget"
   | "card-cap"
   | "time-cap"
   | "usage-limit"
-  | "infra-holds"
-  /** Resume found a local-only develop merge it may not safely push. */
+  /** Develop diverged from origin, or resume found a merge it may not safely push. */
   | "develop-hold";
 
 /** One approved card, in run order. `cardText` is kept so a resume can re-run preflight. */
@@ -31,10 +37,17 @@ export interface LoopCard {
   cardText: string;
   filesInScope: string[];
   gate: Gate;
+  /** Card ids that must be merged first (card `depends_on`). */
+  dependsOn?: string[];
+  /** Written by the fast lane, not committed anywhere yet (see CardRunInput.fast). */
+  fast?: true;
 }
 
-/** `run` -> `report` (outcome known, report not yet written) -> `cleanup` -> `done`. */
-export type CardStep = "run" | "report" | "cleanup" | "done";
+/**
+ * `run` -> (`pre-checked`: built and checked, waiting for the judge, refit 4.18) ->
+ * `report` (outcome known, report not yet written) -> `cleanup` -> `done`.
+ */
+export type CardStep = "run" | "pre-checked" | "report" | "cleanup" | "done";
 
 export interface CardState {
   card: LoopCard;
@@ -44,7 +57,17 @@ export interface CardState {
   cleanup?: CleanupResult;
   costUsd?: number;
   fixRounds?: number;
+  fixRoundKinds?: FixRoundKind[];
+  /** Non-blocking review findings. */
+  notes?: string[];
   lines?: number;
+  /** Pipeline retries after infrastructure trouble (at most one; preflight recovers once on its own). */
+  retries?: number;
+  /** What the loop did to recover from infrastructure trouble, in order. */
+  recovered?: string[];
+  /** Processes the card left running, and what the sweep found. */
+  leftovers?: Leftover[];
+  sweep?: SweepResult;
 }
 
 /** The content of `.rachetari/run.json`. */
@@ -56,8 +79,14 @@ export interface RunState {
   stopReason?: StopReason;
   /** Why, when the reason needs more than its name (develop-hold). */
   stopDetail?: string;
-  usage: { cards: number; reviewableLines: number };
+  /**
+   * Cards and lines count only cards delivered (merged or PR opened). `agentRamGb` is the
+   * most free RAM a card has used this run, measured; preflight needs that much free.
+   */
+  usage: { cards: number; reviewableLines: number; agentRamGb?: number };
   cards: CardState[];
+  /** Stash entries the runner made of a dirty main checkout; listed for the owner. */
+  stashes?: string[];
 }
 
 export interface RunSummary {
@@ -76,6 +105,8 @@ export interface RunSummary {
 export interface StateStore {
   writeAtomic(path: string, text: string): Promise<void>;
   readText(path: string): Promise<string | undefined>;
+  /** Appends to a local record file (events, metrics); without it, no records are kept. */
+  appendText?(path: string, text: string): Promise<void>;
 }
 
 export interface LoopInput {
@@ -93,6 +124,8 @@ export interface LoopInput {
   statePath?: string;
   /** Default `<repo>/.rachetari/run-report.md`. */
   reportPath?: string;
+  /** Default `<repo>/.rachetari/questions.md`: the batched list for the owner. */
+  questionsPath?: string;
   runId?: string;
 }
 
@@ -101,10 +134,22 @@ export interface LoopDeps {
   preflight: PreflightDeps;
   store: StateStore;
   emit?: (event: RunEvent) => void;
-  /** Test seams: default to the real `runCard` and `runPreflight`. */
+  /** Finds and kills what a card left running; without it, no sweep. */
+  procs?: ProcessTable;
+  /** Default a real timer. */
+  wait?: (ms: number) => Promise<void>;
+  /** Test seams: default to the real `runCard`, `buildCard`, `attachCard` and `runPreflight`. */
   runCardFn?: (
     deps: PipelineDeps,
     input: CardRunInput,
   ) => Promise<CardRunResult>;
+  buildCardFn?: (
+    deps: PipelineDeps,
+    input: CardRunInput,
+  ) => Promise<BuildResult>;
+  attachCardFn?: (
+    deps: PipelineDeps,
+    input: CardRunInput,
+  ) => Promise<CardSession | undefined>;
   preflightFn?: (input: PreflightInput) => Promise<PreflightReport>;
 }

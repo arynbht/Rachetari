@@ -27,25 +27,25 @@ rather than deleting it, so a re-run doesn't add it back.
 - [ ] unchecked: `a11y.contrast.enforced` Color contrast enforced in design tokens · stage: building · check: a person compares the light and dark tokens in `apps/desktop/src/renderer/index.css` against WCAG contrast ratios
 - [ ] unchecked: `a11y.keyboard.manual-pass` Keyboard-only manual pass recorded · stage: building · check: a recorded keyboard-only pass over Home, Now, Tasks, Checklist, History, Map, Docs and Settings
 - [ ] unchecked: `a11y.screen-reader.pass` Screen-reader pass on key flows recorded · stage: building · check: a recorded screen-reader pass (NVDA or Narrator) over the key flows
-- [ ] `a11y.target.stated` Accessibility target stated (WCAG 2.2 AA) · stage: building · check: search for "WCAG" in `DESIGN.md`, `CONSTRAINTS.md`, `SCOPE.md` and `README.md` (no match; only `EXTRACTED.md` mentions it)
+- [ ] `a11y.target.stated` Accessibility target stated (WCAG 2.2 AA) · stage: building · check: search for "WCAG" in `DESIGN.md`, `CONSTRAINTS.md`, `SCOPE.md` and `README.md` (no match; only `docs/archive/EXTRACTED.md` mentions it)
 - [ ] Every shell view passes axe · stage: hardening · check: the shell's axe e2e test (`axe.e2e.ts` covers Home, Now, Tasks, Checklist, History, Map and Settings, not Docs; not run locally by `/setup`)
 
 ## cicd
 
-- [x] CI runs lint, typecheck and tests on every PR, on Ubuntu and Windows · stage: foundation · check: `gh pr checks 44` (lint, typecheck and test on ubuntu-latest and windows-latest: pass)
-- [x] main's full CI (`build-test`) is green on both OSes · stage: foundation · check: `gh run list --branch main --workflow CI` (run 45665774884: `build-test (ubuntu-latest)` and `build-test (windows-latest)` success)
+- [ ] CI runs lint, typecheck and tests on every ready PR (Ubuntu, scoped) and on every push to `develop`, `staging` and `main` (Ubuntu, plus typecheck and tests on Windows) · stage: foundation · check: the `ci` and `windows` jobs in `.github/workflows/ci.yml` say so; re-check `gh pr checks` on the next ready PR (changed 2026-12-21, not run on GitHub since)
+- [ ] `develop`'s full CI (`ci` and `windows`) is green · stage: foundation · check: `gh run list --branch develop --workflow CI` after the next push (the `build-test` job is gone; its last green run was 45665774884)
 - [x] `ci.workflow.present` CI workflow present · stage: foundation · check: `.github/workflows/ci.yml` exists
 - [x] `ci.runs-on-pr` CI runs on pull requests · stage: foundation · check: `on.pull_request` in `.github/workflows/ci.yml`
-- [x] `ci.runs-on-push` CI runs on push · stage: foundation · check: `on.push.branches: [main, develop]` in `.github/workflows/ci.yml`
+- [x] `ci.runs-on-push` CI runs on push · stage: foundation · check: `on.push.branches: [main, staging, develop]` in `.github/workflows/ci.yml`
 - [x] `ci.concurrency` CI cancels superseded runs · stage: building · check: top-level `concurrency` with `cancel-in-progress` in `.github/workflows/ci.yml`
 - [x] `ci.concurrency-pr-only` CI cancels superseded PR runs, and only those · stage: building · check: `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`, and push runs grouped by `github.sha`
 - [x] `ci.dependency-caching` CI caches dependencies · stage: building · check: `actions/setup-node` with `cache: pnpm` in `.github/workflows/ci.yml`
-- [x] `ci.docs-skip-build` Docs-only PRs skip build and test · stage: building · check: the `changes` job's `code` filter gates lint, typecheck and test in `.github/workflows/ci.yml`
-- [x] `ci.job-timeouts` Every CI job has a timeout · stage: building · check: `timeout-minutes` on all eight jobs in `.github/workflows/ci.yml`
-- [ ] `ci.pr-linux-only` Windows and macOS stay off PRs on private repos · stage: building · check: the PR jobs' matrix in `.github/workflows/ci.yml` (lint, typecheck and test run on `windows-latest` on PRs; the repo is private)
-- [x] `ci.required-aggregator` One required `ci` check aggregates the PR jobs · stage: building · check: the `ci` job needs changes, lint, typecheck, test and secret-scan; `gh api repos/arynbht/Rachetari/branches/main/protection` requires `ci`
+- [x] `ci.docs-skip-build` Docs-only PRs skip build and test · stage: building · check: `scripts/ci-scope.mjs` answers `none` for a docs-only diff and every `ci` step after gitleaks is gated on it; pushes use `paths-ignore` in `.github/workflows/ci.yml`
+- [x] `ci.job-timeouts` Every CI job has a timeout · stage: building · check: `timeout-minutes` on all four jobs (`changes`, `windows`, `desktop-e2e`, `ci`) in `.github/workflows/ci.yml`
+- [x] `ci.pr-linux-only` Windows and macOS stay off PRs on private repos · stage: building · check: `windows` needs `changes`, which is skipped on PRs, in `.github/workflows/ci.yml`
+- [x] `ci.required-aggregator` One required `ci` check aggregates the jobs · stage: building · check: `ci` needs `changes`, `windows` and `desktop-e2e` and fails if any failed; `gh api repos/arynbht/Rachetari/branches/main/protection` requires `ci` (last checked on PR 44)
 - [x] `ci.actions-pinned-sha` GitHub Actions pinned by commit SHA · stage: hardening · check: every `uses:` in `.github/workflows/ci.yml` names a 40-character SHA
-- [x] `ci.secret-scan-on-pr` CI scans each PR's commits for secrets · stage: hardening · check: the `secret-scan` job (gitleaks) runs on PRs; `gh pr checks 44` shows it passing
+- [x] `ci.secret-scan-on-pr` CI scans each PR's commits for secrets · stage: hardening · check: the `Secret scan (gitleaks)` step, first in `ci`, in `.github/workflows/ci.yml`
 - [x] `ci.workflow-permissions` Workflow token permissions declared · stage: hardening · check: top-level `permissions: contents: read` and per-job permissions in `.github/workflows/ci.yml`
 
 ## cloud
@@ -64,14 +64,14 @@ rather than deleting it, so a re-run doesn't add it back.
 - [x] `dev.typecheck.strict` TypeScript strict mode enabled · stage: foundation · check: `"strict": true` in `tsconfig.base.json`
 - [ ] `dev.conventional-commits` Conventional commits enforced · stage: foundation · check: look for commitlint or a commit-msg hook (none; commits follow the style but nothing enforces it)
 - [ ] `dev.precommit-hooks` Pre-commit hooks installed · stage: foundation · check: look for `.husky/`, `lefthook.yml` or `.pre-commit-config.yaml` (none)
-- [x] `dev.linter.in-ci` Linter runs in CI · stage: building · check: the `lint` job in `.github/workflows/ci.yml`; `gh pr checks 44` shows it passing
+- [x] `dev.linter.in-ci` Linter runs in CI · stage: building · check: the `Lint` step in `ci` in `.github/workflows/ci.yml`
 - [ ] `dev.code-review-required` Code review required before merge · stage: building · check: `gh api repos/arynbht/Rachetari/branches/main/protection` (`required_approving_review_count: 0`)
 - [ ] The kit is installed on each machine · stage: building · check: `diff -r kit/setup ~/.claude/skills/setup` (not re-run on T-0039, whose `/setup` was told not to read `~/.claude/skills`; on T-0033 this machine showed no difference and the second machine was unchecked)
 
 ## documentation
 
 - [x] `docs.onboarding-guide` README says how to install it · stage: foundation · check: read `README.md`, "Install on a machine"
-- [ ] unchecked: Every file copied from Rivetari is in `EXTRACTED.md` with its cut · stage: building · check: compare each verbatim commit's file list with `EXTRACTED.md` (6c4d067: 27 of 27 on T-0003; not re-run by this `/setup`)
+- [ ] unchecked: Every file copied from Rivetari is in `docs/archive/EXTRACTED.md` with its cut · stage: building · check: compare each verbatim commit's file list with `docs/archive/EXTRACTED.md` (6c4d067: 27 of 27 on T-0003; not re-run by this `/setup`)
 - [x] Area skills are plain folders with `skills/INDEX.md` · stage: building · check: `test -f skills/INDEX.md` (`git ls-files` lists it)
 - [ ] unchecked: `docs.adr-log` ADR log started and current · stage: building · check: a person reads `DECISIONS.md` (D-01 to D-19) and confirms it is current
 - [ ] `docs.c4-diagrams` C4 context and container diagrams present · stage: building · check: search the repo's Markdown for C4 or mermaid diagrams (none)
@@ -89,7 +89,7 @@ rather than deleting it, so a re-run doesn't add it back.
 
 ## legal
 
-- [ ] unchecked: `legal.license-summary` Third-party license summary · stage: hardening · check: a person confirms `inventory/skills.md` and `skills/INDEX.md` record the license of every vendored skill under `skills/`
+- [ ] unchecked: `legal.license-summary` Third-party license summary · stage: hardening · check: a person confirms `docs/archive/inventory/skills.md` and `skills/INDEX.md` record the license of every vendored skill under `skills/`
 
 ## observability
 

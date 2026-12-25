@@ -1,4 +1,4 @@
-import { join, parse } from "node:path";
+import { dirname, join, parse } from "node:path";
 
 import picomatch from "picomatch";
 
@@ -37,6 +37,16 @@ export async function checkDrive(
   return pass(id, `${repoPath} is reachable`);
 }
 
+/**
+ * The changes in `git status --porcelain` output that are someone's work: the runner's
+ * own state folder (run.json, the report, the question list) never counts.
+ */
+export function userChanges(porcelain: string): string[] {
+  return porcelain
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== "" && !l.startsWith("?? .rachetari/"));
+}
+
 /** The main checkout has no uncommitted changes (`git status --porcelain`). */
 export async function checkCleanCheckout(
   deps: PreflightDeps,
@@ -47,10 +57,7 @@ export async function checkCleanCheckout(
   if (r.timedOut) return fail(id, "git status timed out");
   if (r.code !== 0)
     return fail(id, `git status failed: ${r.stderr.trim().slice(0, 200)}`);
-  // The runner's own state folder (run.json, run-report.md) is not the user's change.
-  const changed = r.stdout
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== "" && !l.startsWith("?? .rachetari/"));
+  const changed = userChanges(r.stdout);
   if (changed.length > 0)
     return fail(
       id,
@@ -78,9 +85,13 @@ export function machineJsonPath(deps: PreflightDeps): string {
   );
 }
 
+/** No card starts under this much free RAM (`.claude/rules/memory-limits.md`). */
+export const RAM_FLOOR_GB = 2;
+
 /**
- * A slot is free: machine.json's slots minus running agents, and the live CPU
- * and RAM leave room for one more agent under the ceiling.
+ * A slot is free: machine.json's slots minus running agents, and the live CPU and RAM
+ * leave room for one more agent. RAM is measured, never assumed: free RAM must cover the
+ * most a card has used this run, and never drop under the floor.
  */
 export async function checkSlots(
   deps: PreflightDeps,
@@ -110,10 +121,15 @@ export async function checkSlots(
       id,
       `CPU ${Math.round(cpu)}% plus one agent (${machine.agent.cpuPercent}%) is over ${limit}%`,
     );
-  if (ram < machine.agent.ramGb)
+  const need = Math.max(RAM_FLOOR_GB, usage.agentRamGb ?? 0);
+  if (ram < need)
     return fail(
       id,
-      `free RAM ${ram.toFixed(1)} GB is under one agent's ${machine.agent.ramGb} GB`,
+      `free RAM ${ram.toFixed(1)} GB is under ${need.toFixed(1)} GB (${
+        usage.agentRamGb === undefined || usage.agentRamGb < RAM_FLOOR_GB
+          ? "the floor"
+          : "the most one card used this run"
+      })`,
     );
   return pass(
     id,
@@ -134,19 +150,62 @@ export async function checkReviewBudget(
     return fail(id, `${rachetariJsonPath} has no reviewBudget`);
   const { linesPerRun, cardsPerRun } = cfg.reviewBudget;
   if (usage.cards >= cardsPerRun)
-    return fail(id, `card budget used: ${usage.cards} of ${cardsPerRun}`);
+    return {
+      ...fail(id, `card budget used: ${usage.cards} of ${cardsPerRun}`),
+      spent: true,
+    };
   if (usage.reviewableLines >= linesPerRun)
-    return fail(
-      id,
-      `line budget used: ${usage.reviewableLines} of ${linesPerRun}`,
-    );
+    return {
+      ...fail(
+        id,
+        `line budget used: ${usage.reviewableLines} of ${linesPerRun}`,
+      ),
+      spent: true,
+    };
   return pass(
     id,
     `${cardsPerRun - usage.cards} card(s) and ${linesPerRun - usage.reviewableLines} line(s) left`,
   );
 }
 
-/** The card is valid, approved, and touches no risk path. */
+const NO_SKILL = /^(?:none|n\/a|-)$/i;
+
+/**
+ * The skill each "Skills" bullet names: its first `code` span, else its first word.
+ * "none" names nothing. Pure.
+ */
+export function skillNames(bullets: readonly string[]): string[] {
+  return bullets
+    .map((b) => (/`([^`]+)`/.exec(b)?.[1] ?? b.split(/[\s:]+/)[0] ?? "").trim())
+    .filter((n) => n !== "" && !NO_SKILL.test(n));
+}
+
+/** Where a named skill may live in the repo, as `<repo>/<dir>/<name>/SKILL.md`. */
+export const SKILL_DIRS = ["skills", ".claude/skills"] as const;
+
+async function missingSkills(
+  deps: PreflightDeps,
+  repoPath: string,
+  names: readonly string[],
+): Promise<string[]> {
+  const missing: string[] = [];
+  for (const name of names) {
+    let found = false;
+    for (const dir of SKILL_DIRS)
+      if (await deps.fs.exists(join(repoPath, dir, name, "SKILL.md"))) {
+        found = true;
+        break;
+      }
+    if (!found) missing.push(name);
+  }
+  return missing;
+}
+
+/**
+ * The card is valid, approved, touches no risk path, and every skill it names exists
+ * (trial F25: builders told to read skills that weren't there said nothing). The repo
+ * is the folder that holds rachetari.json.
+ */
 export async function checkCard(
   deps: PreflightDeps,
   rachetariJsonPath: string,
@@ -167,5 +226,12 @@ export async function checkCard(
     if (hit)
       return fail(id, `"${hit}" is in risk path group "${group}"; needs you`);
   }
+  const names = skillNames(v.skills ?? []);
+  const missing = await missingSkills(deps, dirname(rachetariJsonPath), names);
+  if (missing.length > 0)
+    return fail(
+      id,
+      `the card names skills the repo doesn't have: ${missing.join(", ")} (looked in ${SKILL_DIRS.map((d) => `${d}/<name>/SKILL.md`).join(" and ")})`,
+    );
   return pass(id, "card is valid, approved and outside the risk paths");
 }

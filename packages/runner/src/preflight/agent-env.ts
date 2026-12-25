@@ -1,9 +1,12 @@
 import { GIT_ENV } from "./git.js";
 
 /**
- * Environment for an agent child process (`claude -p`), built from an allowlist.
- * Nothing else is passed: no database, deploy, cloud, token or secret variable,
- * whatever its name. Names compare case-insensitively (Windows).
+ * Environment for an agent child process (`claude -p`) and the runner's checks, built
+ * from an allowlist. Nothing else is passed: no database, deploy, cloud, token or secret
+ * variable, whatever its name, unless the owner names it in rachetari.json
+ * `agentEnv.pass`. That list is for test-scoped values only (a test database URL, a
+ * sandbox key); a production secret there reaches every agent. Names compare
+ * case-insensitively (Windows).
  */
 
 /** Needed to find programs, a home and a temp folder, and to run a shell. */
@@ -63,6 +66,45 @@ export const AGENT_ENV_FIXED: Readonly<Record<string, string>> = {
 export interface AgentEnvOptions {
   /** Pass the Anthropic API-key variables too (the per-token billing path). Default false. */
   allowApiKey?: boolean;
+  /**
+   * rachetari.json `agentEnv.pass`: extra names to pass when the runner has them. A name
+   * that is not a plain variable name, or is an API-key variable, is never passed.
+   */
+  pass?: readonly string[] | undefined;
+}
+
+/** A plain environment variable name: letters, digits and `_`, not starting with a digit. */
+export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const API_KEY_NAMES = new Set(AGENT_ENV_API_KEY.map((n) => n.toUpperCase()));
+
+/**
+ * Why rachetari.json `agentEnv` can't be used, one line per problem; empty when it can.
+ * `pass` must be a list of plain variable names: no wildcard or pattern (each name is
+ * passed exactly), and not an Anthropic API-key variable (billing, see above).
+ */
+export function agentEnvProblems(agentEnv: unknown): string[] {
+  if (agentEnv === undefined) return [];
+  const pass: unknown =
+    typeof agentEnv === "object" &&
+    agentEnv !== null &&
+    !Array.isArray(agentEnv)
+      ? (agentEnv as { pass?: unknown }).pass
+      : undefined;
+  if (!Array.isArray(pass))
+    return ["agentEnv.pass: a list of environment variable names"];
+  const problems: string[] = [];
+  for (const name of pass as unknown[]) {
+    if (typeof name !== "string" || !ENV_NAME.test(name))
+      problems.push(
+        `agentEnv.pass: ${JSON.stringify(name)} is not a variable name (letters, digits and _; no wildcards)`,
+      );
+    else if (API_KEY_NAMES.has(name.toUpperCase()))
+      problems.push(
+        `agentEnv.pass: ${name} is an Anthropic API-key variable and is never passed this way`,
+      );
+  }
+  return problems;
 }
 
 export function buildAgentEnv(
@@ -74,6 +116,9 @@ export function buildAgentEnv(
       ...AGENT_ENV_ALLOWLIST,
       ...AGENT_ENV_LOGIN,
       ...(options.allowApiKey ? AGENT_ENV_API_KEY : []),
+      ...(options.pass ?? []).filter(
+        (n) => ENV_NAME.test(n) && !API_KEY_NAMES.has(n.toUpperCase()),
+      ),
     ].map((n) => n.toUpperCase()),
   );
   const env: Record<string, string> = {};

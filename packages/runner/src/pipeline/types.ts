@@ -1,12 +1,11 @@
 import type { LinkFs } from "./link-deps.js";
-import type { AgentPermissionsConfig } from "./permissions.js";
+import type { AgentPermissionsConfig, Role } from "./permissions.js";
 import type {
   GitResult,
   GitRunner,
   RachetariJson,
 } from "../preflight/types.js";
 
-/** What a child process (`claude -p`, a check command) returns. Same shape as a git call. */
 export type ProcessResult = GitResult;
 
 export interface ProcessSpec {
@@ -18,20 +17,21 @@ export interface ProcessSpec {
   /** Written to the child's stdin, then closed. */
   input?: string;
   timeoutMs: number;
+  /** Told the child's pid once it starts. */
+  onSpawn?: (pid: number) => void;
 }
 
 export interface ProcessRunner {
   run(spec: ProcessSpec): Promise<ProcessResult>;
 }
 
-export type Role = "builder" | "reviewer";
+export type { Role };
 
 export interface RoleModel {
   model: string;
   effort: string;
 }
 
-/** Why an agent run ended. `usage-limit` is distinct so 4.3 can stop the run. */
 export type AgentKind =
   "ok" | "usage-limit" | "max-turns" | "timeout" | "error" | "unparseable";
 
@@ -77,8 +77,8 @@ export type DiffFindingKind =
   | "dependency"
   | "migration"
   | "risk-path"
-  | "test-changed"
   | "test-deleted"
+  | "test-skipped"
   | "ci-agent-config"
   | "out-of-scope";
 
@@ -86,10 +86,15 @@ export interface DiffFinding {
   kind: DiffFindingKind;
   path: string;
   detail: string;
+  /**
+   * A migration the card's Files in scope name: the owner approved it with the card, so
+   * it is no stop. The card is delivered as a PR that names it.
+   */
+  forOwner?: true;
 }
 
 export interface CheckRun {
-  id: "lint" | "typecheck" | "tests" | "scope";
+  id: "setup" | "lint" | "typecheck" | "tests" | "e2e" | "scope";
   ok: boolean;
   /** Failures plus the tail only. */
   tail: string;
@@ -100,8 +105,12 @@ export interface CheckRun {
 export interface ChecksReport {
   ok: boolean;
   runs: CheckRun[];
-  /** Diff detectors that mean stop and ask (everything but out-of-scope). */
+  /** Diff detectors that mean stop and ask (everything but out-of-scope and forOwner). */
   stopAndAsk: DiffFinding[];
+  /** Findings the card planned (a migration in scope): delivered as a PR naming them. */
+  forOwner: DiffFinding[];
+  /** Changed files outside Files in scope (evidence folders never count). */
+  outOfScope: DiffFinding[];
 }
 
 /** Check commands as argv; each may be overridden from rachetari.json. */
@@ -109,15 +118,22 @@ export interface CheckCommands {
   lint: string[];
   typecheck: string[];
   tests: string[];
+  /** Run in order in the card worktree before lint (compose up, migrate the test database). */
+  setup?: string[][];
+  /** One end-to-end command, run after tests. Absent: not run. */
+  e2e?: string[];
 }
 
 export type Gate = "low" | "needs-you";
 
 export type HeldReason =
   | "preflight"
+  | "card-refused"
   | "worktree-failed"
   | "builder-failed"
   | "stop-and-ask"
+  | "builder-question"
+  | "out-of-scope"
   | "checks-failed-twice"
   | "review-blocked"
   | "review-unusable"
@@ -126,7 +142,21 @@ export type HeldReason =
   | "integration-checks-failed"
   | "develop-not-checked-out"
   | "push-failed"
-  | "pr-failed";
+  | "pr-failed"
+  | "over-budget"
+  | "parent-held";
+
+/**
+ * What kind of problem held a card. Each class has its own handling:
+ * - `infra`: the machine or remote, never the card. Clean up, retry once, then hold the card.
+ * - `check`, `review`: the builder's. One fix round each, then hold the card.
+ * - `scope`: a file outside Files in scope. Holds with the path named.
+ * - `question`: a decision for the owner. Holds the card and its dependents.
+ * - `blocked`: a card it depends on is held. Never built without it.
+ * A non-blocking review finding is not a hold: it rides along as a note.
+ */
+export type HoldClass =
+  "infra" | "check" | "review" | "scope" | "question" | "blocked";
 
 export type Outcome =
   | { kind: "merged"; sha: string }
@@ -134,11 +164,19 @@ export type Outcome =
   | { kind: "held"; reason: HeldReason; detail: string }
   | { kind: "stopped"; reason: "usage-limit" | "timeout"; detail: string };
 
+export type FixRoundKind = "check" | "review";
+
 export interface CardRunResult {
   cardId: string;
   outcome: Outcome;
   agents: AgentResult[];
   fixRounds: number;
+  /** Why each fix round ran, in order. */
+  fixRoundKinds?: FixRoundKind[];
+  /** Non-blocking review findings: they go in the PR body, never hold the card. */
+  notes?: string[];
+  /** The commit a reviewer approved, so a failed delivery is retried without a new review. */
+  reviewedSha?: string;
   startedAt: number;
   endedAt: number;
 }
@@ -156,7 +194,11 @@ export interface PrOpener {
 export interface PipelineDeps {
   git: GitRunner;
   proc: ProcessRunner;
-  fs: { readText(path: string): Promise<string> } & Partial<LinkFs>;
+  fs: {
+    readText(path: string): Promise<string>;
+    /** Writes a whole file, creating its folder (the fast lane's card). */
+    writeText?(path: string, text: string): Promise<void>;
+  } & Partial<LinkFs>;
   /** Milliseconds since the epoch. */
   now(): number;
   prs: PrOpener;
@@ -171,24 +213,41 @@ export interface CardRunInput {
   cardId: string;
   /** Repo-relative path of the card (CARD.md in the card's worktree). */
   cardPath: string;
-  /** Contents of the card, for "Files in scope" and the gate. */
   filesInScope: string[];
   gate: Gate;
-  config: Pick<RachetariJson, "riskPaths"> & {
+  /** What this card's agents already cost in this run (a build before the judge), for the budget. */
+  spentUsd?: number;
+  /**
+   * The fast lane (SCOPE.md): the runner wrote this card itself. Its text is committed as
+   * the card branch's first commit, and a diff past the fast-lane size goes to the owner
+   * as a PR instead of merging.
+   */
+  fast?: { cardText: string };
+  config: Pick<RachetariJson, "riskPaths" | "integration" | "agentEnv"> & {
     models?: { roles?: Partial<Record<Role, RoleModel>> };
+    /** rachetari.json `budget`: a card whose agents cost more than `cardUsd` holds. */
+    budget?: { cardUsd?: number };
     commands?: Partial<CheckCommands>;
     /** rachetari.json `agentPermissions` (see permissions.ts). */
     agentPermissions?: AgentPermissionsConfig;
+    /** rachetari.json `deliver`. */
+    deliver?: "merge" | "pr";
+    /** rachetari.json `review`: judge at the end of the run (default) or per card. */
+    review?: "end" | "per-card";
   };
   platform?: string;
-  /** Default `develop`. Never `main` or `staging`. */
+  /**
+   * Default `develop`. A base other than `config.integration` (default `develop`) is
+   * never merged into: every card on it is delivered as a PR.
+   */
   base?: string;
+  /** `pr`: a reviewed low card opens a PR instead of merging. Default `merge`. */
+  deliver?: "merge" | "pr";
   maxTurns?: { builder: number; reviewer: number };
   agentTimeoutMs?: number;
   checkTimeoutMs?: number;
 }
 
-/** Typed events the runner emits so a shell or notifier can attach later (4.8, Phase 7). */
 export type RunEvent =
   | { type: "card-started"; cardId: string }
   | { type: "agent-started"; cardId: string; role: Role }

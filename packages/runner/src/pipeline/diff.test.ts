@@ -6,7 +6,12 @@ import {
   runChecks,
   trimOutput,
 } from "./checks.js";
-import { detectDiffFindings, inScope, parseNameStatus } from "./diff.js";
+import {
+  detectDiffFindings,
+  detectSkippedTests,
+  inScope,
+  parseNameStatus,
+} from "./diff.js";
 import { fakeGit, fakeProc, ok } from "./fakes.js";
 
 const risk = {
@@ -61,16 +66,55 @@ describe("detectDiffFindings", () => {
     expect(k).toContain("risk-path:src/auth/login.ts");
     expect(k).toContain("ci-agent-config:.github/workflows/ci.yml");
     expect(k).toContain("ci-agent-config:.claude/agents/x.md");
-    expect(k).toContain("test-changed:src/a.test.ts");
+    expect(k).not.toContain("test-changed:src/a.test.ts");
     expect(k).toContain("test-deleted:src/b.test.ts");
+  });
+  it("lets a migration the card's Files in scope name through, for the owner", () => {
+    const f = detectDiffFindings(
+      parseNameStatus("A\tdb/migrations/002.sql\nA\tdb/migrations/003.sql"),
+      risk,
+      ["db/migrations/002.sql"],
+    );
+    expect(f.map((x) => [x.kind, x.path, x.forOwner ?? false])).toEqual([
+      ["migration", "db/migrations/002.sql", true],
+      ["migration", "db/migrations/003.sql", false],
+      ["out-of-scope", "db/migrations/003.sql", false],
+    ]);
+    const auth = detectDiffFindings(parseNameStatus("M\tsrc/auth/x.ts"), risk, [
+      "src/",
+    ]);
+    expect(auth[0]?.forOwner).toBeUndefined();
   });
   it("lets a new test file through and flags out-of-scope files", () => {
     expect(kinds("A\tsrc/new.test.ts")).toEqual([]);
     expect(kinds("M\tdocs/x.md")).toEqual(["out-of-scope:docs/x.md"]);
   });
-  it("catches the old path of a renamed test", () => {
-    expect(kinds("R90\tsrc/a.test.ts\tsrc/b.test.ts")).toContain(
-      "test-changed:src/b.test.ts",
+  it("treats a test renamed away from a test name as deleted", () => {
+    expect(kinds("R90\tsrc/a.test.ts\tsrc/b.test.ts")).toEqual([]);
+    expect(kinds("R90\tsrc/a.test.ts\tsrc/a-old.ts")).toContain(
+      "test-deleted:src/a.test.ts",
+    );
+  });
+});
+
+describe("detectSkippedTests", () => {
+  it("finds added skips, once per file, and ignores removed ones", () => {
+    const patch = [
+      "diff --git a/src/a.test.ts b/src/a.test.ts",
+      "--- a/src/a.test.ts",
+      "+++ b/src/a.test.ts",
+      "@@ -3 +3 @@",
+      '-  it("works", () => {',
+      '+  it.skip("works", () => {',
+      '+  xit("other", () => {',
+      "+++ b/src/b.test.ts",
+      '-  describe.skip("old", () => {',
+      '+  describe("old", () => {',
+      "+++ b/src/c.test.ts",
+      '+  test.skipIf(isWin)("paths", () => {',
+    ].join("\n");
+    expect(detectSkippedTests(patch).map((f) => `${f.kind}:${f.path}`)).toEqual(
+      ["test-skipped:src/a.test.ts", "test-skipped:src/c.test.ts"],
     );
   });
 });
@@ -134,6 +178,34 @@ describe("runChecks", () => {
     expect(r.ok).toBe(false);
     expect(r.stopAndAsk.map((f) => f.kind)).toEqual(["dependency"]);
     expect(r.runs.find((x) => x.id === "scope")?.tail).toContain("docs/x.md");
+  });
+  it("holds a skipped test, lets a changed one through, and keeps planned migrations apart", async () => {
+    const { git, calls } = fakeGit([
+      [
+        (a) => a.includes("-U0"),
+        ok('+++ b/src/a.test.ts\n+  it.skip("x", () => {'),
+      ],
+      [(a) => a[0] === "diff", ok("M\tsrc/a.test.ts\nA\tdb/migrations/1.sql")],
+    ]);
+    const { proc } = fakeProc(() => ({}));
+    const r = await runChecks(
+      { git, proc, env: {} },
+      { ...o, filesInScope: ["src/", "db/migrations/1.sql"] },
+    );
+    expect(calls.find((c) => c.args.includes("-U0"))?.args).toEqual([
+      "diff",
+      "-U0",
+      "develop...HEAD",
+      "--",
+      "src/a.test.ts",
+    ]);
+    expect(r.stopAndAsk.map((f) => `${f.kind}:${f.path}`)).toEqual([
+      "test-skipped:src/a.test.ts",
+    ]);
+    expect(r.forOwner.map((f) => `${f.kind}:${f.path}`)).toEqual([
+      "migration:db/migrations/1.sql",
+    ]);
+    expect(r.ok).toBe(false);
   });
   it("uses pnpm.cmd on Windows", () => {
     expect(defaultCommands("win32").lint[0]).toBe("pnpm.cmd");

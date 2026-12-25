@@ -23,7 +23,13 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/*.tsbuildinfo",
       "**/coverage/**",
+      // Claude Code's own worktrees: whole copies of the repo (kit worktrees.md).
+      ".claude/worktrees/**",
     ],
+  },
+  {
+    // A disable comment that no longer silences anything is a stale excuse: fail on it.
+    linterOptions: { reportUnusedDisableDirectives: "error" },
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -90,10 +96,5 @@ export default tseslint.config(
     // Shrink Now (Now.tsx) under the lint limits (complexity 28).
     files: ["apps/desktop/src/renderer/components/Now.tsx"],
     rules: { complexity: ["error", 30] },
-  },
-  {
-    // Shrink checkOnce (live-shell.mjs) under the lint limits (complexity 26).
-    files: ["apps/desktop/scripts/live-shell.mjs"],
-    rules: { complexity: ["error", 28] },
   },
 );

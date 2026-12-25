@@ -1,7 +1,7 @@
-// @arynbht/rivetari-engine
+// @arynbht/rachetari-engine
 // Headless engine. Catalog loading, context building, detectors, gates,
 // generators, GitHub client, AI, inference, and metrics land here from M1 on.
-export const PACKAGE = "@arynbht/rivetari-engine" as const;
+export const PACKAGE = "@arynbht/rachetari-engine" as const;
 
 export { Octokit } from "@octokit/rest";
 export { parseRepoSlug } from "./github/slug.js";

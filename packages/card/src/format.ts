@@ -9,6 +9,7 @@
 //   held_by: nobody          # a machine name, or nobody
 //   created: 2026-12-08
 //   source: prompt
+//   depends_on: [T-0012]     # optional: cards that must be merged first
 //   ---
 //   # T-0000 · <title, as a conventional commit subject>
 //   ## Why  ## Assumptions  ## Acceptance criteria  ## Files in scope  ...
@@ -62,6 +63,9 @@ export const V2_KEYS = [
   "created",
   "source",
 ] as const;
+
+/** Frontmatter keys v2 accepts but does not require. */
+export const V2_OPTIONAL_KEYS = ["depends_on"] as const;
 
 /** Plan 5.2's size limits: warnings, not errors. */
 export const MAX_CRITERIA = 5;

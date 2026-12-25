@@ -11,9 +11,9 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 ```json
 {
   "version": 1,
-  "kit": "0.1.0",
+  "kit": "0.2.0",
   "reviewBudget": { "linesPerRun": 1500, "cardsPerRun": 5, "minutesPerDay": 45 },
-  "riskPaths": { "auth": ["**/auth/**", "**/*auth*"], "...": [] },
+  "riskPaths": { "auth": ["**/auth/**", "**/oauth/**", "**/auth.*", "..."], "...": [] },
   "models": {
     "budget": "medium",
     "roles": {
@@ -24,6 +24,7 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
   },
   "ci": { "policy": "cheap" },
   "branches": { "staging": true },
+  "integration": "develop",
   "agentPermissions": { "mode": "acceptEdits" },
   "commands": {}
 }
@@ -36,9 +37,9 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 | `reviewBudget.linesPerRun`  | whole number > 0                       | `1500`                      | A run stops when its reviewable lines reach this (about five 300-line cards).                                                   |
 | `reviewBudget.cardsPerRun`  | whole number > 0                       | `5`                         | A run stops after this many cards.                                                                                              |
 | `reviewBudget.minutesPerDay`| whole number > 0                       | `45`                        | Your review time a day (section 2's target).                                                                                    |
-| `riskPaths.auth`            | glob list                              | auth folders and files      | A card touching any risk path is `needs-you` and never runs unattended.                                                         |
+| `riskPaths.auth`            | glob list                              | auth folders and files      | A card touching any risk path is `needs-you` and never runs unattended. Kit 0.2.0 names `auth/` and `oauth/` folders and files named `auth.*`, `auth-*`, `auth_*`, `*.auth.*`, `*-auth.*`, `*_auth.*` and `oauth.*`; kit 0.1.0's `**/*auth*` also caught `author.ts`. |
 | `riskPaths.personalData`    | glob list                              | `pii`, `privacy` folders    | Personal data. Repo-specific: add your own paths.                                                                               |
-| `riskPaths.migrations`      | glob list                              | migration folders, `*.sql`  | Schema and data migrations.                                                                                                     |
+| `riskPaths.migrations`      | glob list                              | migration folders, `*.sql`  | Schema and data migrations. The runner delivers a card whose Files in scope name the migration as a PR for you instead of holding it. |
 | `riskPaths.contracts`       | glob list                              | `contracts/`, proto, OpenAPI, GraphQL | Public contracts and schemas.                                                                                         |
 | `riskPaths.ciAgentConfig`   | glob list                              | `.github/`, `.claude/`, `CLAUDE.md`, `AGENTS.md`, this file | CI and agent config.                                                                            |
 | `riskPaths.dependencies`    | glob list                              | manifests and lockfiles     | Dependency changes, for npm, pnpm, yarn, Python, Go, Rust and Ruby.                                                             |
@@ -48,9 +49,17 @@ Per-device settings live in `~/.rachetari/machine.json` instead, never here.
 | `models.roles.reviewer`     | `{ model, effort }`                    | opus, high                  | The fresh reviewer.                                                                                                             |
 | `ci.policy`                 | string                                 | `cheap`                     | Section 3's CI table: nothing on drafts, one Ubuntu job on ready PRs, the full matrix on `staging`.                             |
 | `branches.staging`          | boolean                                | `true`                      | Whether the repo uses a `staging` branch between `develop` and `main`.                                                          |
+| `integration`               | branch name                            | `"develop"`                 | The integration branch: the only branch the runner merges reviewed `low` cards into locally and pushes. A trunk-based repo sets `"main"`; `main`, `master` and `staging` are never merged into locally, so there every card opens a PR you merge. `rachetari run` builds on it unless `--base` names another existing local branch (`main`, `staging`, `hotfix/x`); on any other base every card opens a PR and nothing is merged into or pushed to that base. A base that isn't a local branch is refused. |
+| `deliver` | `"merge"` or `"pr"` | not written (runner default `"merge"`) | What a reviewed `low` card does: merge into `develop`, or open a PR like a `needs-you` card so nothing lands unseen (refit 4.15). |
+| `review` | `"end"` or `"per-card"` | not written (runner default `"end"`) | When the judge runs. `"end"`: every runnable card is built and pre-checked first, then all are reviewed in one batch, then delivered; dependent cards follow in the next wave (refit 4.18). `"per-card"`: build, review and deliver one card at a time. |
 | `agentPermissions.mode`     | permission mode                        | `acceptEdits`               | The runner's headless permission mode. A bypass mode (`bypassPermissions`, `dangerously-skip-permissions`) is a problem and is refused by the runner. |
-| `agentPermissions.builder`, `agentPermissions.reviewer` | `{ allowedTools, disallowedTools }` (both optional lists) | not written | Extra tool rules per role. `disallowedTools` is added to the runner's built-in denies and can never remove one. Not written by default; add by hand. |
+| `agentPermissions.builder`, `agentPermissions.reviewer` | `{ allowedTools, disallowedTools }` (both optional lists) | not written | Extra tool rules per role, added to the built-in lists. `disallowedTools` is added to the runner's built-in denies and can never remove one. Not written by default; add by hand. |
 | `commands`                  | object of argv lists                   | `{}`                        | Overrides for the runner's check commands: any of `lint`, `typecheck`, `tests`, each an argv list such as `["pnpm", "run", "lint"]`. A key left out means the runner's built-in command. An explicitly empty list (`"lint": []`) means skipped on purpose: the check counts as passed, its tail reads "skipped (not configured)", and the run output and events list it as skipped. Add by hand. |
+| `commands.setup`            | list of argv lists                     | not written                 | Steps run in order in the card worktree before lint, typecheck and tests, such as `[["docker", "compose", "up", "-d"], ["pnpm", "db:migrate:test"]]`. A failing step fails the checks with its output tail, and the other checks don't run. They run before every check pass (after the build, after a fix round, after the base is merged in), so each must be safe to repeat. The brief lists them, so the builder runs them too. Add by hand. |
+| `commands.e2e`              | argv list                              | not written (not run)       | One end-to-end command (Playwright, Cypress) run after tests, and only when the other checks passed. Absent: not run, so existing repos are unaffected. `[]` means skipped on purpose. Add by hand. |
+| `agentEnv.pass`             | list of variable names                 | not written                 | Variables passed from the runner's own environment to agents and to the check commands, such as `["DATABASE_URL_TEST"]`. By default every database, deploy, cloud and secret variable is dropped. Exact names only (letters, digits and `_`): no wildcards or patterns, and never `ANTHROPIC_API_KEY` and its kin. **Only test-scoped values belong here** (a test database, a sandbox key): every agent can read them. Agents still can't read `.env` files. Add by hand. |
+| `budget.cardUsd`            | dollars above 0                        | not written                 | A card whose agents cost more than this in one run holds as `over-budget`, its work kept on its branch (refit 4.19). Add by hand. |
+| `notify.url`                | an `https://` URL                      | not written                 | A private topic (for example an ntfy topic) that `rachetari run` POSTs each notice to: a card held or asking, the run ending. Desktop notifications need no setting (refit 4.20). Add by hand. |
 | `userOwned`                 | list of key paths                      | not written until an option is used | Keys set by the options below. A re-run keeps them even when they equal a kit default. |
 | `notes`                     | list of text                           | not written                 | Free notes added with `--note`. The kit never reads them.                                                                      |
 | `riskPaths.custom`          | glob list                              | not written                 | Your own risk paths, added with `--add-risk-path`. Counts as a risk path like the others.                                      |
@@ -129,4 +138,4 @@ writing.
 - A key you leave out keeps the runner's built-in command (`pnpm lint`, `pnpm typecheck`, affected `vitest`).
 - `"lint": []` skips that check on purpose (for a repo with no lint script yet). It is reported as "skipped (not configured)", never silent. Only an empty list skips; a command that cannot be run still fails.
 - On Windows the runner runs `.cmd` tools (`pnpm.cmd`, `npm.cmd`) itself. Arguments containing `& | < > ^ " % !` or a backtick are refused for those.
-- npm repos: the builder allowlist does not name `npm`. Add `agentPermissions.builder.allowedTools`, for example `["Bash(npm run:*)", "Bash(npm test:*)", "Bash(npm ci:*)"]`.
+- npm repos: the builder allowlist does not name `npm`. Add `agentPermissions.builder.allowedTools`, for example `["Bash(npm run:*)", "Bash(npm test:*)"]`; it extends the built-in list. Install commands (`npm ci`, `npm install`, `pnpm install`, …) are always denied, because card worktrees link the main checkout's `node_modules`.

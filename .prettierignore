@@ -14,12 +14,18 @@ apps/desktop/test-results/**
 apps/desktop/playwright-report/**
 
 # Reports and documents kept as authored.
-inventory/**
+docs/archive/**
 
 # The kit and the spec, kept exactly as the owner wrote them.
 SCOPE.md
 kit/**
+# This repo's own commands and CLAUDE.md are copies of the kit's, byte for byte
+# (kit/repo-sync.test.ts).
+.claude/skills/**
+.claude/agents/rachetari-*.md
+CLAUDE.md
 
 # Area skills, kept exactly as upstream wrote them.
 skills/**
 !skills/INDEX.md
+.claude/worktrees/

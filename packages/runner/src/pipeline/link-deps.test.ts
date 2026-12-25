@@ -196,3 +196,146 @@ describe("runCard links dependencies", () => {
     });
   });
 });
+
+describe("workspace packages' node_modules (fit change 2)", () => {
+  const workspace = (extra: string[] = []) =>
+    fakeLinkFs({
+      dirs: [
+        `${repo}/node_modules`,
+        `${repo}/packages/api/node_modules`,
+        `${repo}/packages/web/node_modules`,
+        `${repo}/apps/site/node_modules`,
+        `${repo}/tools/node_modules`,
+        `${repo}/packages/docs`,
+        `${repo}/.cache/x/node_modules`,
+        `${wt}/packages/api`,
+        `${wt}/packages/docs`,
+        `${wt}/apps/site`,
+        `${wt}/tools`,
+        ...extra,
+      ],
+    });
+
+  it("links each package folder's node_modules to the same place, when the worktree has the folder", async () => {
+    const fs = workspace();
+    const r = await linkDependencies(fs, repo, wt, "linux");
+    expect(r).toEqual({
+      status: "linked",
+      packages: ["apps/site", "packages/api", "tools"],
+    });
+    expect(fs.symlinks).toEqual(
+      ["", "apps/site/", "packages/api/", "tools/"].map((rel) => ({
+        target: `${repo}/${rel}node_modules`,
+        path: `${wt}/${rel}node_modules`,
+        type: "dir",
+      })),
+    );
+  });
+
+  it("leaves a package folder the worktree already has node_modules in", async () => {
+    const fs = workspace([`${wt}/packages/api/node_modules`]);
+    const r = await linkDependencies(fs, repo, wt, "win32");
+    expect(r).toMatchObject({ packages: ["apps/site", "tools"] });
+    expect(fs.symlinks.every((s) => s.type === "junction")).toBe(true);
+  });
+
+  it("links the packages even when the root has none, and keeps going past one failure", async () => {
+    const fs = fakeLinkFs({
+      dirs: [
+        `${repo}/packages/api/node_modules`,
+        `${repo}/packages/web/node_modules`,
+        `${wt}/packages/api`,
+        `${wt}/packages/web`,
+      ],
+      failSymlink: (p) => (p.includes("/api/") ? "EPERM" : undefined),
+    });
+    const r = await linkDependencies(fs, repo, wt, "linux");
+    expect(r).toEqual({
+      status: "linked",
+      packages: ["packages/web"],
+      detail: "packages/api: EPERM",
+    });
+  });
+
+  it("unlinks every package link it made, and never a real folder", async () => {
+    const fs = workspace([`${wt}/packages/docs/node_modules`]);
+    await linkDependencies(fs, repo, wt, "linux");
+    expect(await unlinkDependencies(fs, wt)).toBe(true);
+    expect([...fs.unlinked].sort()).toEqual(
+      [
+        `${wt}/node_modules`,
+        `${wt}/apps/site/node_modules`,
+        `${wt}/packages/api/node_modules`,
+        `${wt}/tools/node_modules`,
+      ].sort(),
+    );
+  });
+
+  it("cleanupMerged and discardCardWork drop the package links before removing the worktree", async () => {
+    const has = (a: string[], ...w: string[]) => w.every((x) => a.includes(x));
+    for (const which of ["cleanup", "discard"] as const) {
+      const fs = workspace();
+      await linkDependencies(fs, repo, wt, "linux");
+      let linksAtRemove = -1;
+      const { git } = fakeGit([
+        [
+          (a) => has(a, "worktree", "list"),
+          { stdout: `worktree ${wt}\nHEAD x\n` },
+        ],
+        [(a) => has(a, "rev-parse"), { stdout: "tip1\n" }],
+        [(a) => has(a, "rev-list"), { stdout: "0\n" }],
+        [
+          (a) => has(a, "worktree", "remove"),
+          () => {
+            linksAtRemove = 4 - fs.unlinked.length;
+            return {};
+          },
+        ],
+      ]);
+      if (which === "cleanup")
+        await cleanupMerged(
+          git,
+          { repoPath: repo, cardId: "c1", base: "develop" },
+          fs,
+        );
+      else await discardCardWork(git, repo, "c1", fs);
+      expect(linksAtRemove).toBe(0);
+    }
+  });
+
+  it("runCard excludes nested links from git when it linked packages", async () => {
+    const fs = workspace();
+    const appended: string[] = [];
+    fs.appendText = (_p, t) => Promise.resolve(void appended.push(t));
+    const { git } = fakeGit([
+      [(a) => a[0] === "diff", ok("M\tsrc/a.ts")],
+      [(a) => a[0] === "rev-parse" && a[1] === "--abbrev-ref", ok("develop\n")],
+      [
+        (a) => a[0] === "rev-parse" && a[1] === "--git-path",
+        ok("info/exclude\n"),
+      ],
+      [(a) => a[0] === "rev-parse", ok("sha1\n")],
+    ]);
+    const { proc } = fakeProc((s) =>
+      s.bin === "claude"
+        ? {
+            stdout: claudeJson({
+              result: s.input?.includes("Commit to review")
+                ? JSON.stringify({ approved: true, findings: [] })
+                : "built",
+            }),
+          }
+        : {},
+    );
+    await runCard(fakePipelineDeps(git, proc, { fs }), {
+      repoPath: repo,
+      cardId: "c1",
+      cardPath: "CARD.md",
+      filesInScope: ["src/"],
+      gate: "low",
+      platform: "linux",
+      config: { riskPaths: {} },
+    });
+    expect(appended.join("")).toMatch(/^\n?\/node_modules\nnode_modules\n$/);
+  });
+});

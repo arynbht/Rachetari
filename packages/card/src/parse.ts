@@ -48,6 +48,8 @@ export interface Card {
   heldBy: string | null;
   created: string | null;
   source: string | null;
+  /** Card ids that must be merged first: frontmatter `depends_on`, else "Depends on:" under the title. */
+  dependsOn: string[];
   frontmatter: Record<string, string>;
   why: string;
   assumptions: string[];
@@ -248,6 +250,17 @@ function evidenceOf(done: Section | undefined): string {
   return e && e.trim() !== "<commands and results>" ? e : "";
 }
 
+const CARD_ID = /\bT-\d{4,}\b/g;
+
+/** `depends_on: [T-0012, T-0013]` in frontmatter, or "Depends on: T-0012, T-0013." in the header. */
+function dependsOnOf(
+  fm: Record<string, string> | null,
+  head: string,
+): string[] {
+  const raw = fm?.["depends_on"] ?? /Depends on:\s*([^.\n]*)/i.exec(head)?.[1];
+  return [...new Set(raw?.match(CARD_ID) ?? [])];
+}
+
 type Header = Pick<
   Card,
   "status" | "risk" | "branch" | "heldBy" | "created" | "source"
@@ -299,6 +312,7 @@ export function parseCard(input: string): Card {
     id: head?.[1] ?? null,
     title: head?.[2] ?? null,
     ...headerOf(fm, v1Head),
+    dependsOn: dependsOnOf(fm, v1Head),
     frontmatter: fm ?? {},
     why: text(get("Why")),
     assumptions: bullets(get("Assumptions")),

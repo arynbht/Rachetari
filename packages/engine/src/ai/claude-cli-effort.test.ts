@@ -3,14 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 import { CallExitError } from "./call-limit.js";
 import { AiError } from "./client.js";
 import { claudeCliTransport } from "./claude-cli.js";
+import type { TransportRequest } from "./types.js";
 
 const OK = JSON.stringify({ result: "ok", usage: {}, model: "m" });
 const REFUSED = new CallExitError(1, "error: unknown option '--effort'", "");
-const request = {
+const request: TransportRequest = {
   model: "claude-opus-5-5",
+  system: undefined,
   prompt: "review it",
   maxTokens: 100,
-  effort: "medium" as const,
+  effort: "medium",
 };
 
 describe("claudeCliTransport on a claude without --effort", () => {

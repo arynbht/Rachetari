@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   claudeJson,
   fakeGit,
+  type GitRule,
   fakePipelineDeps,
   fakeProc,
   ok,
@@ -20,7 +21,7 @@ const input: CardRunInput = {
   config: { riskPaths: {} },
 };
 const approve = JSON.stringify({ approved: true, findings: [] });
-type Rule = Parameters<typeof fakeGit>[0][number];
+type Rule = GitRule;
 
 function run(extra: Rule[]) {
   const { git, calls } = fakeGit([
@@ -59,8 +60,30 @@ describe("low-card merge: fetch and fast-forward check before pushing develop", 
     expect(cmds.indexOf("push origin develop")).toBeGreaterThan(fetch);
   });
 
-  it("holds, merges nothing and pushes nothing when origin/develop moved", async () => {
+  it("fast-forwards develop when origin/develop moved, then merges and pushes", async () => {
     const { r, cmds } = await run([originAhead]);
+    expect(r.outcome.kind).toBe("merged");
+    const ff = cmds.indexOf("merge --ff-only origin/develop");
+    expect(ff).toBeGreaterThan(-1);
+    expect(ff).toBeLessThan(cmds.findIndex((c) => c.includes("--no-ff")));
+  });
+
+  it("checks the card against the fetched origin/develop before delivering", async () => {
+    const { cmds } = await run([]);
+    expect(cmds).toContain("merge --no-edit origin/develop");
+  });
+
+  it("holds, merges nothing and pushes nothing when develop has diverged", async () => {
+    const { r, cmds } = await run([
+      originAhead,
+      [
+        (a) =>
+          a[0] === "merge-base" &&
+          a[2] === "develop" &&
+          a[3] === "origin/develop",
+        { code: 1 },
+      ],
+    ]);
     expect(r.outcome).toMatchObject({ kind: "held", reason: "push-failed" });
     expect(r.outcome.kind === "held" && r.outcome.detail).toMatch(
       /not pushing develop/,
@@ -75,5 +98,31 @@ describe("low-card merge: fetch and fast-forward check before pushing develop", 
     ]);
     expect(r.outcome).toMatchObject({ kind: "held", reason: "push-failed" });
     expect(cmds.some((c) => c.startsWith("push"))).toBe(false);
+  });
+});
+
+describe("low-card merge: the runner's own state is not a change", () => {
+  it("merges with only .rachetari/ untracked in the main checkout (WorkStep run, dinner test PR 1)", async () => {
+    const { r } = await run([
+      [
+        (a) => a[0] === "status" && a[1] === "--porcelain",
+        ok("?? .rachetari/\n"),
+      ],
+    ]);
+    expect(r.outcome.kind).toBe("merged");
+  });
+
+  it("still holds on a real uncommitted change, and names it", async () => {
+    const { r } = await run([
+      [
+        (a, cwd) => a[0] === "status" && cwd === "/r/app",
+        ok("?? .rachetari/\n M src/app.ts\n"),
+      ],
+    ]);
+    expect(r.outcome).toMatchObject({
+      kind: "held",
+      reason: "develop-not-checked-out",
+      detail: "main checkout has uncommitted changes, first:  M src/app.ts",
+    });
   });
 });

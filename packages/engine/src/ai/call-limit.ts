@@ -1,5 +1,5 @@
 // A limit on every `claude -p` call. One hung for six hours overnight with
-// nothing to stop it, so each call gets a deadline (RIVETARI_CALL_TIMEOUT_MINUTES,
+// nothing to stop it, so each call gets a deadline (RACHETARI_CALL_TIMEOUT_MINUTES,
 // default 20), and a caller can set a wall-clock budget that ends whichever call
 // is in flight when it runs out. Either one kills the call's whole process tree:
 // on Windows `claude` runs under a cmd.exe shim, and killing only the shim leaves
@@ -8,7 +8,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { type ChildProcess, spawn } from "node:child_process";
 
 export const DEFAULT_CALL_TIMEOUT_MINUTES = 20;
-export const CALL_TIMEOUT_ENV = "RIVETARI_CALL_TIMEOUT_MINUTES";
+export const CALL_TIMEOUT_ENV = "RACHETARI_CALL_TIMEOUT_MINUTES";
+/** The name before the Rivetari → Rachetari rename; read when the new one is unset. */
+export const OLD_CALL_TIMEOUT_ENV = "RIVETARI_CALL_TIMEOUT_MINUTES";
 
 /** Which limit ended a call: its own timeout, or the budget around it. */
 export type TimeLimit = "call" | "budget";
@@ -94,7 +96,11 @@ export function minutesFromEnv(
 }
 
 export function callTimeoutMinutes(env: NodeJS.ProcessEnv = process.env) {
-  return minutesFromEnv(CALL_TIMEOUT_ENV, DEFAULT_CALL_TIMEOUT_MINUTES, env);
+  return minutesFromEnv(
+    CALL_TIMEOUT_ENV,
+    minutesFromEnv(OLD_CALL_TIMEOUT_ENV, DEFAULT_CALL_TIMEOUT_MINUTES, env),
+    env,
+  );
 }
 
 interface Budget {

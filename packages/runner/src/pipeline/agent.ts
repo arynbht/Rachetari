@@ -35,6 +35,8 @@ export interface InvokeOptions {
   env: Readonly<Record<string, string | undefined>>;
   /** rachetari.json `agentPermissions`; defaults apply when absent. */
   permissions?: AgentPermissionsConfig;
+  /** rachetari.json `agentEnv.pass`: test-scoped variables the agent gets (agent-env.ts). */
+  envPass?: readonly string[] | undefined;
   now(): number;
   proc: ProcessRunner;
   bin?: string;
@@ -146,7 +148,6 @@ export async function invokeAgent(o: InvokeOptions): Promise<AgentResult> {
   try {
     args = buildClaudeArgs(o);
   } catch (e) {
-    // A refused permission mode must not start an agent.
     return {
       role: o.role,
       kind: "error",
@@ -162,7 +163,7 @@ export async function invokeAgent(o: InvokeOptions): Promise<AgentResult> {
     bin: o.bin ?? "claude",
     args,
     cwd: o.cwd,
-    env: buildAgentEnv(o.env),
+    env: buildAgentEnv(o.env, { pass: o.envPass }),
     input: o.brief,
     timeoutMs: o.timeoutMs,
   });

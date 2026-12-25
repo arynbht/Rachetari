@@ -35,8 +35,6 @@ import {
   NowRepoRequest,
   NowSelectRequest,
   NowState,
-  PingRequest,
-  PingResponse,
   RepoFetchRequest,
   RepoList,
   RepoRemoveRequest,
@@ -50,13 +48,6 @@ import {
 } from "../shared/ipc";
 
 const api = {
-  /** Smoke round-trip: validate the request, invoke main, validate the reply. */
-  async ping(message: string) {
-    const request = PingRequest.parse({ message });
-    const raw: unknown = await ipcRenderer.invoke(IpcChannel.Ping, request);
-    return PingResponse.parse(raw);
-  },
-
   repos: {
     async list() {
       const raw: unknown = await ipcRenderer.invoke(IpcChannel.ReposList);
@@ -288,7 +279,7 @@ const api = {
   },
 
   shell: {
-    /** The header's status: the live shell's commit, and the repo on show's fetch. */
+    /** The header's status: the repo on show's background fetch. */
     async status() {
       const raw: unknown = await ipcRenderer.invoke(IpcChannel.ShellStatus);
       return ShellStatus.parse(raw);

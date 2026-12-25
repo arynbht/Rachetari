@@ -7,7 +7,7 @@
 export const FORMAT_VERSION = 1;
 
 /** The kit version written into rachetari.json's `kit` marker. */
-export const KIT_VERSION = "0.1.0";
+export const KIT_VERSION = "0.2.0";
 
 /** The `--budget` option's short names and the reviewBudget key each sets. */
 export const BUDGET_OPTION_KEYS = { lines: "linesPerRun", cards: "cardsPerRun", minutes: "minutesPerDay" };
@@ -72,6 +72,9 @@ export const GENERATIONS = [
       models: { budget: "medium" },
       ci: { policy: "cheap" },
       branches: { staging: true },
+      // The integration branch: the only one the runner merges low cards into locally
+      // and pushes. A trunk-based repo sets "main"; any other base gets PRs only.
+      integration: "develop",
       // Runner overrides (WP 4.9 / 4.10). The mode is the runner's own default; `commands`
       // is empty so the runner's built-in lint, typecheck and test commands apply.
       agentPermissions: { mode: "acceptEdits" },
@@ -99,6 +102,32 @@ export const GENERATIONS = [
 
 // The defaults are plain JSON data.
 export const clone = (value) => JSON.parse(JSON.stringify(value));
+
+// Kit 0.2.0 (docs/evaluation-2026-12-21.md, change 3): the auth risk path names auth
+// folders and files, so `author.ts`, `authorize` and `authoring.md` no longer need the
+// owner. Everything else is the previous generation's.
+const previous = GENERATIONS.at(-1);
+GENERATIONS.push({
+  kit: "0.2.0",
+  values: {
+    ...clone(previous.values),
+    riskPaths: {
+      ...clone(previous.values.riskPaths),
+      auth: [
+        "**/auth/**",
+        "**/oauth/**",
+        "**/auth.*",
+        "**/auth-*",
+        "**/auth_*",
+        "**/*.auth.*",
+        "**/*-auth.*",
+        "**/*_auth.*",
+        "**/oauth.*",
+      ],
+    },
+  },
+  roles: clone(previous.roles),
+});
 
 /** The current defaults in full, with roles taken from the given budget level. */
 export function currentDefaults(budget) {

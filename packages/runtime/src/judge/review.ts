@@ -1,4 +1,4 @@
-// `rivetari review`: judge tier 2 on a local branch or a GitHub pull request,
+// `rachetari review`: judge tier 2 on a local branch or a GitHub pull request,
 // with the two-round limit and posting as a single PR review.
 import {
   type AiClient,
@@ -6,7 +6,7 @@ import {
   Octokit,
   parseRepoSlug,
   type RepoSlug,
-} from "@arynbht/rivetari-engine";
+} from "@arynbht/rachetari-engine";
 import { simpleGit } from "simple-git";
 
 import type { AllowedDecision, ReviewProof } from "./tier2.js";
@@ -15,7 +15,6 @@ import type { Tier1Checks } from "./tier1-criteria.js";
 import {
   type Finding,
   renderReview,
-  REVIEW_MARKER,
   runTier2,
   type Tier2Result,
 } from "./tier2.js";
@@ -52,7 +51,7 @@ export interface ReviewOutcome {
   posted?: { url: string; event: string } | undefined;
   /** Set when an earlier verdict on the same tree was carried instead of reviewing. */
   carried?: CarriedVerdict | undefined;
-  /** What became of carrying the `rivetari/judge` check, when it was tried. */
+  /** What became of carrying the `rachetari/judge` check, when it was tried. */
   check?: string | undefined;
 }
 
@@ -111,7 +110,7 @@ export type FindJudged = (
   head: string,
 ) => Promise<CarriedVerdict | null>;
 
-const MARK = /^<!-- rivetari-judge-review round=(\d+)(.*?)-->/;
+const MARK = /^<!-- (?:rachetari|rivetari)-judge-review round=(\d+)(.*?)-->/;
 
 /** What an earlier review's marker and heading say about it. */
 export function readMarker(body: string): {
@@ -128,7 +127,7 @@ export function readMarker(body: string): {
   )?.[1] as ReviewVerdict | undefined;
   // Reviews from before the marker said it: the heading does.
   const heading =
-    /### Rivetari judge · round \d+ · (approve|needs a human|request changes|\d+ blocking)/.exec(
+    /### (?:Rachetari|Rivetari) judge · round \d+ · (approve|needs a human|request changes|\d+ blocking)/.exec(
       body,
     )?.[1];
   const verdict =
@@ -184,7 +183,7 @@ export function renderCarried(
     .slice(0, 4);
   return [
     ...head,
-    `Earlier verdict: ${carried.verdict} (${carried.source}). Run \`rivetari review --pr <n> --fresh\` to review this head anew.`,
+    `Earlier verdict: ${carried.verdict} (${carried.source}). Run \`rachetari review --pr <n> --fresh\` to review this head anew.`,
     "",
     "<details><summary>The carried review</summary>",
     "",
@@ -243,7 +242,7 @@ export async function reviewPullRequest(
     pull_number: options.pr,
   });
   const marked = reviews.flatMap((r) => {
-    const mark = r.body?.includes(REVIEW_MARKER) ? readMarker(r.body) : null;
+    const mark = r.body ? readMarker(r.body) : null;
     return mark ? [{ review: r, mark }] : [];
   });
   // Anyone who can review the PR can write a marker, so only the judge's own
@@ -256,7 +255,7 @@ export async function reviewPullRequest(
   const mine = ownReviews(marked, me);
 
   const git = simpleGit(options.repoPath);
-  const ref = `refs/rivetari/pr-${options.pr}`;
+  const ref = `refs/rachetari/pr-${options.pr}`;
   await git.raw([
     "fetch",
     "--quiet",

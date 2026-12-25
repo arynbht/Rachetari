@@ -26,8 +26,10 @@ export default defineConfig({
       "packages/**/*.{test,spec}.ts",
       "apps/**/*.{test,spec}.ts",
       "kit/**/*.test.ts",
+      ".claude/hooks/*.test.ts",
     ],
-    exclude: ["**/node_modules/**", "**/dist/**"],
+    // Claude Code's own worktrees hold whole copies of the repo (kit worktrees.md).
+    exclude: ["**/node_modules/**", "**/dist/**", ".claude/worktrees/**"],
     // Many tests drive real git repos and child processes. Under the whole suite
     // they timed each other out on a loaded Windows machine, so they run one at a
     // time in a single fork; the rest of the suite runs in threads beside them.
@@ -38,13 +40,13 @@ export default defineConfig({
     pool: "threads",
     poolMatchGlobs: [
       inOneFork("packages/runtime/src/**"),
-      inOneFork("packages/engine/src/fix-pr.test.ts"),
-      inOneFork("packages/engine/src/orchestrate/**"),
-      inOneFork("packages/engine/src/github/token.test.ts"),
-      inOneFork("packages/engine/src/detectors/exec.test.ts"),
       inOneFork("packages/cli/src/commands/**"),
-      inOneFork("packages/registry/src/skills.test.ts"),
       inOneFork("packages/engine/src/ai/call-limit.test.ts"),
+      inOneFork("packages/runner/src/preflight/git.test.ts"),
+      inOneFork("packages/runner/src/pipeline/process*.test.ts"),
+      inOneFork("packages/runner/src/pipeline/link-deps-git.test.ts"),
+      inOneFork("packages/runner/src/loop/leftovers.test.ts"),
+      inOneFork("kit/**"),
       inOneFork("apps/desktop/src/main/**"),
     ],
     poolOptions: { forks: { singleFork: true } },
@@ -52,9 +54,10 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 30_000,
     coverage: {
-      // On for every run, failing or not, so `pnpm test` always writes
-      // coverage-summary.json and checks the floor in `thresholds` below.
-      enabled: true,
+      // Off unless asked for: `pnpm test` and CI's full runs pass --coverage, which
+      // writes coverage-summary.json and checks the floor in `thresholds` below.
+      // A one-file run doesn't pay for it or fail the floor.
+      enabled: false,
       reportOnFailure: true,
       provider: "v8",
       reporter: ["json-summary", "text-summary"],

@@ -110,11 +110,9 @@ jobs:
         name: Install
         timeout-minutes: 8
         run: pnpm install --frozen-lockfile
+      # Only what can differ on Windows: lint, format and boundaries run in `ci`.
+      # Typecheck covers the packages, their tests and the desktop.
       - run: pnpm typecheck
-      - run: pnpm --filter @arynbht/rachetari-desktop typecheck
-      - run: pnpm lint
-      - run: pnpm format
-      - run: pnpm boundaries
       # Full suite with the coverage floor.
       - run: pnpm test
 
@@ -260,6 +258,10 @@ jobs:
       - name: Typecheck
         if: steps.scope.outputs.none != 'true'
         run: pnpm exec tsc --build ${{ steps.scope.outputs.tsconfigs }}
+      - name: Typecheck tests
+        if: steps.scope.outputs.none != 'true'
+        # The tests import other packages' built types, so build them all first.
+        run: pnpm exec tsc --build && pnpm exec tsc -p tsconfig.test.json
       # The desktop app is built by electron-vite, outside the tsc --build graph.
       - name: Typecheck desktop
         if: steps.scope.outputs.desktop == 'true'
@@ -284,7 +286,7 @@ jobs:
         if: steps.scope.outputs.none != 'true'
         run: >-
           pnpm exec vitest run ${{ steps.scope.outputs.paths }} --passWithNoTests
-          ${{ github.event_name == 'pull_request' && '--coverage.enabled=false' || '' }}
+          ${{ github.event_name != 'pull_request' && '--coverage' || '' }}
       - name: Require every needed job to have passed or been skipped
         if: always()
         env:

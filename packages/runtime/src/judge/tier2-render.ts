@@ -2,7 +2,7 @@
 import type { Finding, Tier2Result } from "./tier2-prompt.js";
 
 /** Marker in every review body, so later rounds can be counted. */
-export const REVIEW_MARKER = "<!-- rivetari-judge-review";
+export const REVIEW_MARKER = "<!-- rachetari-judge-review";
 
 /** What the marker line carries besides the round, for a later review to read. */
 export interface ReviewMarks {
@@ -120,7 +120,7 @@ export function renderReview(
 ): string {
   return [
     `${REVIEW_MARKER} round=${round}${marks.tree ? ` verdict=${verdict} tree=${marks.tree}` : ""}${marks.carried ? ` carried=${marks.carried.from}` : ""} -->`,
-    `### Rivetari judge · round ${round} · ${headingLabel(result, verdict, marks)}`,
+    `### Rachetari judge · round ${round} · ${headingLabel(result, verdict, marks)}`,
     ...carriedLines(marks),
     ...(verdict === "needs-human" ? needsHumanLines(result) : []),
     ...blockingLines(result),

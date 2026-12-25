@@ -1,5 +1,11 @@
 import { buildAgentEnv } from "../preflight/agent-env.js";
-import { detectDiffFindings, parseNameStatus } from "./diff.js";
+import {
+  detectDiffFindings,
+  detectSkippedTests,
+  isTestFile,
+  parseNameStatus,
+  type ChangedFile,
+} from "./diff.js";
 import type {
   CheckCommands,
   CheckRun,
@@ -11,17 +17,54 @@ import type { RachetariJson } from "../preflight/types.js";
 
 /**
  * `pnpm` is pnpm.cmd on Windows. The process runner knows how to run a .cmd there
- * (see process.ts), so the name stays `pnpm.cmd`.
+ * (see process.ts), so the name stays `pnpm.cmd`. Affected tests are those changed
+ * since `base`, the branch the card is built on.
  */
-export function defaultCommands(platform: string): CheckCommands {
+export function defaultCommands(
+  platform: string,
+  base = "develop",
+): CheckCommands {
   const pnpm = platform === "win32" ? "pnpm.cmd" : "pnpm";
   return {
     lint: [pnpm, "lint"],
     typecheck: [pnpm, "typecheck"],
     // Affected tests only: vitest picks the tests that import a changed file.
-    tests: [pnpm, "vitest", "run", "--changed", "develop"],
+    tests: [pnpm, "vitest", "run", "--changed", base],
   };
 }
+
+/**
+ * One line per check for the agents' brief, so role files can stay neutral: they say
+ * "run the checks the brief lists" instead of naming a package manager (trial F28).
+ * `setup` and `e2e` are listed only when rachetari.json configures them.
+ */
+export function describeChecks(
+  platform: string,
+  commands: Partial<CheckCommands> | undefined,
+  base?: string,
+): string {
+  const cmds = { ...defaultCommands(platform, base), ...commands };
+  const line = (id: string, argv: readonly string[]) =>
+    `  ${id}: ${argv.length === 0 ? "skipped (not configured)" : argv.join(" ")}`;
+  const setup = setupSteps(commands);
+  return [
+    ...(setup.length > 0
+      ? [
+          `  setup (in order, before the rest): ${setup.map((s) => s.join(" ")).join("; then ")}`,
+        ]
+      : []),
+    ...(["lint", "typecheck", "tests"] as const).map((id) =>
+      line(id, cmds[id]),
+    ),
+    ...(commands?.e2e ? [line("e2e", commands.e2e)] : []),
+  ].join("\n");
+}
+
+/** rachetari.json `commands.setup`, or none. */
+const setupSteps = (
+  commands: Partial<CheckCommands> | undefined,
+): readonly string[][] =>
+  Array.isArray(commands?.setup) ? commands.setup : [];
 
 /** Tail of a check the repo turned off with an empty command list. */
 export const SKIPPED = "skipped (not configured)";
@@ -54,47 +97,62 @@ export interface RunChecksOptions {
   filesInScope: string[];
   riskPaths: RachetariJson["riskPaths"];
   commands?: Partial<CheckCommands> | undefined;
+  /** rachetari.json `agentEnv.pass`: test-scoped variables the commands get. */
+  envPass?: readonly string[] | undefined;
   platform: string;
   timeoutMs: number;
   /** Repo-relative path of the card; the builder writes evidence there, so it is in scope. */
   cardPath?: string | undefined;
 }
 
-/** The runner's own checks: lint, typecheck, affected tests, and the diff against scope. */
+/**
+ * The runner's own checks: the setup steps, lint, typecheck, affected tests, e2e, and the
+ * diff against scope. A failed setup step fails the checks with its tail, and lint,
+ * typecheck, tests and e2e are not run. e2e runs only when configured and only after the
+ * other checks passed. Setup steps run before every pass, so they must be safe to repeat.
+ */
 export async function runChecks(
   deps: Pick<PipelineDeps, "git" | "proc" | "env">,
   o: RunChecksOptions,
 ): Promise<ChecksReport> {
-  const cmds = { ...defaultCommands(o.platform), ...o.commands };
-  const runs: CheckRun[] = [];
-  for (const id of ["lint", "typecheck", "tests"] as const) {
-    const [bin, ...args] = cmds[id];
-    // An explicitly empty list in rachetari.json means "skipped on purpose".
-    if (o.commands?.[id]?.length === 0) {
-      runs.push({ id, ok: true, tail: SKIPPED, skipped: true });
-      continue;
-    }
-    if (!bin) {
-      runs.push({ id, ok: false, tail: "no command configured" });
-      continue;
-    }
+  const cmds = { ...defaultCommands(o.platform, o.base), ...o.commands };
+  const env = buildAgentEnv(deps.env, { pass: o.envPass });
+  const exec = async (argv: readonly string[]) => {
+    const [bin, ...args] = argv;
+    if (!bin) return { ok: false, tail: "no command configured" };
     const r = await deps.proc.run({
       bin,
       args,
       cwd: o.cwd,
-      env: buildAgentEnv(deps.env),
+      env,
       timeoutMs: o.timeoutMs,
     });
     const ok = r.code === 0 && !r.timedOut;
-    runs.push({
-      id,
+    return {
       ok,
       tail: ok
         ? ""
         : r.timedOut
           ? "timed out"
           : trimOutput(`${r.stdout}\n${r.stderr}`),
-    });
+    };
+  };
+  const runs: CheckRun[] = [];
+  const setup = await runSetup(o.commands, exec);
+  if (setup) runs.push(setup);
+  if (setup?.ok !== false) {
+    for (const id of ["lint", "typecheck", "tests"] as const) {
+      if (o.commands?.[id]?.length === 0) {
+        runs.push({ id, ok: true, tail: SKIPPED, skipped: true });
+        continue;
+      }
+      runs.push({ id, ...(await exec(cmds[id])) });
+    }
+    const e2e = o.commands?.e2e;
+    if (e2e?.length === 0)
+      runs.push({ id: "e2e", ok: true, tail: SKIPPED, skipped: true });
+    else if (e2e && runs.every((r) => r.ok))
+      runs.push({ id: "e2e", ...(await exec(e2e)) });
   }
 
   const d = await deps.git.run(
@@ -109,12 +167,11 @@ export async function runChecks(
       tail: `git diff failed: ${d.stderr.trim().slice(0, 200)}`,
     });
   } else {
-    findings = detectDiffFindings(
-      parseNameStatus(d.stdout),
-      o.riskPaths,
-      o.filesInScope,
-      o.cardPath,
-    );
+    const files = parseNameStatus(d.stdout);
+    findings = [
+      ...detectDiffFindings(files, o.riskPaths, o.filesInScope, o.cardPath),
+      ...(await skippedTests(deps, o, files)),
+    ];
     const outside = findings.filter((f) => f.kind === "out-of-scope");
     runs.push({
       id: "scope",
@@ -122,12 +179,69 @@ export async function runChecks(
       tail: outside.map((f) => `${f.path}: ${f.detail}`).join("\n"),
     });
   }
-  const stopAndAsk = findings.filter((f) => f.kind !== "out-of-scope");
+  const stopAndAsk = findings.filter(
+    (f) => f.kind !== "out-of-scope" && !f.forOwner,
+  );
   return {
     ok: runs.every((r) => r.ok) && stopAndAsk.length === 0,
     runs,
     stopAndAsk,
+    forOwner: findings.filter((f) => f.forOwner),
+    outOfScope: findings.filter((f) => f.kind === "out-of-scope"),
   };
+}
+
+/** Skipped tests in the changed test files; a diff that can't be read counts as one. */
+async function skippedTests(
+  deps: Pick<PipelineDeps, "git">,
+  o: RunChecksOptions,
+  files: ChangedFile[],
+): Promise<DiffFinding[]> {
+  const tests = files
+    .filter((f) => f.status !== "D" && isTestFile(f.path))
+    .map((f) => f.path);
+  if (tests.length === 0) return [];
+  const p = await deps.git.run(
+    ["diff", "-U0", `${o.base}...HEAD`, "--", ...tests],
+    o.cwd,
+  );
+  if (p.code === 0 && !p.timedOut) return detectSkippedTests(p.stdout);
+  return tests.map((path) => ({
+    kind: "test-skipped",
+    path,
+    detail: "could not read the test diff to check for skipped tests",
+  }));
+}
+
+/** The setup steps in order, stopping at the first failure; undefined when none are set. */
+async function runSetup(
+  commands: Partial<CheckCommands> | undefined,
+  exec: (argv: readonly string[]) => Promise<{ ok: boolean; tail: string }>,
+): Promise<CheckRun | undefined> {
+  const steps: unknown = commands?.setup;
+  if (steps === undefined || (Array.isArray(steps) && steps.length === 0))
+    return undefined;
+  if (
+    !Array.isArray(steps) ||
+    !steps.every(
+      (s) => Array.isArray(s) && s.every((a) => typeof a === "string"),
+    )
+  )
+    return {
+      id: "setup",
+      ok: false,
+      tail: 'commands.setup must be a list of argv lists, such as [["docker", "compose", "up", "-d"]]',
+    };
+  for (const [i, argv] of (steps as string[][]).entries()) {
+    const r = await exec(argv);
+    if (!r.ok)
+      return {
+        id: "setup",
+        ok: false,
+        tail: `step ${i + 1} of ${steps.length} failed: ${argv.join(" ")}\n${r.tail}`,
+      };
+  }
+  return { id: "setup", ok: true, tail: "" };
 }
 
 /** Checks skipped on purpose, for the report. */

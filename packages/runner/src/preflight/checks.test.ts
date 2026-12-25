@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaultCardValidator } from "./card.js";
 import {
   checkCard,
+  skillNames,
   checkCleanCheckout,
   checkDrive,
   checkReviewBudget,
@@ -195,6 +196,21 @@ describe("checkSlots", () => {
       (await checkSlots(fakeDeps({ files, freeRamGb: 2 }), usage, MJ)).reason,
     ).toContain("RAM");
   });
+  it("RAM is measured, never machine.json's assumed figure (trial F10)", async () => {
+    // machine.json assumes 3 GB per agent; 2.4 GB free refused the trial's first card.
+    const at = (free: number, agentRamGb?: number) =>
+      checkSlots(
+        fakeDeps({ files, freeRamGb: free }),
+        { ...usage, ...(agentRamGb !== undefined ? { agentRamGb } : {}) },
+        MJ,
+      );
+    expect((await at(2.4)).status).toBe("pass");
+    expect((await at(1.9)).reason).toContain("under 2.0 GB (the floor)");
+    expect((await at(2.4, 2.6)).reason).toContain(
+      "under 2.6 GB (the most one card used this run)",
+    );
+    expect((await at(3, 2.6)).status).toBe("pass");
+  });
 });
 
 describe("checkReviewBudget", () => {
@@ -320,5 +336,47 @@ describe("runPreflight", () => {
     expect(
       r.results.filter((x) => x.reason.startsWith("skipped")),
     ).toHaveLength(3);
+  });
+});
+
+describe("checkCard, named skills (trial F25)", () => {
+  const withSkills = (lines: string) =>
+    goodCard.replace("## Skills\n\n- none", `## Skills\n\n${lines}`);
+
+  it("reads the skill from a code span or the first word, and skips none", () => {
+    expect(
+      skillNames([
+        "`ui/frontend-design` — the page is new",
+        "quality/deslop: before commit",
+        "none",
+      ]),
+    ).toEqual(["ui/frontend-design", "quality/deslop"]);
+  });
+
+  it("fails a card that names a skill the repo doesn't have", async () => {
+    const card = withSkills(
+      "- `ui/frontend-design` — new page\n- `motion/animate` — transitions",
+    );
+    const deps = fakeDeps({
+      files: { ...files, [`${REPO}/skills/ui/frontend-design/SKILL.md`]: "x" },
+    });
+    const r = await checkCard(deps, RJ, card);
+    expect(r.status).toBe("fail");
+    expect(r.reason).toContain("motion/animate");
+    expect(r.reason).not.toContain("ui/frontend-design,");
+  });
+
+  it("passes when each skill is in skills/ or .claude/skills/", async () => {
+    const card = withSkills(
+      "- `ui/frontend-design` — new page\n- `deslop` — before commit",
+    );
+    const deps = fakeDeps({
+      files: {
+        ...files,
+        [`${REPO}/skills/ui/frontend-design/SKILL.md`]: "x",
+        [`${REPO}/.claude/skills/deslop/SKILL.md`]: "x",
+      },
+    });
+    expect((await checkCard(deps, RJ, card)).status).toBe("pass");
   });
 });

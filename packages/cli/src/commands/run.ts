@@ -2,11 +2,13 @@ import { join, resolve } from "node:path";
 
 import { parseCard, validateCard } from "@arynbht/rachetari-card";
 import {
-  assertNotProtected,
+  agentEnvProblems,
+  mergedOnBase,
   cardPackageValidator,
   type CardRunInput,
   type GitRunner,
   type LoopCard,
+  mayRepush,
   type LoopDeps,
   type LinkFs,
   type LoopInput,
@@ -15,6 +17,7 @@ import {
   type PreflightReport,
   type PrOpener,
   type ProcessRunner,
+  type ProcessTable,
   parseRunState,
   permissionArgs,
   resolvePermissions,
@@ -26,16 +29,24 @@ import {
   type RunSummary,
   type StateStore,
 } from "@arynbht/rachetari-runner";
+import type { Notifier } from "./notify.js";
+import { cardBudget, isBranchName, oneOf } from "./run-config.js";
 
 export interface RunFlags {
   resume?: boolean;
+  /** The fast lane's one card (`rachetari fast`), instead of the cards in cards/. */
+  fastCard?: LoopCard;
   /** Comma-separated card ids, run in that order. */
   cards?: string;
   maxCards?: string;
   maxMinutes?: string;
   /** Actually run. Without it, print the plan. */
   go?: boolean;
-  /** The branch cards merge into. Only `develop` is accepted. */
+  /**
+   * The branch cards are built on. Default: rachetari.json `integration` (default
+   * `develop`). Any other existing branch (main, staging, hotfix/x) is accepted, and then
+   * every card on it is delivered as a PR.
+   */
   base?: string;
   json?: boolean;
 }
@@ -43,9 +54,11 @@ export interface RunFlags {
 /** Every effect `rachetari run` has, so tests use fakes. `createRealRunEnv` builds the real set. */
 export interface RunEnv {
   fs: PreflightDeps["fs"] &
-    Partial<Pick<LinkFs, "symlink" | "isLink" | "unlink">> & {
+    Partial<Pick<LinkFs, "symlink" | "isLink" | "unlink" | "appendText">> & {
       /** File names (not paths) in a folder; empty when it does not exist. */
       listDir(path: string): Promise<string[]>;
+      /** Writes a whole file, creating its folder (the fast lane's card). */
+      writeText?(path: string, text: string): Promise<void>;
     };
   git: GitRunner;
   proc: ProcessRunner;
@@ -57,22 +70,38 @@ export interface RunEnv {
   platform: string;
   out(text: string): void;
   err(text: string): void;
+  /** Finds and stops what a card left running; without it, no sweep. */
+  procs?: ProcessTable;
+  /** Tells the owner when a card holds or asks, and when the run ends (refit 4.20). */
+  notifier?: Pick<Notifier, "event" | "flush">;
   /** Test seams, passed through to the loop. */
-  seams?: Pick<LoopDeps, "runCardFn" | "preflightFn">;
+  seams?: Pick<
+    LoopDeps,
+    "runCardFn" | "buildCardFn" | "attachCardFn" | "preflightFn"
+  >;
 }
 
 const MIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const OK_STOPS = new Set(["complete", "card-cap", "time-cap", "review-budget"]);
+/**
+ * Preflight failures that are the same for every card: nothing could run. Anything else
+ * (a refused card, a dirty checkout, low RAM) is the loop's to hold or recover per card.
+ */
+const RUN_LEVEL = new Set(["drive", "review-budget"]);
 
 interface Plan {
   repoPath: string;
   base: string;
+  /** rachetari.json `integration`: the only branch low cards merge into locally. */
+  integration: string;
   resume: boolean;
   cards: LoopCard[];
   skipped: Array<{ file: string; reason: string }>;
   preflight: Array<{ cardId: string; report: PreflightReport }>;
   permissions: Record<"builder" | "reviewer", string[]>;
   limits: { maxCards?: number; maxMinutes?: number };
+  /** How cards are judged and delivered (rachetari.json `review`, `deliver`). */
+  mode: { review: "end" | "per-card"; deliver: "merge" | "pr" };
 }
 
 const usageLine = (msg: string): string => `rachetari run: ${msg}\n`;
@@ -103,17 +132,32 @@ async function loadConfig(
   )
     throw new Error(`${path} has no riskPaths`);
   const models = j.models as { roles?: unknown } | undefined;
+  const integration = j.integration;
+  if (integration !== undefined && !isBranchName(integration))
+    throw new Error(
+      `${path}: integration must be a branch name, such as "develop" or "main"`,
+    );
+  const envProblems = agentEnvProblems(j.agentEnv);
+  if (envProblems.length > 0)
+    throw new Error(`${path}: ${envProblems.join("; ")}`);
   return {
     riskPaths: j.riskPaths as Record<string, string[]>,
+    ...(typeof integration === "string" ? { integration } : {}),
+    ...(j.agentEnv !== undefined
+      ? { agentEnv: { pass: (j.agentEnv as { pass: string[] }).pass } }
+      : {}),
     ...(models && typeof models === "object" && models.roles
       ? { models: { roles: models.roles as never } }
       : {}),
+    ...cardBudget(path, j.budget),
     ...(j.commands && typeof j.commands === "object"
       ? { commands: j.commands as never }
       : {}),
     ...(j.agentPermissions && typeof j.agentPermissions === "object"
       ? { agentPermissions: j.agentPermissions as never }
       : {}),
+    ...oneOf(path, j, "deliver", ["merge", "pr"] as const),
+    ...oneOf(path, j, "review", ["end", "per-card"] as const),
   };
 }
 
@@ -148,6 +192,7 @@ async function discover(
         cardPath: `cards/${file}`,
         cardText: text,
         filesInScope: r.card.filesInScope.map((f) => f.replaceAll("\\", "/")),
+        ...(r.card.dependsOn.length ? { dependsOn: r.card.dependsOn } : {}),
         gate: r.card.risk === "low" ? ("low" as const) : ("needs-you" as const),
       },
     });
@@ -163,6 +208,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     `repo: ${p.repoPath}`,
     `base: ${p.base}${p.resume ? " (resuming .rachetari/run.json)" : ""}`,
     `limits: ${p.limits.maxCards ?? "none"} card(s), ${p.limits.maxMinutes ?? "none"} minute(s)`,
+    `review: ${p.mode.review === "end" ? "at the end (build and pre-check every card first)" : "per card"}; low cards: ${p.mode.deliver === "pr" ? "open a PR" : "merge into the base"}${p.base !== p.integration ? ` (${p.base} is not the integration branch ${p.integration}, so every card opens a PR)` : mayRepush(p.base, p.integration) ? "" : ` (${p.base} is a release branch, so every card opens a PR)`}`,
     `cards (${p.cards.length}):`,
     ...p.cards.map(
       (c) =>
@@ -179,10 +225,14 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   for (const role of ["builder", "reviewer"] as const)
     l.push(`  ${role}: ${p.permissions[role].join(" ")}`);
   if (failed) l.push("preflight failed: refusing to run.");
+  else if (p.preflight.some((x) => !x.report.ok))
+    l.push(
+      "preflight: the cards marked fail are held or recovered by the run, one by one.",
+    );
   return `${l.join("\n")}\n`;
 }
 
-function eventLine(e: RunEvent): string {
+export function eventLine(e: RunEvent): string {
   switch (e.type) {
     case "card-started":
       return `${e.cardId}: started`;
@@ -223,21 +273,14 @@ class Refusal extends Error {
   }
 }
 
-/** The base and limits; main, staging and anything but develop are refused. */
-function checkFlags(flags: RunFlags): { base: string; limits: Plan["limits"] } {
-  const base = flags.base ?? "develop";
-  try {
-    assertNotProtected(base);
-  } catch (e) {
-    throw new Refusal((e as Error).message);
-  }
-  if (base !== "develop")
-    throw new Refusal(`refusing base "${base}": cards merge into develop only`);
+/** The limits, and a `--base` that is at least a branch name. */
+function checkFlags(flags: RunFlags): { limits: Plan["limits"] } {
+  if (flags.base !== undefined && !isBranchName(flags.base))
+    throw new Refusal(`refusing base "${flags.base}": not a branch name`);
   try {
     const maxCards = positive("--max-cards", flags.maxCards);
     const maxMinutes = positive("--max-minutes", flags.maxMinutes);
     return {
-      base,
       limits: {
         ...(maxCards ? { maxCards } : {}),
         ...(maxMinutes ? { maxMinutes } : {}),
@@ -246,6 +289,29 @@ function checkFlags(flags: RunFlags): { base: string; limits: Plan["limits"] } {
   } catch (e) {
     throw new Refusal((e as Error).message);
   }
+}
+
+/**
+ * The base: `--base`, else the integration branch. It must be a local branch. Only the
+ * integration branch takes local merges; on any other base every card opens a PR, and
+ * nothing is merged into or pushed to that base.
+ */
+async function resolveBase(
+  env: RunEnv,
+  repo: string,
+  flags: RunFlags,
+  integration: string,
+): Promise<string> {
+  const base = flags.base ?? integration;
+  const r = await env.git.run(
+    ["rev-parse", "--verify", "--quiet", `refs/heads/${base}`],
+    repo,
+  );
+  if (r.code !== 0)
+    throw new Refusal(
+      `refusing base "${base}": there is no local branch ${base} (fetch it and create it first)`,
+    );
+  return base;
 }
 
 /** The explicit `--cards` ids, in order. */
@@ -273,6 +339,7 @@ async function selectCards(
   flags: RunFlags,
   repo: string,
   saved: RunState | undefined,
+  base: string,
 ): Promise<{ cards: LoopCard[]; skipped: Plan["skipped"] }> {
   const skipped: Plan["skipped"] = [];
   let cards: LoopCard[] = [];
@@ -285,8 +352,9 @@ async function selectCards(
       throw new Refusal(
         ".rachetari/run.json says a run is still going or crashed: use --resume (or delete the file)",
       );
-    const { all } = await discover(env, repo);
-    if (flags.cards) cards = pickNamed(all, flags.cards);
+    const { all } = flags.fastCard ? { all: [] } : await discover(env, repo);
+    if (flags.fastCard) cards = [flags.fastCard];
+    else if (flags.cards) cards = pickNamed(all, flags.cards);
     else
       for (const c of all) {
         if (!c.ok)
@@ -299,6 +367,8 @@ async function selectCards(
             file: c.file,
             reason: "not approved (Status is not ready)",
           });
+        else if (await mergedOnBase(env.git, repo, base, c.card.cardId))
+          skipped.push({ file: c.file, reason: `already merged into ${base}` });
         else cards.push(c.card);
       }
   }
@@ -315,6 +385,7 @@ function summaryText(summary: RunSummary, json: boolean | undefined): string {
     `cost $${summary.costUsd.toFixed(2)}; ${summary.usage.cards} card(s), ${summary.usage.reviewableLines} line(s)`,
     ...summary.cards.map((c) => `  ${c.cardId}: ${c.outcome.kind}`),
     "report: .rachetari/run-report.md",
+    "questions: .rachetari/questions.md",
   ].join("\n")}\n`;
 }
 
@@ -339,8 +410,10 @@ async function execute(
     },
     preflight: loop.preflightDeps,
     store: env.store,
+    ...(env.procs ? { procs: env.procs } : {}),
     emit: (e) => {
       if (!flags.json) env.err(`· ${eventLine(e)}\n`);
+      env.notifier?.event(e);
     },
     ...env.seams,
   };
@@ -355,6 +428,7 @@ async function execute(
       2,
     );
   }
+  await env.notifier?.flush();
   env.out(summaryText(summary, flags.json));
   return OK_STOPS.has(summary.stopReason) ? 0 : 2;
 }
@@ -364,8 +438,10 @@ async function execute(
  * `rachetari run [--resume] [--cards a,b] [--max-cards n] [--max-minutes n] [--go]`.
  * Builds the loop's real dependency set (see `createRealRunEnv`), prints the plan, and
  * with `--go` runs it. Dry run unless `--go`. Refuses when preflight fails, when the base
- * is not `develop` (main and staging are never targets), and when a bypass permission
- * mode is configured. The runner has no command that merges or readies a PR.
+ * is not a local branch, and when a bypass permission mode is configured. Low cards merge
+ * locally only into the integration branch (rachetari.json `integration`, default
+ * `develop`); on any other base (main, staging, hotfix/x) every card opens a PR. The
+ * runner has no command that merges or readies a PR.
  * Exit: 0 done or a clean stop, 1 refused or bad input, 2 stopped and needs you.
  */
 export async function runRun(
@@ -375,7 +451,7 @@ export async function runRun(
 ): Promise<number> {
   const repo = resolve(path);
   try {
-    const { base, limits } = checkFlags(flags);
+    const { limits } = checkFlags(flags);
     const rachetariJsonPath = join(repo, "rachetari.json");
     let config: CardRunInput["config"];
     let permissions: Plan["permissions"];
@@ -390,10 +466,12 @@ export async function runRun(
     } catch (e) {
       throw new Refusal((e as Error).message);
     }
+    const integration = config.integration ?? "develop";
+    const base = await resolveBase(env, repo, flags, integration);
     const saved = parseRunState(
       await env.store.readText(join(repo, ".rachetari", "run.json")),
     );
-    const { cards, skipped } = await selectCards(env, flags, repo, saved);
+    const { cards, skipped } = await selectCards(env, flags, repo, saved, base);
 
     const preflightDeps: PreflightDeps = {
       fs: { exists: env.fs.exists, readText: env.fs.readText },
@@ -417,16 +495,23 @@ export async function runRun(
           validator: cardPackageValidator,
         }),
       });
-    const failed = results.some((r) => !r.report.ok);
+    const failed = results.some((r) =>
+      r.report.results.some((x) => x.status === "fail" && RUN_LEVEL.has(x.id)),
+    );
     const plan: Plan = {
       repoPath: repo,
       base,
+      integration,
       resume: !!flags.resume,
       cards,
       skipped,
       preflight: results,
       permissions,
       limits,
+      mode: {
+        review: config.review ?? "end",
+        deliver: base === integration ? (config.deliver ?? "merge") : "pr",
+      },
     };
     env.out(
       flags.json

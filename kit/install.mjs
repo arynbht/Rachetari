@@ -3,7 +3,7 @@
 // machine's copy of the setup kit and stamps it with `.kit-version`.
 // The target defaults to ~/.claude; override with --target <dir> or RACHETARI_KIT_TARGET.
 // The copy goes to <target>/skills/setup. Test files are not copied.
-// The command skills (card, park, done, handoff, plan) are also copied, each to
+// The command skills (card, park, done, handoff, pickup, no-comments, plan) are also copied, each to
 // <target>/skills/<name>/ and stamped the same way, so a repo that gitignores
 // `.claude/skills/` can still use them (WP 3.12). A folder there that the kit did not
 // stamp is somebody else's: it is left alone and reported as "foreign".
@@ -34,21 +34,28 @@ import { detectEol, withEol } from "./setup/eol.mjs";
 export const STAMP = ".kit-version";
 export const SOURCE = fileURLToPath(new URL("./setup", import.meta.url));
 // Templates that are whole files in a repo (the others are sections of a file), as
-// [template name, path in the repo]. The card template lives at cards/TEMPLATE.md, as
-// /setup (SKILL.md) and smoke.mjs place it.
+// [template name, path in the repo, opt-in marker]. The card template lives at
+// cards/TEMPLATE.md, as /setup (SKILL.md) and smoke.mjs place it. A template with a
+// marker belongs to one of /setup's opt-ins: it is applied only when the marker path
+// exists in the repo, so a minimal install stays minimal.
 export const FILE_TEMPLATES = [
   ["BACKLOG.md", "BACKLOG.md"],
   ["CARD.md", "cards/TEMPLATE.md"],
-  ["CHECKLIST.md", "CHECKLIST.md"],
+  ["CHECKLIST.md", "CHECKLIST.md", "CHECKLIST.md"],
   // The day doc template and the /plan skill (WP 3.11). The skill's files go to
   // .claude/skills/plan/, like the other commands.
-  ["days/DAY.md", "days/DAY.md"],
+  ["days/DAY.md", "days/DAY.md", "days"],
   ["skills/plan/SKILL.md", ".claude/skills/plan/SKILL.md"],
   ["skills/plan/plan.mjs", ".claude/skills/plan/plan.mjs"],
+  // The runner's role files (trial F6, F28): project-neutral, the commands come from the
+  // brief, which the runner fills from rachetari.json.
+  // Prefixed, so a repo's own builder.md or reviewer.md is left alone.
+  ["agents/builder.md", ".claude/agents/rachetari-builder.md"],
+  ["agents/reviewer.md", ".claude/agents/rachetari-reviewer.md"],
 ];
 
 /** The command skills that are also installed at user level, from templates/skills/<name>. */
-export const COMMANDS = ["card", "park", "done", "handoff", "plan"];
+export const COMMANDS = ["card", "park", "done", "handoff", "pickup", "no-comments", "plan"];
 
 /** "BACKLOG.md" -> "BACKLOG.kit.md": the kit copy goes beside the file as name.kit.ext. */
 export const kitName = (rel) => rel.replace(/(\.[^./]+)$/, ".kit$1");
@@ -174,16 +181,21 @@ export function ignoresRepoSkills(repo) {
 /**
  * Re-apply whole-file templates to a repo; differing files get a `.kit` copy beside them.
  * A command skill under `.claude/skills/<name>/` is skipped (listed in `skipped`) when the
- * repo gitignores `.claude/skills/` or the user-level copy in `target` is current.
+ * repo gitignores `.claude/skills/` or the user-level copy in `target` is current. An
+ * opt-in template whose marker the repo lacks is left out (listed in `notOptedIn`).
  */
 export function applyTemplates({ repo, source = SOURCE, target = defaultTarget() }) {
-  const out = { written: [], same: [], kit: [], skipped: [] };
+  const out = { written: [], same: [], kit: [], skipped: [], notOptedIn: [] };
   const userLevel = new Map(checkCommands({ target, source }).map((c) => [c.name, c.state]));
   const ignored = ignoresRepoSkills(repo);
   const eol = detectEol(resolve(repo));
-  for (const [name, rel] of FILE_TEMPLATES) {
+  for (const [name, rel, marker] of FILE_TEMPLATES) {
     const from = join(source, "templates", name);
     if (!existsSync(from)) continue;
+    if (marker && !existsSync(join(resolve(repo), marker))) {
+      out.notOptedIn.push(rel);
+      continue;
+    }
     const command = /^\.claude\/skills\/([^/]+)\//.exec(rel)?.[1];
     if (command && (ignored || userLevel.get(command) === "current")) {
       out.skipped.push(rel);
@@ -226,7 +238,8 @@ function main(argv) {
     console.log(
       `written: ${r.written.join(", ") || "none"}; same: ${r.same.join(", ") || "none"}; ` +
         `differs (see .kit copy): ${r.kit.join(", ") || "none"}` +
-        (r.skipped.length ? `; skipped (gitignored, or the user-level copy is current): ${r.skipped.join(", ")}` : ""),
+        (r.skipped.length ? `; skipped (gitignored, or the user-level copy is current): ${r.skipped.join(", ")}` : "") +
+        (r.notOptedIn.length ? `; not opted in (left out): ${r.notOptedIn.join(", ")}` : ""),
     );
     return 0;
   }

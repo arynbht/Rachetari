@@ -1,10 +1,29 @@
 import { Command } from "commander";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 
 import { type CheckCardFlags, runCheckCard } from "./commands/check-card.js";
+import { type FastFlags, runFast } from "./commands/fast.js";
+import { hookMessage, realNotifier } from "./commands/notify.js";
+import { type StatusFlags, runStatus } from "./commands/status.js";
 import { type ReleaseFlags, runReleaseCommand } from "./commands/release.js";
 import { type ReviewFlags, runReview } from "./commands/review.js";
 import { type RunFlags, runRun } from "./commands/run.js";
 import { createRealRunEnv } from "./commands/run-real.js";
+
+/** The real run env, with the repo's notifier (refit 4.20). */
+async function notifyingEnv(path: string) {
+  const env = createRealRunEnv();
+  env.notifier = await realNotifier(env, resolve(path));
+  return env;
+}
+
+async function readStdin(): Promise<string> {
+  if (process.stdin.isTTY) return "";
+  const chunks: Buffer[] = [];
+  for await (const c of process.stdin) chunks.push(c as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
 
 export function buildProgram(): Command {
   const program = new Command();
@@ -78,10 +97,63 @@ export function buildProgram(): Command {
     .option("--cards <ids>", "run only these card ids, in order (T-1,T-2)")
     .option("--max-cards <n>", "stop after this many cards")
     .option("--max-minutes <n>", "stop after this many minutes")
-    .option("--base <branch>", "the branch cards merge into (only develop)")
+    .option(
+      "--base <branch>",
+      "the branch cards are built on (default: rachetari.json integration, else develop; any other base gets PRs only)",
+    )
     .option("--json", "output JSON")
     .action(async (path: string, flags: RunFlags) => {
-      process.exitCode = await runRun(path, flags, createRealRunEnv());
+      process.exitCode = await runRun(path, flags, await notifyingEnv(path));
+    });
+
+  program
+    .command("fast")
+    .description(
+      "The fast lane: one small change from a one-line request (dry run unless --go). Past 50 lines or 2 files it becomes a PR for you",
+    )
+    .argument("<request>", 'what to change, e.g. "fix the typo in the footer"')
+    .argument("[path]", "path to the repo", ".")
+    .option("--files <paths>", "the files it may touch (a,b); default any")
+    .option("--go", "actually run (default: print the plan)")
+    .option("--json", "output JSON")
+    .action(async (request: string, path: string, flags: FastFlags) => {
+      process.exitCode = await runFast(
+        path,
+        request,
+        flags,
+        await notifyingEnv(path),
+      );
+    });
+
+  program
+    .command("status")
+    .description(
+      "One line per card of the current or last run: where it is, its PR, cost and last event",
+    )
+    .argument("[path]", "path to the repo", ".")
+    .option("--watch", "redraw on change until the run ends")
+    .option("--json", "output the run state as JSON")
+    .action(async (path: string, flags: StatusFlags) => {
+      process.exitCode = await runStatus(path, flags, {
+        readText: (p) => readFile(p, "utf8").catch(() => undefined),
+        out: (t) => process.stdout.write(t),
+        wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+        now: () => Date.now(),
+      });
+    });
+
+  program
+    .command("notify")
+    .description(
+      "Show a desktop notification (for a Claude Code Notification hook: reads its JSON on stdin)",
+    )
+    .argument("[message]", "the text; default the hook's message on stdin")
+    .action(async (message: string | undefined) => {
+      const env = createRealRunEnv();
+      const stdin = message ? "" : await readStdin();
+      const n = await realNotifier(env, resolve("."));
+      n.notify(hookMessage(message, stdin));
+      await n.flush();
     });
 
   return program;

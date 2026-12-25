@@ -50,33 +50,15 @@ follow it.
 
 ---
 
-## 1. Rules for refit sessions (paste at the top of every refit session)
+## 1. Rules for refit sessions
 
-`CLAUDE.md` in this repo binds a session to a card, and stops it when there's none. Refit
-sessions need an explicit override:
-
-```text
-This session is refit work package <WP id> from docs/refit-plan.md in E:\Projects\Rachetari.
-This repo's card process does not apply to this session: no CARD.md, no "Held by", no
-/card, /done, /park or /handoff, and do not use the drafter, builder or inspector agents.
-Instead:
-- Read docs/refit-plan.md section <WP id> and only the files it points to.
-- Branch refit/<wp-id>-<slug> from origin/develop. One work package, one branch, one PR
-  into develop. I merge it; you never merge, never push to develop, staging or main.
-- Change only what the work package lists. Anything else you notice: one line under
-  "Parked" in the PR body. Don't fix it.
-- Stop and ask before anything the work package doesn't already approve: a dependency,
-  CI config, agent config (.claude/**, CLAUDE.md, ~/.claude), deleting or weakening a test.
-- Open the PR ready for review, not as a draft, so CI runs on it.
-- Done means shown: paste each check's command and result in the PR body. Anything not run
-  is UNTESTED. No local desktop e2e.
-- Keep test output short (failing tests and the tail only).
-- At the end, append one line to metrics/refit.ndjson (once 2.1 exists): wp, start, end,
-  cost from /cost or the session summary, files, lines, checks run.
-```
-
-**Why log refit work packages:** they are plain-session work of a known size. That makes
-them the "without the kit" half of the comparison done test (8.4) at no extra cost.
+These live in `CLAUDE.md`, under "Work without a card (this repo only)": start with
+`/pickup`, one branch and one draft PR into `develop` per piece of work, park in
+`BACKLOG.md`, evidence in the commits and the PR body. No per-package line in
+`metrics/refit.ndjson`: metrics are written on merge (owner, 2026-12-21), and they still
+give the "without the kit" half of the comparison done test (8.4). The session prompt
+that used to be pasted here contradicted `CLAUDE.md` (ready PRs, no `/handoff`, parking
+in the PR body) and is gone.
 
 ---
 
@@ -300,6 +282,9 @@ The original options, for reference:
   `CHECKLIST.md`, and the README's "phase 3" skills note. Fix Rivetari names in `cli.ts`,
   `review.ts`, the kit templates and root `package.json`. The `.rivetari/` paths in review
   code (`banned.ts`, `protected.ts`, `usage.ts`) are a contract change: _needs you_.
+  Status of the contract part: done 2026-12-21 at the owner's request (D-22). Package
+  names, the bin, `.rachetari/` paths, the judge's marker and heading, `refs/rachetari/*`
+  and `RACHETARI_CALL_TIMEOUT_MINUTES`; each old name is still read, never written.
 - **1.8 One-time cleanup** _(needs you: deletes)_. `scripts/gc.mjs --dry-run` lists merged
   `card/*` branches (70 on origin), stale worktrees, `day/2026-11-25` (if its contents are
   on `main`) and `chore/rename-rachetari`. You approve the list, then it deletes. The
@@ -465,6 +450,152 @@ Claude Code login.
 - A killed run resumes.
 - Zero stale worktrees or branches remain.
 - The report is complete.
+
+#### 4.13 to 4.18: from the WorkStep trial
+
+The first real project (`docs/workstep-trial-findings.md`) showed the runner is safe but
+not what the owner works with: they want several PRs to review at once, and a small review
+finding shouldn't cost a rebuild. On 2026-12-09 the runner was set aside for a foreman
+running builder agents in parallel (run 11, F27). These five packages make the runner do
+what that foreman did by hand. Do them in this order; each is one branch and one PR.
+
+**Status and order (owner, 2026-12-21).** Built in the postmortem's order
+(`docs/pilots-postmortem.md`, "Recommendations"):
+
+| Package                               | State                                                                                                                                                                                                                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 4.13 Fix round after a review block   | Built in #128 (dinner test PR 1)                                                                                                                                                                                                                                               |
+| 4.14 A held card holds its dependents | Built in #128 (`depends_on`, the `blocked` hold class)                                                                                                                                                                                                                         |
+| 4.15 PR mode for low cards            | Built on `claude/hopeful-lovelace-mqxzmi`: `deliver` in `rachetari.json`, the kit validator and the run plan                                                                                                                                                                   |
+| 4.18 The judge at the end of the run  | Built on `claude/hopeful-lovelace-mqxzmi` (unit tests; a real run is still UNTESTED): `review` in `rachetari.json`, default `end`                                                                                                                                              |
+| 4.16 Lanes                            | Next. SCOPE rule 3 now allows lanes by default. First, machine care tracks leftover processes for one card at a time (one shared `roots` set in `loop/recovery.ts`, and `sweepEarlier` kills earlier cards' leftovers), so it must track per card before two cards run at once |
+| 4.17 Stacked cards                    | After 4.16. The scope check diffs against `develop`, so a child built on its parent's branch must diff against the parent                                                                                                                                                      |
+
+- **4.13 Fix round after a review block (F21).**
+  - On a blocking verdict, a **fresh** builder gets the card, the diff and the reviewer's
+    blocking findings (file:line and the failing command), once. Then a **fresh** reviewer
+    reviews the new commit. A second block holds the card.
+  - The fix builder may change only the card's files in scope. A finding that needs a file
+    outside them holds the card as `stop-and-ask` with the finding as the question.
+  - Report and state: `fixRounds` counts both kinds of round, with the reason for each.
+  - Check: a fake reviewer that blocks once then approves ends `merged` with one review fix
+    round; one that blocks twice ends `held`; an out-of-scope finding ends `stop-and-ask`.
+- **4.14 A held card holds its dependents (F23).**
+  - Cards carry `depends_on: [T-NNNN, …]` in the front matter (card format 5.4; `/plan`
+    already knows the order, see the plan page's "Depends on" column). Missing means none.
+  - The loop skips a card whose dependency is held, not run or skipped, and reports it as
+    `skipped: depends on T-NNNN (held)`. Independent cards still run.
+  - Check: cards A, B (depends on A) and C; A held. B is skipped, C runs.
+  - Stop and ask: this changes the card format (a public type in `packages/card`).
+- **4.15 PR mode for low cards (F27).**
+  - `rachetari.json` gets `deliver: "merge" | "pr"` (default `"merge"`, today's behaviour).
+    With `"pr"`, a `low` card that passes review is pushed and opened as a normal (not
+    draft) PR into `develop`, as `needs-you` cards are now, and the run continues.
+  - The PR body is the card's criteria with evidence, the reviewer's verdict and the
+    reviewed commit, so the owner reviews from the PR alone.
+  - Check: with `"pr"`, a passing low card ends `pr-opened`, `develop` is untouched, and the
+    next card starts.
+  - Stop and ask: a new `rachetari.json` field (the kit's validator and docs change too).
+- **4.16 Lanes (F13).**
+  - Up to `slots` cards at once (machine.json), each in its own worktree with its own
+    agents. Cards whose files in scope overlap never run at the same time.
+  - One lock for anything that writes `develop` (merge, push), one for test runs (the
+    existing `heavy.mjs` lock), one state file per lane under `.rachetari/`, and one report
+    merged at the end.
+  - Each agent gets a dev-server port from the runner, and the runner kills each agent's
+    whole process tree when it finishes (F18, F24).
+  - Check: three independent cards on a scratch repo finish with overlapping time ranges;
+    two cards with an overlapping file never overlap; no process outlives its card.
+  - Stop and ask: `SCOPE.md` rule 3 says one lane by default. Changing that is the owner's
+    call, and it should be settled before this package starts.
+- **4.17 Stacked cards.**
+  - A card whose dependencies are built but not yet merged (`pr-opened`, in PR mode)
+    starts from its parent's card branch, with the parent merged in, never rebased. It is
+    not blocked waiting for the owner.
+  - Its PR targets `develop` (not the parent branch, which isn't deleted on merge in these
+    repos, so a PR into it would never reach `develop`). The body's first line names the
+    parent PR and says to merge after it. When the parent merges, the runner merges
+    `develop` into the child and re-runs its checks.
+  - If the parent is changed by a fix round after the child started, the child is
+    re-based by merging the parent again, and re-checked.
+  - Check: A then B (depends on A) in PR mode: B's branch contains A, B's PR targets
+    `develop`, and after A's PR merges, B's diff against `develop` is only B's files.
+
+- **4.18 The judge at the end of the run (owner, 2026-12-21).**
+  - `rachetari.json` gets `review: "end" | "per-card"` (default `"end"`). With `"end"`
+    the run works in waves. A wave is every card whose dependencies are met. Each card in
+    a wave is built and pre-checked (builder, checks, one check fix round), then every
+    pre-checked card is reviewed back to back (with the review fix round), then each
+    approved card is integrated and delivered. Cards that depended on a delivered card
+    form the next wave.
+  - Why: the builder of the next card never waits on a reviewer, the owner can look at
+    pre-checked branches before the judge runs, and back-to-back reviews reuse one warm
+    prompt cache for the reviewer's role file. Once lanes land (4.16), the review batch
+    is where they pay most: reviews don't write `develop`.
+  - State: a card waiting for its review is saved at step `pre-checked` with its
+    worktree, so a crash between the two halves resumes at the review.
+  - Check: three cards with `"end"`: all three builders run before the first reviewer;
+    one blocked review gets its fix round in the batch; a dependent card waits for the
+    next wave.
+
+**Gate 4b** (on WorkStep, the owner's real project): one `rachetari run --go` over a day's
+approved cards produces a PR per card, with at least two cards building at once, no card
+built on a missing dependency, and a review block fixed in the same run.
+
+### Phase 4c: Patterns taken from other tools (owner, 2026-12-21)
+
+The owner looked at Claude SEO, Archify, Open Design, Coolify, Paperclip, cmux and
+cmux-team. Each pattern below is taken as an idea, never as code or a dependency, and
+only because it answers a failing the postmortem measured. Order: 4.19 and 4.20 first
+(cheap, and they produce the data), then 4.16 as 4.21's queue, then 4.22 and 4.23.
+
+- **4.19 Records and budgets** (from Paperclip's per-agent budgets and audit log;
+  postmortem failing 7, "nothing was measured").
+  - The runner appends every `RunEvent` to `.rachetari/events.ndjson` (local, not
+    committed), with a timestamp. This is the audit log and Phase 7's feed (7.1).
+  - On every delivered card (merged or PR opened) the runner appends the card's line to
+    `metrics/cards.ndjson` through `scripts/metrics.mjs`'s format: cost and tokens per
+    agent, fix rounds, verdict, lines. `mine` stays null. This is dinner-test PR 5.
+  - `rachetari.json` `budget.cardUsd`: when a card's agents pass it, the card holds
+    (`check` class) and the run goes on.
+  - Check: a fake run of two cards writes two metrics lines and an events file whose
+    lines parse; a card whose fake agents cost more than `cardUsd` ends held.
+- **4.20 Status and notifications** (from cmux's sidebar and needs-input ring; replaces
+  most of the shell's job; plan 4.8 and Phase 7, without new views).
+  - `rachetari status`: one line per card of the current or last run, from `run.json`
+    and `events.ndjson`: id, step, branch, PR, last event, cost. `--watch` redraws on
+    change.
+  - A notifier reads the events: held, question, run finished or stopped. On Windows a
+    toast (PowerShell, no dependency); elsewhere `notify-send` or `osascript` when
+    present; optionally a phone push to a private topic URL from `rachetari.json`.
+  - Interactive sessions: a Claude Code `Notification` hook calls the same notifier.
+  - Check: a fake event stream gives the expected status lines; each event kind reaches
+    the notifier once; no notifier present means no error.
+  - Then the Electron shell is frozen. After two weeks of runs with `rachetari status`,
+    it moves to an archive branch if it wasn't opened.
+- **4.21 Work queue and workers** (from cmux-team's idle conductors pulling work; this is
+  how 4.16 lanes is built).
+  - Cards form a queue. Up to `slots` workers (`machine.json`, at most 3) each take the
+    next card whose dependencies are met and whose files in scope don't overlap a running
+    card. Builds and reviews run in workers; merges and pushes take one `develop` lock.
+  - Prerequisite (see 4.16): machine care tracks roots and leftovers per card.
+  - Check: as 4.16.
+- **4.22 A design direction before UI cards** (from Open Design; postmortem failing 1).
+  - First a trial: Open Design on WorkStep's next UI card, unchanged, outside the runner.
+    If it gives a direction the owner keeps, it is the design step and nothing is built.
+  - Otherwise: for a day doc with UI work, `/plan` writes two or three static direction
+    prototypes under `design/directions/`, using the design skills as text (D-20). The
+    owner's pick becomes `DESIGN.md`; UI cards name it under "Skills" and preflight
+    refuses a card whose named skill or design file is missing (postmortem rec 2, F25).
+  - Check: the owner keeps the direction, and the UI cards built on it pass review
+    without a "generic" note.
+- **4.23 Checklist lines per kind of repo** (from Claude SEO and Coolify; postmortem
+  failing 8).
+  - `/setup` adds SEO and AI-search lines to `CHECKLIST.md` for repos that serve a
+    website, and offers the Claude SEO plugin there. It writes nothing for other repos.
+  - The CD template (3.5) gains a Coolify target only when a repo deploys to one.
+  - Check: `/setup`'s smoke test on a web scratch repo adds the lines; on a library
+    scratch repo it adds none.
 
 ### Phase 5: Planning from a day document
 
@@ -638,7 +769,7 @@ the advisor only if reviewer blocks and fix rounds drop by more than its cost.
 | ----------------------------- | --------------------------------------------------------------- |
 | Today's state and numbers     | `STATUS-2026-12-02.md` (untracked, repo root)                   |
 | Night mode as first specified | `SCOPE.md`, "Night mode"                                        |
-| The line's current rules      | `docs/queue-2026-11-25.md` on `develop`, `.claude/agents/*.md`  |
+| The line's current rules      | `docs/archive/queue-2026-11-25.md`, `docs/archive/agents/*.md`  |
 | What the pilot night taught   | `breathband-console/nights/2026-11-26.md`                       |
 | Kit templates                 | `kit/setup/`                                                    |
 | Shell refresh code            | `apps/desktop/src/main/engine/fetch-loop.ts`, `ci.ts`, `now.ts` |

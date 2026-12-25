@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Smoke test for /setup (refit work package 3.9, Gate 3). Builds two scratch repos in the
 // OS temp folder, one empty and one existing (with code), and runs the setup steps on each
-// the way kit/setup/SKILL.md says, by script. It times the run and checks that nothing
-// that was already there was overwritten (hash before and after).
+// the way kit/setup/SKILL.md says, by script: the empty repo gets the default install with
+// the trunk flow, the existing one the develop flow and every scripted opt-in. It times the
+// run and checks that nothing that was already there was overwritten (hash before and after).
 //
 // Scratch only: no GitHub repo is created. The "remote" is a local `git clone --bare`
 // fixture, so real GitHub rulesets and real CI minutes are NOT exercised: the branches
@@ -97,28 +98,52 @@ function placeDir(from, to) {
   }
 }
 
-/** The file-writing part of SKILL.md step 2 (the part a script can do). */
+/** The file-writing part of SKILL.md step 2, the default install (the part a script can do). */
 export function writeKit(repo) {
   place(join(TEMPLATES, "BACKLOG.md"), join(repo, "BACKLOG.md"));
-  place(join(TEMPLATES, "CHECKLIST.md"), join(repo, "CHECKLIST.md"));
   place(join(TEMPLATES, "CARD.md"), join(repo, "cards", "TEMPLATE.md"));
   write(repo, "cards/done/.gitkeep", "");
-  write(repo, "nights/.gitkeep", "");
   placeDir(join(TEMPLATES, "skills"), join(repo, ".claude", "skills"));
+  for (const role of ["builder", "reviewer"])
+    place(join(TEMPLATES, "agents", `${role}.md`), join(repo, ".claude", "agents", `rachetari-${role}.md`));
   const ga = join(repo, ".gitattributes");
   const line = "BACKLOG.md merge=union";
   const have = existsSync(ga) ? readFileSync(ga, "utf8") : "";
   if (!have.split(/\r?\n/).includes(line)) writeFileSync(ga, `${have}${have && !have.endsWith("\n") ? "\n" : ""}${line}\n`);
 }
 
+/** The files of the scripted file opt-ins: the checklist, and the day and night folders. */
+export function writeOptIns(repo) {
+  place(join(TEMPLATES, "CHECKLIST.md"), join(repo, "CHECKLIST.md"));
+  place(join(TEMPLATES, "days", "DAY.md"), join(repo, "days", "DAY.md"));
+  write(repo, "nights/.gitkeep", "");
+}
+
+/** The trunk branch flow: the two keys SKILL.md step 2 adds to rachetari.json by hand. */
+export function chooseTrunk(repo) {
+  const file = join(repo, "rachetari.json");
+  const config = JSON.parse(readFileSync(file, "utf8"));
+  config.integration = "main";
+  config.branches = { ...config.branches, staging: false };
+  writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+}
+
+/** The default install's scripts (SKILL.md step 2). */
 export const STEPS = [
   ["rachetari-json.mjs", [], [0]],
-  ["branches.mjs", [], [0, 1]], // 1 = ruleset gap: a local remote isn't GitHub
   ["worktrees.mjs", [], [0, 1]],
-  ["baseline.mjs", ["--if-missing", "--idle-ms", "300"], [0]],
-  ["ci-template.mjs", [], [0, 1]], // 1 = no known stack (the empty repo)
-  ["cd-template.mjs", [], [0]],
 ];
+
+/** The scripted opt-ins, in the order of SKILL.md's "Opt-ins". */
+export const OPT_IN_STEPS = [
+  ["branches.mjs", [], [0, 1]], // 1 = ruleset gap: a local remote isn't GitHub
+  ["ci-template.mjs", [], [0, 1]], // 1 = no known stack (an empty repo)
+  ["cd-template.mjs", [], [0]],
+  ["baseline.mjs", ["--if-missing", "--idle-ms", "300"], [0]],
+];
+
+/** What each scratch repo picks: the empty one the default with trunk, the existing one everything. */
+const PICKS = { empty: { trunk: true, optIns: false }, existing: { trunk: false, optIns: true } };
 
 /** Runs one scratch repo through the setup steps. Returns its report lines and failures. */
 function setupRepo(kind, root, home) {
@@ -145,13 +170,24 @@ function setupRepo(kind, root, home) {
   const before = snapshot(repo);
   lines.push(`${kind} repo (${Object.keys(before).length} files before)`);
 
+  const { trunk, optIns } = PICKS[kind];
+  const steps = optIns ? [...STEPS, ...OPT_IN_STEPS] : STEPS;
+  lines.push(`  picks: ${trunk ? "trunk" : "develop flow"}, ${optIns ? "every scripted opt-in" : "no opt-ins"}`);
+  const install = (report) => {
+    writeKit(repo);
+    for (const [script, args, okCodes] of steps) {
+      const r = node(script, ...args);
+      // Only on the first pass: the re-run checks that the script keeps the two keys.
+      if (script === "rachetari-json.mjs" && trunk && report) chooseTrunk(repo);
+      if (!report) continue;
+      check(okCodes.includes(r.code), `${script} exit ${r.code}`);
+      for (const l of r.out.split(/\r?\n/).slice(0, 3)) lines.push(`       ${l.slice(0, 150)}`);
+    }
+    if (optIns) writeOptIns(repo);
+  };
+
   sh("git", ["switch", "-q", "-c", "chore/kit-setup"], repo);
-  writeKit(repo);
-  for (const [script, args, okCodes] of STEPS) {
-    const r = node(script, ...args);
-    check(okCodes.includes(r.code), `${script} exit ${r.code}`);
-    for (const l of r.out.split(/\r?\n/).slice(0, 3)) lines.push(`       ${l.slice(0, 150)}`);
-  }
+  install(true);
   const applied = apply();
   check(applied.code === 0, `install.mjs --apply exit ${applied.code}`);
   lines.push(`       ${applied.out.slice(0, 200)}`);
@@ -160,7 +196,16 @@ function setupRepo(kind, root, home) {
   check(commit.code === 0, "committed on chore/kit-setup");
 
   const heads = sh("git", ["ls-remote", "--heads", remote], repo).out;
-  check(/refs\/heads\/develop$/m.test(heads), "develop exists on the local remote");
+  if (trunk) {
+    check(!/refs\/heads\/(develop|staging)$/m.test(heads), "trunk: no develop or staging on the local remote");
+    const j = JSON.parse(readFileSync(join(repo, "rachetari.json"), "utf8"));
+    check(j.integration === "main" && j.branches?.staging === false, "trunk: rachetari.json has integration main, staging false");
+  } else check(/refs\/heads\/develop$/m.test(heads), "develop exists on the local remote");
+  if (!optIns) {
+    const extra = ["CHECKLIST.md", "days", "nights", ".github/workflows", "skills"].filter((f) => existsSync(join(repo, f)));
+    check(extra.length === 0, `default install writes no opt-in files (found: ${extra.join(", ") || "none"})`);
+    check(!existsSync(join(home, "machine.json")), "default install writes no machine baseline");
+  }
   check(sh("git", ["rev-parse", "main"], repo).out === sh("git", ["rev-parse", "main"], remote).out, "main untouched on the remote");
 
   // Nothing pre-existing was overwritten.
@@ -181,8 +226,7 @@ function setupRepo(kind, root, home) {
 
   // Safe to re-run: a second pass changes nothing.
   const first = snapshot(repo);
-  writeKit(repo);
-  for (const [script, args] of STEPS) node(script, ...args);
+  install(false);
   apply();
   const second = snapshot(repo);
   const drift = Object.keys({ ...first, ...second }).filter((f) => first[f] !== second[f]);
@@ -192,7 +236,7 @@ function setupRepo(kind, root, home) {
   const wf = existsSync(join(repo, ".github/workflows/ci.yml")) ? "ci.yml" : "ci.kit.yml";
   const wrote = existsSync(join(repo, ".github/workflows", wf));
   // An empty repo has no stack, so no CI template: it runs 0 minutes until it has code.
-  check(wrote === (kind === "existing"), wrote ? `.github/workflows/${wf} written` : "no CI template for a repo with no stack (expected; no `ci` check exists yet)");
+  check(wrote === optIns, wrote ? `.github/workflows/${wf} written` : "no CI template: not picked (the default install)");
   const e = estimateMinutes();
   check(
     DEFAULT_MINUTES_PER_RUN <= MAX_CI_MINUTES,
@@ -224,7 +268,7 @@ export function smoke({ keep = false } = {}) {
   lines.push(`time: ${(ms / 1000).toFixed(1)} s (limit ${MAX_MINUTES} min): ${fast ? "ok" : "FAIL"}`);
   lines.push(fails.length ? `FAILED:\n${fails.map((f) => `  ${f}`).join("\n")}` : "all checks passed");
   lines.push(
-    "Not covered here: real GitHub (see smoke-github.mjs), the interactive steps of SKILL.md (checklist, floorplan, area skills).",
+    "Not covered here: real GitHub (see smoke-github.mjs), the questions and the unscripted opt-ins of SKILL.md (filling the checklist, floorplan, skills library, fit files).",
   );
   return { ok: fails.length === 0, ms, lines, root };
 }

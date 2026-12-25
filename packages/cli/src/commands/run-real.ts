@@ -1,18 +1,23 @@
 import {
   access,
+  appendFile,
   lstat,
+  mkdir,
   readdir,
   readFile,
   symlink,
   unlink,
+  writeFile,
 } from "node:fs/promises";
 import { cpus, freemem, homedir } from "node:os";
+import { dirname } from "node:path";
 
 import {
   createFileStore,
   createGhPrOpener,
   createGitRunner,
   createProcessRunner,
+  createProcessTable,
 } from "@arynbht/rachetari-runner";
 
 import type { RunEnv } from "./run.js";
@@ -48,6 +53,10 @@ export function createRealRunEnv(): RunEnv {
           () => false,
         ),
       readText: (p) => readFile(p, "utf8"),
+      writeText: async (p, text) => {
+        await mkdir(dirname(p), { recursive: true });
+        await writeFile(p, text, "utf8");
+      },
       symlink: (target, path, type) => symlink(target, path, type),
       isLink: (p) =>
         lstat(p).then(
@@ -55,6 +64,10 @@ export function createRealRunEnv(): RunEnv {
           () => false,
         ),
       unlink: (p) => unlink(p),
+      appendText: async (p, text) => {
+        await mkdir(dirname(p), { recursive: true });
+        await appendFile(p, text, "utf8");
+      },
       listDir: (p) =>
         readdir(p).catch((e: NodeJS.ErrnoException) => {
           if (e.code === "ENOENT") return [];
@@ -76,5 +89,6 @@ export function createRealRunEnv(): RunEnv {
     platform: process.platform,
     out: (t) => process.stdout.write(t),
     err: (t) => process.stderr.write(t),
+    procs: createProcessTable(proc),
   };
 }

@@ -174,6 +174,28 @@ describe("the check", () => {
   });
 });
 
+describe("deliver and review (refit 4.15, 4.18)", () => {
+  it("accepts them absent or with a known value, and names any other value", () => {
+    const config = mergeConfig(undefined).config;
+    expect(checkConfig(config)).toEqual([]);
+    expect(checkConfig({ ...config, deliver: "pr", review: "per-card" })).toEqual([]);
+    expect(
+      checkConfig({ ...config, deliver: "ship", review: "later" }).map(
+        (p) => p.split(":")[0],
+      ),
+    ).toEqual(["deliver", "review"]);
+  });
+});
+
+describe("budget.cardUsd (refit 4.19)", () => {
+  it("is optional, and must be dollars above 0 when set", () => {
+    const config = mergeConfig(undefined).config;
+    expect(checkConfig({ ...config, budget: { cardUsd: 2.5 } })).toEqual([]);
+    expect(checkConfig({ ...config, budget: { cardUsd: 0 } })).toEqual(["budget.cardUsd: a dollar amount above 0"]);
+    expect(checkConfig({ ...config, budget: { cardUsd: "2" } })).toEqual(["budget.cardUsd: a dollar amount above 0"]);
+  });
+});
+
 describe("the CLI", () => {
   it("writes nothing with --dry-run and says what it would do", () => {
     const dir = repo();
@@ -259,5 +281,50 @@ describe("agentPermissions and commands (3.12)", () => {
     expect(withLint(["pnpm", "lint"])).toEqual([]);
     expect(withLint("x")).toHaveLength(1);
     expect(withLint([1])).toHaveLength(1);
+  });
+});
+
+describe("integration, agentEnv, commands.setup and commands.e2e (evaluation change 2)", () => {
+  const keys = (extra: Record<string, unknown>) =>
+    checkConfig({ ...currentDefaults(), ...extra }).map((p: string) => p.split(":")[0]);
+
+  it("writes integration: develop by default and accepts main for a trunk-based repo", () => {
+    const dir = repo();
+    run(dir);
+    expect(fileOf(dir).integration).toBe("develop");
+    expect(keys({ integration: "main" })).toEqual([]);
+    expect(keys({ integration: "release/2026" })).toEqual([]);
+    expect(keys({ integration: "-x" })).toEqual(["integration"]);
+    expect(keys({ integration: "a b" })).toEqual(["integration"]);
+    expect(keys({ integration: 3 })).toEqual(["integration"]);
+  });
+
+  it("keeps an owner's integration branch on a re-run", () => {
+    const mine = mergeConfig(undefined).config;
+    mine.integration = "main";
+    const { config, report } = mergeConfig(mine);
+    expect(config.integration).toBe("main");
+    expect(report.kept).toContain("integration");
+  });
+
+  it("accepts agentEnv.pass as plain names; refuses wildcards, bad shapes and API keys", () => {
+    expect(keys({ agentEnv: { pass: ["DATABASE_URL_TEST", "REDIS_URL_TEST"] } })).toEqual([]);
+    expect(keys({ agentEnv: { pass: [] } })).toEqual([]);
+    expect(keys({ agentEnv: { pass: "DATABASE_URL_TEST" } })).toEqual(["agentEnv.pass"]);
+    expect(keys({ agentEnv: ["X"] })).toEqual(["agentEnv.pass"]);
+    expect(checkConfig({ ...currentDefaults(), agentEnv: { pass: ["DATABASE_*", "*"] } })).toEqual([
+      'agentEnv.pass "DATABASE_*": a variable name (letters, digits and _; no wildcards)',
+      'agentEnv.pass "*": a variable name (letters, digits and _; no wildcards)',
+    ]);
+    expect(keys({ agentEnv: { pass: ["ANTHROPIC_API_KEY"] } })).toEqual(["agentEnv.pass ANTHROPIC_API_KEY"]);
+  });
+
+  it("accepts setup as a list of argv lists and e2e as one argv; flags anything else", () => {
+    const setup = [["docker", "compose", "up", "-d"], ["pnpm", "db:migrate:test"]];
+    expect(keys({ commands: { setup, e2e: ["pnpm", "test:e2e"] } })).toEqual([]);
+    expect(keys({ commands: { e2e: [] } })).toEqual([]);
+    expect(keys({ commands: { setup: ["docker", "compose", "up"] } })).toEqual(["commands.setup"]);
+    expect(keys({ commands: { setup: [[]] } })).toEqual(["commands.setup"]);
+    expect(keys({ commands: { e2e: "pnpm test:e2e" } })).toEqual(["commands.e2e"]);
   });
 });

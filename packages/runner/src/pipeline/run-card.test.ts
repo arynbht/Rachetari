@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   claudeJson,
   fakeGit,
+  type GitRule,
   fakePipelineDeps,
   fakeProc,
   ok,
@@ -32,7 +33,7 @@ const reject = JSON.stringify({
   ],
 });
 
-type Rule = Parameters<typeof fakeGit>[0][number];
+type Rule = GitRule;
 const gitRules = (diff = "M\tsrc/a.ts", extra: Rule[] = []): Rule[] => [
   ...extra,
   [(a) => a[0] === "diff", ok(diff)],
@@ -108,6 +109,14 @@ describe("runCard", () => {
     const brief = s.specs.find((x) => x.bin === "claude")?.input ?? "";
     expect(brief).toContain("Card: CARD.md");
     expect(brief).not.toContain("Role rules");
+  });
+
+  it("lists the check commands in the brief, so role files need not name them (F28)", async () => {
+    const s = scenario({});
+    await s.run();
+    const brief = s.specs.find((x) => x.bin === "claude")?.input ?? "";
+    expect(brief).toContain("Checks the runner runs after you:");
+    expect(brief).toMatch(/lint: pnpm(\.cmd)? lint/);
   });
 
   it("a failed check gets one fix round by a fresh builder with the failure tail", async () => {
@@ -227,9 +236,41 @@ describe("runCard", () => {
     ).toEqual(["push -u origin card/c1"]);
   });
 
-  it("refuses a protected base and holds when develop is not checked out", async () => {
-    const a = await scenario({ inp: { base: "main" } }).run();
-    expect(a.outcome).toMatchObject({ reason: "preflight" });
+  it("a migration the card names: no stop, delivered as a PR that names it", async () => {
+    const bodies: string[] = [];
+    const { git } = fakeGit(gitRules("A\tdb/migrations/002.sql"));
+    const { proc } = fakeProc((x) =>
+      x.bin === "claude"
+        ? { stdout: claudeJson({ result: isReviewer(x) ? approve : "built" }) }
+        : {},
+    );
+    const r = await runCard(
+      fakePipelineDeps(git, proc, {
+        prs: {
+          open: (a) => {
+            bodies.push(a.body);
+            return Promise.resolve({ ok: true as const, url: "u" });
+          },
+        },
+      }),
+      {
+        ...input,
+        filesInScope: ["db/migrations/002.sql"],
+        config: { riskPaths: { migrations: ["**/migrations/**"] } },
+      },
+    );
+    expect(r.outcome).toEqual({ kind: "pr-opened", url: "u" });
+    expect(bodies[0]).toContain("- migration: db/migrations/002.sql");
+  });
+
+  it("opens a PR on a protected base and holds when develop is not checked out", async () => {
+    const m = scenario({ inp: { base: "main" } });
+    const a = await m.run();
+    expect(a.outcome).toMatchObject({ kind: "pr-opened" });
+    expect(m.calls.some((c) => c.args.includes("--no-ff"))).toBe(false);
+    expect(
+      m.calls.filter((c) => c.args[0] === "push").map((c) => c.args.join(" ")),
+    ).toEqual(["push -u origin card/c1"]);
     const s = scenario({
       git: [[(a) => a[1] === "--abbrev-ref", ok("feature\n")], ...gitRules()],
     });
@@ -256,5 +297,237 @@ describe("runCard", () => {
     });
     await s.run();
     expect(sub(s.calls, "commit").length).toBeGreaterThan(0);
+  });
+});
+
+describe("runCard outcome classes (dinner test)", () => {
+  it("a review block gets one fix round by a fresh builder with the findings, then a fresh review", async () => {
+    let reviews = 0;
+    const s = scenario({
+      claude: (x) =>
+        isReviewer(x)
+          ? {
+              stdout: claudeJson({
+                result: (reviews += 1) === 1 ? reject : approve,
+              }),
+            }
+          : undefined,
+    });
+    const r = await s.run();
+    expect(r.outcome.kind).toBe("merged");
+    expect(r.fixRounds).toBe(1);
+    expect(r.fixRoundKinds).toEqual(["review"]);
+    expect(r.agents.map((a) => a.role)).toEqual([
+      "builder",
+      "reviewer",
+      "builder",
+      "reviewer",
+    ]);
+    const fix = s.specs.filter((x) => x.bin === "claude")[2]?.input ?? "";
+    expect(fix).toContain("Fix round (review)");
+    expect(fix).toContain("src/a.ts:1: bug (vitest a fails)");
+  });
+
+  it("a second review block holds the card", async () => {
+    const s = scenario({ reviewer: reject });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "review-blocked" });
+    expect(r.fixRoundKinds).toEqual(["review"]);
+    expect(r.agents.filter((a) => a.role === "reviewer")).toHaveLength(2);
+  });
+
+  it("a check fix round and a review fix round are separate, one each", async () => {
+    let reviews = 0;
+    const s = scenario({
+      checkFails: [1],
+      claude: (x) =>
+        isReviewer(x)
+          ? {
+              stdout: claudeJson({
+                result: (reviews += 1) === 1 ? reject : approve,
+              }),
+            }
+          : undefined,
+    });
+    const r = await s.run();
+    expect(r.outcome.kind).toBe("merged");
+    expect(r.fixRoundKinds).toEqual(["check", "review"]);
+  });
+
+  it("a file outside Files in scope holds at once, naming the path, with no fix round", async () => {
+    const s = scenario({ git: gitRules("M\tsrc/a.ts\nM\tdocs/other.md") });
+    const r = await s.run();
+    expect(r.outcome).toEqual({
+      kind: "held",
+      reason: "out-of-scope",
+      detail: "outside Files in scope: docs/other.md",
+    });
+    expect(r.agents).toHaveLength(1);
+  });
+
+  it("evidence and screenshot folders are always in scope", async () => {
+    const s = scenario({
+      git: gitRules(
+        "M\tsrc/a.ts\nA\tdocs/ui-shots/c1/today-after.png\nA\te2e/screenshots/x.png",
+      ),
+    });
+    expect((await s.run()).outcome.kind).toBe("merged");
+  });
+
+  it("non-blocking findings never hold; they go in the PR body as notes", async () => {
+    const withNote = JSON.stringify({
+      approved: true,
+      findings: [
+        {
+          severity: "note",
+          where: "src/a.ts:3",
+          text: "name could be clearer",
+        },
+      ],
+    });
+    const { git } = fakeGit(gitRules());
+    const { proc } = fakeProc((x) =>
+      x.bin === "claude"
+        ? { stdout: claudeJson({ result: isReviewer(x) ? withNote : "built" }) }
+        : {},
+    );
+    const bodies: string[] = [];
+    const r = await runCard(
+      fakePipelineDeps(git, proc, {
+        prs: {
+          open: (a) => {
+            bodies.push(a.body);
+            return Promise.resolve({ ok: true as const, url: "u" });
+          },
+        },
+      }),
+      { ...input, gate: "needs-you" },
+    );
+    expect(r.outcome).toEqual({ kind: "pr-opened", url: "u" });
+    expect(r.notes).toEqual(["src/a.ts:3: name could be clearer"]);
+    expect(bodies[0]).toContain("Notes from review (not blocking):");
+    expect(bodies[0]).toContain("- src/a.ts:3: name could be clearer");
+  });
+});
+
+describe("runCard builder questions", () => {
+  it("a builder that stops to ask holds the card as a question, before checks or review", async () => {
+    const s = scenario({
+      claude: (x) =>
+        isReviewer(x)
+          ? undefined
+          : {
+              stdout: claudeJson({
+                result:
+                  "A1 UNTESTED\nSTOPPED: the card needs date-fns, a new dependency",
+              }),
+            },
+    });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({
+      kind: "held",
+      reason: "builder-question",
+    });
+    expect((r.outcome as { detail: string }).detail).toContain(
+      "the card needs date-fns, a new dependency",
+    );
+    expect(r.agents.map((a) => a.role)).toEqual(["builder"]);
+    expect(s.specs.filter((x) => x.bin !== "claude")).toHaveLength(0);
+  });
+});
+
+describe("runCard budget.cardUsd (refit 4.19)", () => {
+  const withBudget = (cardUsd: number, spentUsd?: number) =>
+    scenario({
+      inp: {
+        config: { ...input.config, budget: { cardUsd } },
+        ...(spentUsd !== undefined ? { spentUsd } : {}),
+      },
+    });
+
+  it("holds before the review when the builder alone passes the budget", async () => {
+    const s = withBudget(0.2);
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "over-budget" });
+    expect(r.agents.map((a) => a.role)).toEqual(["builder"]);
+    expect(s.calls.some((c) => c.args.includes("--no-ff"))).toBe(false);
+  });
+
+  it("holds after the review when builder and reviewer together pass it", async () => {
+    const r = await withBudget(0.3).run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "over-budget" });
+    expect(r.agents.map((a) => a.role)).toEqual(["builder", "reviewer"]);
+  });
+
+  it("counts what the card already spent in this run", async () => {
+    const r = await withBudget(0.3, 0.1).run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "over-budget" });
+    expect(r.agents.map((a) => a.role)).toEqual(["builder"]);
+  });
+
+  it("merges as usual within the budget", async () => {
+    const r = await withBudget(1).run();
+    expect(r.outcome).toEqual({ kind: "merged", sha: "sha1" });
+  });
+});
+
+describe("runCard on a fast-lane card, and a review sized to the diff", () => {
+  const numstat = (text: string): Rule => [
+    (a) => a[0] === "diff" && a[1] === "--numstat",
+    ok(text),
+  ];
+  const fastScenario = (stat: string) => {
+    const { git, calls } = fakeGit(gitRules("M\tsrc/a.ts", [numstat(stat)]));
+    const { proc, specs } = fakeProc((s) =>
+      s.bin === "claude"
+        ? { stdout: claudeJson({ result: isReviewer(s) ? approve : "built" }) }
+        : {},
+    );
+    const written: string[] = [];
+    const deps = fakePipelineDeps(git, proc);
+    deps.fs = {
+      ...deps.fs,
+      writeText: (p) => {
+        written.push(p);
+        return Promise.resolve();
+      },
+    };
+    const run = () =>
+      runCard(deps, {
+        ...input,
+        cardId: "F-1",
+        cardPath: "cards/F-1.md",
+        filesInScope: ["**"],
+        fast: { cardText: "the card" },
+      });
+    const reviewerModel = () => {
+      const r = specs.find(isReviewer);
+      return r?.args[(r?.args.indexOf("--model") ?? -2) + 1];
+    };
+    return { run, calls, written, reviewerModel };
+  };
+
+  it("commits the card first, then merges a small change reviewed by the lighter model", async () => {
+    const s = fastScenario("4\t1\tsrc/a.ts\n60\t0\tcards/F-1.md\n");
+    const r = await s.run();
+    expect(s.written[0]).toMatch(/cards[\\/]F-1\.md$/);
+    expect(
+      s.calls.some(
+        (c) => c.args.join(" ") === "commit -m card F-1: fast-lane card",
+      ),
+    ).toBe(true);
+    expect(r.outcome).toEqual({ kind: "merged", sha: "sha1" });
+    expect(s.reviewerModel()).toBe("sonnet");
+  });
+
+  it("sends a change past the fast lane to the owner as a PR, saying why", async () => {
+    const s = fastScenario("70\t5\tsrc/a.ts\n");
+    const r = await s.run();
+    expect(r.outcome).toEqual({
+      kind: "pr-opened",
+      url: "https://example.test/pr/1",
+    });
+    expect(r.notes?.[0]).toContain("left the fast lane: 75 lines in 1 files");
+    expect(s.reviewerModel()).toBe("opus");
   });
 });

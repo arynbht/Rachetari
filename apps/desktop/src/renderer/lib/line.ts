@@ -1,5 +1,5 @@
 // The line's limits: how many cards each stage may hold at once, as
-// docs/queue-2026-11-25.md §The line sets them ("Limits (owner, 2026-11-25,
+// docs/archive/queue-2026-11-25.md §The line sets them ("Limits (owner, 2026-11-25,
 // widened)"). The Tasks board shows each stage's load against them. Change
 // them here when the line's limits change.
 

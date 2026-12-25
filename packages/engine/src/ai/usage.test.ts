@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 async function repo(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "rivetari-usage-"));
+  const dir = await mkdtemp(join(tmpdir(), "rachetari-usage-"));
   made.push(dir);
   await mkdir(join(dir, ".rivetari"), { recursive: true });
   return dir;

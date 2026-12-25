@@ -18,7 +18,7 @@ import {
   appendUsage,
   type Effort,
   estimateCost,
-} from "@arynbht/rivetari-engine";
+} from "@arynbht/rachetari-engine";
 import { z } from "zod";
 
 import type { Card } from "../task/card.js";

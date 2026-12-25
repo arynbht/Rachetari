@@ -1,21 +1,32 @@
 import type { Finding, FindingSeverity, Verdict } from "./types.js";
 
-const WHERE = /^[^\s:]+:\d+$/;
+const WHERE = /^[^\s:]+:\d+(?:-\d+)?$/;
 
-function extractJson(text: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-  const candidate =
-    fenced?.[1] ?? text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+const parse = (text: string): unknown => {
   try {
-    return JSON.parse(candidate);
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
+};
+
+/**
+ * The verdict is the last fenced block that parses as JSON (a reviewer may quote
+ * command output in other blocks first), else the text between the first `{` and the
+ * last `}`.
+ */
+function extractJson(text: string): unknown {
+  const blocks = [...text.matchAll(/```[a-z]*\s*([\s\S]*?)```/g)];
+  for (const b of blocks.reverse()) {
+    const json = parse(b[1] ?? "");
+    if (json && typeof json === "object") return json;
+  }
+  return parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
 }
 
 /**
- * A blocking finding needs `file:line` and a failing test or command; without both it
- * is downgraded to a note (plan 4.2 step 5). Returns the finding and whether it was downgraded.
+ * A blocking finding needs `file:line` (or `file:12-20`) and a failing test or command; without both it
+ * is downgraded to a note. Returns the finding and whether it was downgraded.
  */
 export function normalizeFinding(
   raw: unknown,
@@ -44,6 +55,10 @@ export function normalizeFinding(
  * Reads the reviewer's answer: JSON `{ "approved": boolean, "findings": [...] }`.
  * The verdict is stamped with `sha`, the commit the runner gave the reviewer, not any
  * sha the reviewer wrote. Unreadable output is `undefined` (the card is held).
+ * `approved` is recomputed: true exactly when no proven blocking finding is left, so a
+ * reviewer that rejects with notes only is approved, and one that approves while
+ * listing a proven blocking finding is not. A rejection with no findings at all is
+ * unreadable.
  */
 export function parseVerdict(text: string, sha: string): Verdict | undefined {
   const json = extractJson(text) as Record<string, unknown> | undefined;
@@ -59,10 +74,9 @@ export function parseVerdict(text: string, sha: string): Verdict | undefined {
         }
       : rest;
   });
-  const blocking = findings.some((f) => f.severity === "blocking");
-  // A rejection with no finding at all says nothing the runner can act on.
   if (!json.approved && findings.length === 0) return undefined;
-  // Only a proven blocking finding blocks; a rejection whose findings were all
-  // downgraded to notes passes, as the plan says.
-  return { sha, approved: !blocking, findings };
+  const hasProvenBlockingFinding = findings.some(
+    (f) => f.severity === "blocking",
+  );
+  return { sha, approved: !hasProvenBlockingFinding, findings };
 }

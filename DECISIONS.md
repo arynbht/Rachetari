@@ -223,3 +223,102 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
   hand steps are written in `docs/kit-trial-2026-11-25.md`, and they touch only the
   scratch repo.
 - **Reverse:** n/a (a trial record).
+
+## D-20 · owner, 2026-12-21 · Design skills that ship hooks
+
+- **Question:** The design skills that set the owner's bar (impeccable, Emil design-eng,
+  taste, hallmark) ship hooks or hook installers, and the skill scan blocked them, so
+  cards had only mechanical checks and looked generic (postmortem failing 1).
+- **Options:** (a) allow-list those skills, hooks included; (b) install their text
+  without the hooks.
+- **Chose:** (b), the lightweight one. A skill is vendored as its `SKILL.md` and its
+  plain reference files only. No hook declaration, hook installer, install script or
+  remote script is copied, run or allow-listed, so nothing runs on its own. A skill
+  whose instructions need its hook to work is shelved with the reason.
+- **Reverse:** allow-list a named skill's hook in `.claude/settings.json` (agent config).
+
+## D-21 · owner, 2026-12-21 · Which pstack lessons to take, and doing them now
+
+- **Question:** pstack (michael-denyer/pstack-claude) has 74 skills, 22 playbooks and 4
+  agents. Which are worth taking into Rachetari, and when?
+- **Options:** (a) list them all, refine to what fits this project, and work through the
+  refined list now; (b) list only, owner picks later.
+- **Chose:** (a). The owner: "I want a full list of PSTACK items that are helpful, and
+  then a more refined list of what would be helpful for this project. Then, start
+  working through everything". Both lists are in `docs/pstack-lessons.md` §2 and §3;
+  the refined list was done in its order on 2026-12-21. Wiring `NOW.md` and `/pickup`
+  into `CLAUDE.md` (agent config) was taken as covered by "start working through
+  everything", since it is item 1 of that list.
+- **Reverse:** revert the commits named in §3; `NOW.md` and `/pickup` go with
+  `cbbceeb`.
+
+## D-22 · owner, 2026-12-21 · The Rivetari rename, contract included
+
+- **Question:** The names left from Rivetari were all contract: the npm package names,
+  the `rivetari` bin, the judge's `.rivetari/` state, its PR-comment marker and heading,
+  `refs/rivetari/*` and `RIVETARI_CALL_TIMEOUT_MINUTES` (refit 1.7, "needs you").
+- **Options:** (a) rename them as one change that still reads the old names; (b) keep
+  them.
+- **Chose:** (a). The owner: "Do the rename." Packages are `@arynbht/rachetari`,
+  `-engine` and `-runtime`; the bin is `rachetari`. The judge writes
+  `<!-- rachetari-judge-review` and reads both markers; banned patterns and the usage
+  log move to `.rachetari/`, the old files are still read; both state folders are
+  protected. History (cards, inventory, `EXTRACTED.md`, older decisions) keeps the old
+  name. `/setup` git-ignores `.rachetari/`, so a committed `.rachetari/banned.json`
+  needs `git add -f` (nothing writes one today).
+- **Reverse:** revert the rename commit; the old names are still read, so nothing
+  written under the new ones is needed by older code.
+
+## D-23 · owner, 2026-12-21 · The runner's role files get their own names
+
+- **Question:** The runner read `.claude/agents/builder.md` and `reviewer.md`. In this
+  repo `builder.md` is the manual line's (foreman, drafter, inspector, builder), and
+  there was no `reviewer.md`, so `rachetari run` could not drive this repo. Any repo
+  with its own `builder` subagent has the same clash.
+- **Options:** (a) rename the manual line's files; (b) give the runner its own names.
+- **Chose:** (b). The owner: "Work out the role files." The kit installs
+  `.claude/agents/rachetari-builder.md` and `rachetari-reviewer.md` (frontmatter names
+  `rachetari-builder`, `rachetari-reviewer`); the runner reads `rachetari-<role>.md`
+  and falls back to `<role>.md` for repos set up earlier. This repo carries both as
+  byte copies of the kit, checked by `kit/repo-sync.test.ts`. The manual line is
+  unchanged.
+- **Reverse:** point `readRoleFile` (`packages/runner/src/pipeline/run-card.ts`) and
+  `kit/install.mjs` back at `<role>.md`.
+
+## D-24 · owner, 2026-12-21 · The lint, test and format config changes stay
+
+- **Question:** This branch changed lint, test and format config, which the rules say
+  needs the owner: worktree ignores in eslint, vitest and prettier; eslint
+  `reportUnusedDisableDirectives: "error"`; vitest including `.claude/hooks/*.test.ts`;
+  `.prettierignore` skipping the kit's byte copies.
+- **Chose:** keep all four. The owner: "Do what you think best on config changes."
+  - Worktree ignores: `.claude/worktrees/` holds whole copies of the repo; without the
+    ignore, lint and tests run each file once per worktree. The kit asks target repos
+    for the same lines.
+  - Unused disable directives fail lint: a suppression that silences nothing is a
+    stale excuse (`/no-comments`). Lint was clean when it landed.
+  - The hook tests run with the suite; `.claude/rules/enforcement.md` relies on them.
+  - The kit copies (`.claude/skills/**`, `.claude/agents/rachetari-*.md`, `CLAUDE.md`)
+    must stay byte-identical to `kit/**`, which prettier already skips; rewrapping
+    them would fail `kit/repo-sync.test.ts`.
+- **Reverse:** remove the lines from `eslint.config.js`, `vitest.config.ts` and
+  `.prettierignore`.
+
+## D-25 · owner, 2026-12-21 · /plan starts from a floorplan map; the shell keeps it, drops the extras
+
+- **Question:** The floorplan plugin was shelved (S-05), and the review called the
+  shell's extras overbearing. The owner: "We can remove the desktop extras, but I would
+  still like to have a place to see Floorplan" and "in the plan command, is it possible
+  to first run Floorplan to create a picture in a currently in-progress repo, and so set
+  up everything from that understanding?"
+- **Chose:**
+  - `/plan` step 0 runs `plan.mjs map`: no map in a repo with code, it offers to build
+    one with `/floorplan`; a stale map is refreshed; a fresh one is used; a blueprint
+    outlines the cards. Cards are then named from `floorplan/query.mjs`, one part each
+    where possible. `/setup` drafts the fit files from the map when it drew one.
+  - The plugin stays outside the repo (not vendored); without it, both skills say so and
+    work from the code as before.
+  - The shell keeps the Map tab (the floorplan view) and drops the live dev shell,
+    Mermaid and the Settings page; the theme is a sidebar button.
+- **Reverse:** drop step 0 from `kit/setup/templates/skills/plan/SKILL.md` and the
+  `map` subcommand from `plan.mjs`; revert the desktop commit.

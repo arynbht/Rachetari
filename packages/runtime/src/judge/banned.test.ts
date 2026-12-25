@@ -93,7 +93,7 @@ describe("banned patterns", () => {
   });
 
   it("reads the list from the working copy or from a commit", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "rivetari-banned-"));
+    const dir = await mkdtemp(join(tmpdir(), "rachetari-banned-"));
     made.push(dir);
     const git = simpleGit(dir);
     await git.init(["-b", "main"]);

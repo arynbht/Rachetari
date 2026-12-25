@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { checklistLine, run, worktreePath, worktreeRoot } from "./worktrees.mjs";
+import { checklistLine, ignoreRunnerState, run, worktreePath, worktreeRoot } from "./worktrees.mjs";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -79,5 +79,26 @@ describe("ignore entries", () => {
   it("appends to a legacy .eslintignore", () => {
     const dir = repo({ ".eslintignore": "dist\n" });
     expect(run(dir).wrote).toEqual([".eslintignore"]);
+  });
+});
+
+describe("runner state stays out of git (trial F7)", () => {
+  it("adds .rachetari/ to .gitignore once, keeping its lines", () => {
+    const dir = repo({ ".gitignore": "node_modules/" });
+    expect(ignoreRunnerState(dir)).toBe(true);
+    expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("node_modules/\n.rachetari/\n");
+    expect(ignoreRunnerState(dir)).toBe(false);
+  });
+  it("creates .gitignore when there is none, and accepts an existing /.rachetari line", () => {
+    const dir = repo({});
+    ignoreRunnerState(dir);
+    expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe(".rachetari/\n");
+    const other = repo({ ".gitignore": "/.rachetari\n" });
+    expect(ignoreRunnerState(other)).toBe(false);
+  });
+  it("dry run writes nothing", () => {
+    const dir = repo({ ".gitignore": "dist\n" });
+    expect(ignoreRunnerState(dir, { dryRun: true })).toBe(true);
+    expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe("dist\n");
   });
 });

@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { AiClient, CompleteParams } from "@arynbht/rivetari-engine";
+import type { AiClient, CompleteParams } from "@arynbht/rachetari-engine";
 import { simpleGit } from "simple-git";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -85,7 +85,7 @@ describe("R-3: criteria tier 1 settles", () => {
 
 describe("R-3: tier 1 in the review", { timeout: 30_000 }, () => {
   it("shows the reviewer tier 1 and settles a lint/typecheck criterion as met", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "rivetari-r3-"));
+    const dir = await mkdtemp(join(tmpdir(), "rachetari-r3-"));
     made.push(dir);
     const git = simpleGit(dir);
     await git.init(["-b", "main"]);

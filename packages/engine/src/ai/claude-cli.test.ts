@@ -48,9 +48,11 @@ describe("parseClaudeJson", () => {
 
 describe("claudeCliTransport", () => {
   it("passes the prompt on stdin and the model/system as args", async () => {
-    const run = vi.fn(() =>
-      Promise.resolve(JSON.stringify({ result: "ok", usage: {}, model: "m" })),
-    );
+    const run = vi
+      .fn<(args: string[], input?: string) => Promise<string>>()
+      .mockResolvedValue(
+        JSON.stringify({ result: "ok", usage: {}, model: "m" }),
+      );
     const transport = claudeCliTransport({ run });
     const result = await transport.create(
       {
@@ -92,7 +94,7 @@ describe("claudeCliTransport", () => {
     const [args] = run.mock.calls[0]!;
     expect(args).toEqual(expect.arrayContaining(LOCKED_DOWN_ARGS));
     expect(args[args.indexOf("--tools") + 1]).toBe("");
-    expect(seenCwd).toContain("rivetari-claude-");
+    expect(seenCwd).toContain("rachetari-claude-");
     // The scratch directory is gone afterwards.
     await expect(readdir(seenCwd as string)).rejects.toThrow();
   });

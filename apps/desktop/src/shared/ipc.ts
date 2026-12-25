@@ -7,7 +7,6 @@ import { z } from "zod";
 
 /** Allow-listed channel names. The preload exposes exactly these. */
 export const IpcChannel = {
-  Ping: "app:ping",
   ReposList: "repos:list",
   ReposAdd: "repos:add",
   ReposRemove: "repos:remove",
@@ -38,7 +37,7 @@ export const IpcChannel = {
   MapGet: "map:get",
   /** Push channel (main → renderer): requests the map's session cancelled. */
   MapBlocked: "map:blocked",
-  /** The shell's own state for the header: the live shell and the repo's fetch. */
+  /** The shell's own state for the header: the repo's background fetch. */
   ShellStatus: "shell:status",
   /** Push channel (main → renderer): the shell's status after a change. */
   ShellStatusUpdate: "shell:statusUpdate",
@@ -58,16 +57,6 @@ export const IpcChannel = {
 } as const;
 
 export type IpcChannelName = (typeof IpcChannel)[keyof typeof IpcChannel];
-
-// app:ping — a smoke round-trip proving the typed, validated bridge works.
-export const PingResponse = z.object({
-  reply: z.string(),
-  version: z.string(),
-});
-export type PingResponse = z.infer<typeof PingResponse>;
-
-export const PingRequest = z.object({ message: z.string().min(1).max(200) });
-export type PingRequest = z.infer<typeof PingRequest>;
 
 // Repos — local repo folders the user has added (persisted in userData).
 export const RepoEntry = z.object({
@@ -424,7 +413,7 @@ export type ChecklistView = z.infer<typeof ChecklistView>;
 
 export const ChecklistRequest = z.object({ repoPath: z.string().min(1) });
 
-// Docs — the repo's Markdown files, shown in History and rendered (with Mermaid).
+// Docs — the repo's Markdown files, shown in History and rendered.
 export const DocEntry = z.object({ path: z.string(), name: z.string() });
 export type DocEntry = z.infer<typeof DocEntry>;
 export const DocList = z.array(DocEntry);
@@ -503,19 +492,9 @@ export const MapBlocked = z.object({
 });
 export type MapBlocked = z.infer<typeof MapBlocked>;
 
-// Shell status — what the header says about the shell itself: the commit the
-// live shell runs and whether it's behind develop (from RACHETARI_LIVE_STATUS),
-// and the background fetch of the repo on show.
+// Shell status — what the header says about the shell itself: the background
+// fetch of the repo on show.
 export const ShellStatus = z.object({
-  /** Only when the shell runs live (T-0030), else null. */
-  live: z
-    .object({
-      /** The running commit, short (7). */
-      running: z.string(),
-      /** Why the live shell is behind develop, or null when it isn't. */
-      behind: z.string().nullable(),
-    })
-    .nullable(),
   /** The repo on show's background fetch, or null with no repo on show. */
   fetch: z
     .object({

@@ -10,6 +10,7 @@ import {
   V1_OPTIONAL_HEADINGS,
   V2_HEADINGS,
   V2_KEYS,
+  V2_OPTIONAL_KEYS,
 } from "./format.js";
 import { type Card, type Issue, listItems, parseCard } from "./parse.js";
 
@@ -54,7 +55,7 @@ function checkFrontmatter(r: Report) {
   if (fm.format !== undefined && fm.format !== "2")
     r.err("format", `format must be 2, got "${fm.format}"`);
   for (const key of Object.keys(fm))
-    if (!oneOf(V2_KEYS, key))
+    if (!oneOf(V2_KEYS, key) && !oneOf(V2_OPTIONAL_KEYS, key))
       r.warn("frontmatter-unknown", `unknown frontmatter key "${key}:"`);
   if (fm.id && r.card.id && fm.id !== r.card.id)
     r.err(

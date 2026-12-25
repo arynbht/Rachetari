@@ -4,7 +4,8 @@
 // never inside the repo. Claude Code's own `.claude/worktrees/` goes in the ignore
 // lists of prettier, eslint and vitest. Plain ignore files are appended to; code
 // configs (eslint.config.*, vitest.config.*) are never edited: a missing entry is
-// named on a checklist line for the owner. Described in worktrees.md beside this file.
+// named on a checklist line for the owner. The runner's state folder `.rachetari/` goes
+// in `.gitignore` (trial F7). Described in worktrees.md beside this file.
 // Usage: node worktrees.mjs [<repo dir>] [--dry-run]
 //        node worktrees.mjs [<repo dir>] --path <card-id>   (prints the worktree path)
 // Exit: 0 all in place; 1 in place except what the checklist line names;
@@ -65,15 +66,26 @@ function hasPrettier(dir) {
 }
 
 /** Appends the entry to an ignore file (creating it); true when it wrote. */
-function ensureLine(file, dryRun) {
+function ensureLine(file, dryRun, entry = IGNORE_ENTRY) {
   const text = existsSync(file) ? read(file) : "";
-  if (text.split(/\r?\n/).some((l) => l.trim().replace(/^\//, "") === IGNORE_ENTRY || l.trim() === MARKER)) return false;
+  const bare = entry.replace(/\/$/, "");
+  if (text.split(/\r?\n/).some((l) => l.trim().replace(/^\//, "") === entry || l.trim().replace(/^\//, "") === bare)) {
+    return false;
+  }
   if (!dryRun) {
     const lead = text === "" || text.endsWith("\n") ? "" : "\n";
-    if (text === "") writeFileSync(file, `${IGNORE_ENTRY}\n`);
-    else appendFileSync(file, `${lead}${IGNORE_ENTRY}\n`);
+    if (text === "") writeFileSync(file, `${entry}\n`);
+    else appendFileSync(file, `${lead}${entry}\n`);
   }
   return true;
+}
+
+/** The runner's state folder (run.json, reports, events): never committed (trial F7). */
+export const STATE_ENTRY = ".rachetari/";
+
+/** Adds `.rachetari/` to the repo's `.gitignore` (creating it); true when it wrote. */
+export function ignoreRunnerState(dir, { dryRun = false } = {}) {
+  return ensureLine(join(dir, ".gitignore"), dryRun, STATE_ENTRY);
 }
 
 /**
@@ -127,6 +139,8 @@ if (isMain) {
     const result = run(dir, { dryRun });
     for (const f of result.wrote) console.log(`${dryRun ? "would add to" : "added to"} ${f}: ${IGNORE_ENTRY}`);
     if (result.wrote.length === 0) console.log("ignore files already have the entry or aren't used");
+    const state = ignoreRunnerState(dir, { dryRun });
+    console.log(state ? `${dryRun ? "would add to" : "added to"} .gitignore: ${STATE_ENTRY}` : `.gitignore already has ${STATE_ENTRY}`);
     console.log(`checklist (${SECTION}): ${checklistLine(result)}`);
     process.exit(result.missing.length ? 1 : 0);
   } catch (e) {

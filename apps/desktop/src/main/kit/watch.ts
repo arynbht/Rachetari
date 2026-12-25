@@ -1,7 +1,13 @@
-// A repo's kit files, read whole on each tick: the watcher the Now hub polls
-// with. It only reads (through the file source) and never fetches; it tells
-// its listener when what it read changed, or when a read failed.
+// A repo's kit files: the watcher the Now hub polls with. Each tick reads a
+// cheap fingerprint and reads the kit whole only when that changed (or every
+// FULL_READ_EVERY ticks, to be safe). It only reads (through the file source)
+// and never fetches; it tells its listener when what it read changed, or when a
+// read failed.
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+
 import type { DisplayBranch } from "../../shared/ipc";
+import { git } from "./git-run";
 import {
   displayBranch,
   type DoneCard,
@@ -60,6 +66,29 @@ export async function readKit(repo: string): Promise<KitSnapshot> {
   return { cards, display, backlog, done, nights, skills, events, map };
 }
 
+/**
+ * Everything readKit's answer can depend on, cheaply: every ref and HEAD (all
+ * the git reads), and the two working-tree reads (the checked-out CARD.md and
+ * the floorplan map). Equal fingerprints mean an equal kit.
+ */
+export async function kitFingerprint(repo: string): Promise<string> {
+  const fileMark = (path: string) =>
+    stat(join(repo, path)).then(
+      (s) => `${s.size}:${s.mtimeMs}`,
+      () => "none",
+    );
+  const [refs, head, card, map] = await Promise.all([
+    git(repo, ["for-each-ref", "--format=%(objectname) %(refname)"]),
+    git(repo, ["symbolic-ref", "-q", "HEAD"]).catch(() => "detached"),
+    fileMark("CARD.md"),
+    fileMark(join("floorplan", "index.html")),
+  ]);
+  return [refs, head, card, map].join("\n");
+}
+
+/** A full read every this many ticks, even when the fingerprint held. */
+export const FULL_READ_EVERY = 10;
+
 export type KitEvent =
   | { kind: "snapshot"; snapshot: KitSnapshot }
   | { kind: "error"; message: string };
@@ -73,28 +102,48 @@ export interface KitWatcher {
 export type WatchRepo = (
   repo: string,
   onEvent: (event: KitEvent) => void,
-  options: { intervalMs: number },
+  options: {
+    intervalMs: number;
+    /** For tests; production uses kitFingerprint and readKit. */
+    fingerprint?: (repo: string) => Promise<string>;
+    read?: (repo: string) => Promise<KitSnapshot>;
+  },
 ) => KitWatcher;
 
 /**
- * Read `repo` now and every `intervalMs`, telling `onEvent` the first read and
- * then only what changed. A failed read is told once until it changes.
+ * Read `repo` now and check it every `intervalMs`, telling `onEvent` the first
+ * read and then only what changed. A tick whose fingerprint matches the last
+ * full read skips the read, except every FULL_READ_EVERY ticks. A failed read
+ * is told once until it changes.
  */
-export const watchRepo: WatchRepo = (repo, onEvent, { intervalMs }) => {
+export const watchRepo: WatchRepo = (
+  repo,
+  onEvent,
+  { intervalMs, fingerprint = kitFingerprint, read = readKit },
+) => {
   let stopped = false;
   let last = "";
+  let lastMark: string | null = null;
+  let sinceFull = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running: Promise<void> = Promise.resolve();
 
   const tick = async (): Promise<void> => {
     try {
-      const snapshot = await readKit(repo);
+      const mark = await fingerprint(repo).catch(() => null);
+      sinceFull += 1;
+      if (mark !== null && mark === lastMark && sinceFull < FULL_READ_EVERY)
+        return;
+      sinceFull = 0;
+      const snapshot = await read(repo);
+      lastMark = mark;
       const said = JSON.stringify(snapshot);
       if (!stopped && said !== last) {
         last = said;
         onEvent({ kind: "snapshot", snapshot });
       }
     } catch (err) {
+      lastMark = null;
       const message = err instanceof Error ? err.message : String(err);
       const said = `error:${message}`;
       if (!stopped && said !== last) {

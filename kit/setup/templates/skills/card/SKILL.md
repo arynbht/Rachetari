@@ -18,11 +18,15 @@ Request: $ARGUMENTS
    branch `card/<id>` from the integration branch (`develop` or its like; the default
    branch when there is none) and push it at once. If the push is refused because the
    branch exists, take the next id and try again.
-   Write `CARD.md` on that branch from the template in `cards/TEMPLATE.md`. Fill
+   Write `CARD.md` on that branch from the template in `cards/TEMPLATE.md`: fill the
+   frontmatter (`id`, `branch`, `created`, `source`, and `risk`: `needs-you` when it
+   touches a risk path, else `low`), and list what the card takes as given under
+   "Assumptions" (`- none` when nothing). Fill
    "Out of scope" with the two or three adjacent things most likely to tempt a session.
    Under "Skills", propose at most three from `skills/INDEX.md` that match the files and
    the criteria, each with a reason. Propose none if nothing clearly fits.
-6. If the work needs more than about five files or five criteria, propose splitting it and
-   put the remainder in "Next up".
-7. Leave the status as `draft` and `Held by:` as `nobody`, commit and push the card, and
+6. A card may be a vertical slice (a migration, schema, route, component and their
+   tests). If the work needs more than about ten files, five criteria or 300 lines,
+   propose splitting it and put the remainder in "Next up".
+7. Leave `status: draft` and `held_by: nobody`, commit and push the card, and
    show it to me. I change it to `ready`.

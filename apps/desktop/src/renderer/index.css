@@ -108,9 +108,6 @@
   .doc-prose pre code {
     @apply bg-transparent p-0;
   }
-  .doc-prose pre.mermaid {
-    @apply flex justify-center bg-transparent;
-  }
   .doc-prose table {
     @apply my-3 w-full border-collapse text-xs;
   }

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { CardRunInput, GitResult } from "@arynbht/rachetari-runner";
 
+import { parseCard, validateCard } from "@arynbht/rachetari-card";
+
+import { fastCard, runFast } from "./fast.js";
 import { card } from "./fixtures.js";
 import { type RunEnv, type RunFlags, runRun } from "./run.js";
 
@@ -11,6 +14,8 @@ const RJ = {
   version: 1,
   reviewBudget: { linesPerRun: 1500, cardsPerRun: 5, minutesPerDay: 45 },
   riskPaths: { auth: ["**/auth/**"] },
+  // These tests drive the per-card seam; the judge-at-end path has its own tests.
+  review: "per-card",
 };
 
 function setup(
@@ -20,6 +25,7 @@ function setup(
     preflightOk?: boolean;
   } = {},
 ) {
+  const mergedIds = new Set<string>();
   const files = new Map<string, string>(
     Object.entries({
       "/r/app/rachetari.json": JSON.stringify(o.rj ?? RJ),
@@ -54,9 +60,15 @@ function setup(
     git: {
       run: (a) => {
         gitCalls.push(a.join(" "));
-        return Promise.resolve(
-          a[0] === "rev-parse" ? { ...ok, stdout: "develop\n" } : ok,
-        );
+        if (a[0] === "rev-parse")
+          return Promise.resolve({ ...ok, stdout: "develop\n" });
+        if (a[0] === "cat-file") return Promise.resolve({ ...ok, code: 1 });
+        if (
+          a[0] === "log" &&
+          [...mergedIds].some((id) => a.join(" ").includes(`card/${id}(`))
+        )
+          return Promise.resolve({ ...ok, stdout: "abc\n" });
+        return Promise.resolve(ok);
       },
     },
     proc: {
@@ -110,11 +122,14 @@ function setup(
     },
   };
   const run = (flags: RunFlags = {}) => runRun(REPO, flags, env);
-  return { env, run, out, err, gitCalls, procCalls, ran, files };
+  return { env, run, out, err, gitCalls, procCalls, ran, files, mergedIds };
 }
 const norm = (p: string): string =>
   p.replaceAll("\\", "/").replace(/^[A-Za-z]:/, "");
 const text = (t: string[]) => t.join("");
+
+/** A git call that writes: anything but the read-only queries the plan makes. */
+const changesSomething = (c: string) => !/^(log|cat-file|rev-parse) /.test(c);
 
 describe("rachetari run, dry run", () => {
   it("prints the plan and runs nothing", async () => {
@@ -130,9 +145,15 @@ describe("rachetari run, dry run", () => {
     expect(o).toContain("--disallowedTools");
     expect(o).toContain("preflight:");
     expect(t.ran).toEqual([]);
-    expect(t.gitCalls).toEqual([]);
+    expect(t.gitCalls.filter(changesSomething)).toEqual([]);
     expect(t.procCalls).toEqual([]);
     expect(t.files.has("/r/app/.rachetari/run.json")).toBe(false);
+  });
+  it("skips an approved card that is already merged into the base", async () => {
+    const t = setup();
+    t.mergedIds.add("T-0001");
+    expect(await t.run()).toBe(0);
+    expect(text(t.out)).toContain("T-0001.md: already merged into develop");
   });
   it("--json prints the plan as one object", async () => {
     const t = setup();
@@ -156,6 +177,17 @@ describe("rachetari run, dry run", () => {
     expect(text(t.out)).toContain("E: is not mounted");
     expect(text(t.out)).toContain("refusing to run");
   });
+  it("a card-level preflight failure does not refuse the run; the loop holds that card", async () => {
+    const t = setup();
+    t.env.seams!.preflightFn = () =>
+      Promise.resolve({
+        ok: false,
+        results: [{ id: "card", status: "fail", reason: "not approved" }],
+      });
+    expect(await t.run()).toBe(0);
+    expect(text(t.out)).not.toContain("refusing to run");
+    expect(text(t.out)).toContain("held or recovered by the run");
+  });
   it("rejects bad numbers and a missing rachetari.json", async () => {
     expect(await setup().run({ maxCards: "0" })).toBe(1);
     expect(await setup().run({ maxMinutes: "x" })).toBe(1);
@@ -171,6 +203,62 @@ describe("rachetari run, dry run", () => {
     expect(await t.run({ go: true })).toBe(1);
     expect(text(t.err)).toContain("bypass");
     expect(t.ran).toEqual([]);
+  });
+});
+
+describe("rachetari run, deliver and review", () => {
+  it("shows how cards are judged and delivered in the plan", async () => {
+    const t = setup({ rj: { ...RJ, review: undefined, deliver: "pr" } });
+    expect(await t.run()).toBe(0);
+    expect(text(t.out)).toContain(
+      "review: at the end (build and pre-check every card first); low cards: open a PR",
+    );
+  });
+  it("refuses an unknown deliver or review value", async () => {
+    const t = setup({ rj: { ...RJ, deliver: "ship" } });
+    expect(await t.run({ go: true })).toBe(1);
+    expect(text(t.err)).toContain('deliver must be "merge" or "pr"');
+    expect(t.ran).toEqual([]);
+  });
+  it("refuses a budget.cardUsd that isn't dollars above 0 (refit 4.19)", async () => {
+    const t = setup({ rj: { ...RJ, budget: { cardUsd: "5" } } });
+    expect(await t.run({ go: true })).toBe(1);
+    expect(text(t.err)).toContain(
+      "budget.cardUsd must be a dollar amount above 0",
+    );
+    expect(t.ran).toEqual([]);
+  });
+  it("with review at the end, builds every card first and passes deliver: pr", async () => {
+    const t = setup({ rj: { ...RJ, review: "end", deliver: "pr" } });
+    const log: string[] = [];
+    t.env.seams!.buildCardFn = (_d, i) => {
+      log.push(`build ${i.cardId}`);
+      return Promise.resolve({
+        stage: "pre-checked",
+        session: {
+          cardId: i.cardId,
+          deliver: () => Promise.reject(new Error("not used")),
+          judgeAndDeliver: () => {
+            log.push(`judge ${i.cardId} ${i.deliver}`);
+            return Promise.resolve({
+              cardId: i.cardId,
+              outcome: { kind: "pr-opened", url: `u/${i.cardId}` },
+              agents: [],
+              fixRounds: 0,
+              startedAt: 0,
+              endedAt: 1,
+            });
+          },
+        },
+      });
+    };
+    expect(await t.run({ go: true })).toBe(0);
+    expect(log).toEqual([
+      "build T-0001",
+      "build T-0002",
+      "judge T-0001 pr",
+      "judge T-0002 pr",
+    ]);
   });
 });
 
@@ -204,17 +292,64 @@ describe("rachetari run --go", () => {
     const t = setup({ preflightOk: false });
     expect(await t.run({ go: true })).toBe(1);
     expect(t.ran).toEqual([]);
-    expect(t.gitCalls).toEqual([]);
+    expect(t.gitCalls.filter(changesSomething)).toEqual([]);
   });
   it.each(["main", "staging", "feature/x"])(
-    "refuses base %s with nothing run",
+    "refuses base %s with nothing run when it is not a local branch",
     async (base) => {
       const t = setup();
+      const git = t.env.git.run;
+      t.env.git.run = (a, c) =>
+        a.join(" ") === `rev-parse --verify --quiet refs/heads/${base}`
+          ? Promise.resolve({ ...ok, code: 1 })
+          : git(a, c);
       expect(await t.run({ go: true, base })).toBe(1);
       expect(t.ran).toEqual([]);
-      expect(t.gitCalls).toEqual([]);
+      expect(t.gitCalls.filter(changesSomething)).toEqual([]);
+      expect(text(t.err)).toContain(`no local branch ${base}`);
     },
   );
+  it("accepts an existing base other than the integration branch, and every card opens a PR", async () => {
+    const t = setup();
+    expect(await t.run({ base: "main" })).toBe(0);
+    expect(text(t.out)).toContain(
+      "low cards: open a PR (main is not the integration branch develop, so every card opens a PR)",
+    );
+    expect(t.gitCalls).toContain("rev-parse --verify --quiet refs/heads/main");
+    expect(await t.run({ go: true, base: "hotfix/login" })).toBe(0);
+    expect(t.ran[0]?.base).toBe("hotfix/login");
+    expect(t.gitCalls).not.toContain("fetch origin hotfix/login");
+  });
+  it("builds on rachetari.json integration by default (trunk-based: main)", async () => {
+    const t = setup({ rj: { ...RJ, integration: "main" } });
+    expect(await t.run({ go: true })).toBe(0);
+    expect(t.ran[0]?.base).toBe("main");
+    expect(t.ran[0]?.config.integration).toBe("main");
+    // main is a release branch: cards open PRs into it, nothing merges locally (SCOPE.md).
+    expect(text(t.out)).toContain(
+      "main is a release branch, so every card opens a PR",
+    );
+  });
+  it("refuses a bad integration, a bad --base and a bad agentEnv before anything runs", async () => {
+    for (const [flags, rj, msg] of [
+      [{}, { ...RJ, integration: "-x" }, "integration must be a branch name"],
+      [{ base: "a b" }, RJ, "not a branch name"],
+      [{}, { ...RJ, agentEnv: { pass: ["DB_*"] } }, "no wildcards"],
+      [{}, { ...RJ, agentEnv: { pass: "DB" } }, "agentEnv.pass"],
+    ] as const) {
+      const t = setup({ rj });
+      expect(await t.run({ go: true, ...flags })).toBe(1);
+      expect(t.ran).toEqual([]);
+      expect(text(t.err)).toContain(msg);
+    }
+  });
+  it("passes rachetari.json agentEnv to every card", async () => {
+    const t = setup({
+      rj: { ...RJ, agentEnv: { pass: ["DATABASE_URL_TEST"] } },
+    });
+    await t.run({ go: true, cards: "T-0001" });
+    expect(t.ran[0]?.config.agentEnv).toEqual({ pass: ["DATABASE_URL_TEST"] });
+  });
   it("honours --max-cards", async () => {
     const t = setup();
     expect(await t.run({ go: true, maxCards: "1" })).toBe(0);
@@ -302,5 +437,75 @@ describe("rachetari run --resume", () => {
     expect(await t.run({ resume: true })).toBe(0);
     expect(text(t.out)).toContain("resuming");
     expect(t.ran).toEqual([]);
+  });
+});
+
+describe("rachetari fast (the fast lane)", () => {
+  it("writes a valid, approved low card with the request as its title", () => {
+    const c = fastCard(
+      "T-0042",
+      "fix the typo in the footer",
+      [],
+      new Date(Date.UTC(2026, 11, 21, 9, 5, 7)),
+    );
+    expect(c).toMatchObject({
+      cardId: "T-0042",
+      cardPath: "cards/T-0042.md",
+      filesInScope: ["**"],
+      gate: "low",
+      fast: true,
+    });
+    const r = validateCard(parseCard(c.cardText));
+    expect(r.errors).toEqual([]);
+    expect(r.ok && r.approved).toBe(true);
+    expect(c.cardText).toContain("# T-0042 · fix the typo in the footer");
+  });
+
+  it("plans only the fast card, ignoring cards/, and runs it with --go", async () => {
+    const t = setup();
+    expect(
+      await runFast(
+        REPO,
+        "fix the footer typo",
+        { files: "src/footer.tsx" },
+        t.env,
+      ),
+    ).toBe(0);
+    // cards/ holds T-0001 to T-0003, so the fast card is T-0004, and only it is planned.
+    expect(text(t.out)).toContain("T-0004");
+    expect(text(t.out)).not.toContain("T-0001.md");
+    expect(t.ran).toEqual([]);
+    expect(
+      await runFast(REPO, "fix the footer typo", { go: true }, t.env),
+    ).toBe(0);
+    expect(
+      t.ran.map((i) => i.fast?.cardText.includes("fix the footer typo")),
+    ).toEqual([true]);
+  });
+
+  it("refuses an empty request and more files than the fast lane takes", async () => {
+    const t = setup();
+    expect(await runFast(REPO, "  ", {}, t.env)).toBe(1);
+    expect(await runFast(REPO, "x", { files: "a,b,c" }, t.env)).toBe(1);
+    expect(text(t.err)).toContain("past the fast lane");
+    expect(t.ran).toEqual([]);
+  });
+});
+
+describe("rachetari run notifies (refit 4.20)", () => {
+  it("hands every event to the notifier and flushes it before the summary", async () => {
+    const t = setup();
+    const seen: string[] = [];
+    let flushed = false;
+    t.env.notifier = {
+      event: (e) => seen.push(e.type),
+      flush: () => {
+        flushed = true;
+        return Promise.resolve();
+      },
+    };
+    expect(await t.run({ go: true })).toBe(0);
+    expect(seen).toContain("run-stopped");
+    expect(flushed).toBe(true);
   });
 });

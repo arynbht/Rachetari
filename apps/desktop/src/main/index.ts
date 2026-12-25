@@ -36,8 +36,6 @@ import {
   NowRepoRequest,
   NowSelectRequest,
   NowState,
-  PingRequest,
-  type PingResponse,
   RepoFetchRequest,
   RepoList,
   RepoRemoveRequest,
@@ -65,7 +63,6 @@ import {
 } from "./engine/map";
 import { readHistory, readNight } from "./engine/history";
 import { readHome } from "./engine/home";
-import { liveStatus, type LiveStatus } from "./engine/live-status";
 import { itemKey, NowHub } from "./engine/now";
 import { taskDetail, tasksState } from "./engine/tasks";
 import { fetchRepo } from "./kit/source";
@@ -239,44 +236,15 @@ const fetchLoop = new FetchLoop({
 
 /** The repo on show, as `now:select` last named it. */
 let shownRepo: string | null = null;
-/** The live shell's status as last read, null when not live. */
-let live: LiveStatus | null = null;
-
-/** The header's status: the live shell, and the repo on show's fetch. */
+/** The header's status: the repo on show's background fetch. */
 function shellStatus(): ShellStatus {
   return {
-    live,
     fetch: shownRepo === null ? null : fetchLoop.state(shownRepo),
   };
 }
 
 function pushShellStatus(): void {
   push(IpcChannel.ShellStatusUpdate, ShellStatus, shellStatus());
-}
-
-/** The live status is read every 2 s while the window is open, when live. */
-const LIVE_STATUS_MS = 2000;
-let liveTimer: ReturnType<typeof setTimeout> | null = null;
-/** Bumped on each start and stop, so a read that lands late starts nothing. */
-let liveRun = 0;
-
-/** Read the live status now and every 2 s after each read settles; told on a change. */
-function readLiveStatus(run: number): void {
-  liveTimer = null;
-  void liveStatus().then((read) => {
-    if (run !== liveRun) return;
-    if (JSON.stringify(read) !== JSON.stringify(live)) {
-      live = read;
-      pushShellStatus();
-    }
-    liveTimer = setTimeout(() => readLiveStatus(run), LIVE_STATUS_MS);
-  });
-}
-
-function stopLiveStatus(): void {
-  liveRun += 1;
-  if (liveTimer) clearTimeout(liveTimer);
-  liveTimer = null;
 }
 
 /** Watch exactly these repos (the sidebar's list); a failure is said, not thrown. */
@@ -377,13 +345,8 @@ function createWindow(): void {
     if (mainWindow === window) mainWindow = null;
     void nowHub.stop();
     fetchLoop.stop();
-    stopLiveStatus();
   });
   watchSidebarRepos();
-  if (process.env.RACHETARI_LIVE_STATUS) {
-    stopLiveStatus();
-    readLiveStatus(liveRun);
-  }
 
   // Show as soon as the first paint is ready; in E2E show immediately so a slow or
   // non-painting headless renderer can't keep the window (and Playwright) waiting.
@@ -460,15 +423,6 @@ async function registered(asked: string): Promise<string> {
 }
 
 function registerIpcHandlers(): void {
-  ipcMain.handle(IpcChannel.Ping, (_event, raw: unknown) => {
-    const request = PingRequest.parse(raw); // re-validate the renderer's request
-    const response: PingResponse = {
-      reply: `pong: ${request.message}`,
-      version: app.getVersion(),
-    };
-    return response;
-  });
-
   ipcMain.handle(IpcChannel.ReposList, async () =>
     RepoList.parse(await listRepos()),
   );

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,7 @@ import { checkCard } from "../../packages/card/src/index.js";
 
 import {
   globToRegExp,
+  mapStatus,
   parseApproval,
   renderCard,
   renderPlan,
@@ -121,14 +122,15 @@ describe("sizeCheck", () => {
     const r = sizeCheck(
       [
         card("T-1", {
-          files: ["a", "b", "c", "d", "e", "f"],
+          files: "abcdefghijk".split(""),
           criteria: Array(6).fill({ text: "x", check: "y" }),
           lines: 301,
         }),
+        card("T-2", { files: "abcdefghij".split("") }),
       ],
       { lines: 1500, cards: 5 },
     );
-    expect(r.tooBig).toEqual([{ id: "T-1", why: "6 files, 6 criteria, 301 lines" }]);
+    expect(r.tooBig).toEqual([{ id: "T-1", why: "11 files, 6 criteria, 301 lines" }]);
     expect(r.ok).toBe(false);
   });
 });
@@ -224,5 +226,50 @@ describe("renderPlan and the CLI", () => {
     ]);
     expect(run("approve", file, "nope").status).toBe(1);
     expect(run("bogus").status).toBe(2);
+  });
+});
+
+describe("map: what floorplan has drawn", () => {
+  const git = (cwd: string, ...a: string[]) =>
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, GIT_COMMITTER_DATE: "2026-12-20T10:00:00Z", GIT_AUTHOR_DATE: "2026-12-20T10:00:00Z" },
+    });
+  function repo(): string {
+    const dir = mkdtempSync(join(tmpdir(), "plan-map-"));
+    git(dir, "init", "-q");
+    writeFileSync(join(dir, "a.ts"), "export {};\n");
+    git(dir, "add", "a.ts");
+    git(dir, "commit", "-q", "-m", "start");
+    return dir;
+  }
+  const at = (iso: string) => new Date(iso);
+
+  it("says none with no floorplan folder, and blueprint with only plan.json", () => {
+    const dir = repo();
+    expect(mapStatus(dir).state).toBe("none");
+    mkdirSync(join(dir, "floorplan"));
+    writeFileSync(join(dir, "floorplan", "plan.json"), "{}");
+    expect(mapStatus(dir).state).toBe("blueprint");
+  });
+
+  it("says fresh for a map drawn after the last commit, stale with the count after it", () => {
+    const dir = repo();
+    mkdirSync(join(dir, "floorplan"));
+    const map = join(dir, "floorplan", "architecture.json");
+    writeFileSync(map, "{}");
+    utimesSync(map, at("2026-12-21T00:00:00Z"), at("2026-12-21T00:00:00Z"));
+    expect(mapStatus(dir)).toMatchObject({ state: "fresh", commitsSince: 0 });
+
+    utimesSync(map, at("2026-12-19T00:00:00Z"), at("2026-12-19T00:00:00Z"));
+    expect(mapStatus(dir)).toMatchObject({ state: "stale", commitsSince: 1 });
+  });
+
+  it("prints the status as JSON from the command line", () => {
+    const dir = repo();
+    const r = spawnSync("node", [script, "map", dir], { encoding: "utf8" });
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout)).toEqual({ state: "none", drawnAt: null, commitsSince: null });
   });
 });

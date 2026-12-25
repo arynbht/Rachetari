@@ -71,9 +71,5 @@ test.describe("accessibility (axe)", () => {
       /floorplan\/index\.html$/,
     );
     expect(await runAxe(page), "map").toEqual([]);
-
-    await page.getByRole("button", { name: "Settings" }).click();
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-    expect(await runAxe(page), "settings").toEqual([]);
   });
 });

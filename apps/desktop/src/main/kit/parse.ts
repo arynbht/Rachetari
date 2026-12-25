@@ -187,14 +187,36 @@ function evidenceOf(done: string): string {
   return e && e.trim() !== "<commands and results>" ? e : "";
 }
 
-/** Parse a CARD.md; null when it isn't one (no `# T-NNNN · title` and `Status:`). */
+/**
+ * A v2 card's frontmatter (`/plan` writes it: `---`, `key: value` lines, `---`) and the
+ * text after it. A v1 card has none: its fields are lines under the title.
+ */
+function splitFrontmatter(text: string): {
+  fields: Record<string, string>;
+  body: string;
+} {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
+  if (!m) return { fields: {}, body: text };
+  const fields: Record<string, string> = {};
+  for (const line of (m[1] ?? "").split(/\r?\n/)) {
+    const kv = /^([a-z_]+):\s*(.*)$/.exec(line);
+    if (kv?.[1]) fields[kv[1]] = (kv[2] ?? "").replace(/\s+#.*$/, "").trim();
+  }
+  return { fields, body: text.slice(m[0].length) };
+}
+
+/**
+ * Parse a card, v1 (`# T-NNNN · title`, then `Status:` and the other lines) or v2
+ * (frontmatter, then the title); null when it is neither.
+ */
 export function parseCard(text: string): Card | null {
-  const first = text.split(/\r?\n/, 1)[0] ?? "";
+  const { fields: fm, body } = splitFrontmatter(text);
+  const first = body.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
   const header = HEADER.exec(first);
-  const status = field(text, "Status");
+  const status = fm.status ?? field(body, "Status");
   if (!header?.[1] || !header[2] || !status) return null;
-  const s = sections(text);
-  const createdLine = /^Created:.*$/m.exec(text)?.[0] ?? "";
+  const s = sections(body);
+  const createdLine = /^Created:.*$/m.exec(body)?.[0] ?? "";
   const done = s.get("Done")?.join("\n") ?? "";
   const pr = /Draft PR opened: #(\d+)/.exec(done)?.[1];
 
@@ -202,10 +224,10 @@ export function parseCard(text: string): Card | null {
     id: header[1],
     title: header[2].trim(),
     status,
-    heldBy: heldByOf(field(text, "Held by")),
-    created: field(text, "Created"),
-    source: field(text, "Source"),
-    gate: field(createdLine, "Gate"),
+    heldBy: heldByOf(fm.held_by ?? field(body, "Held by")),
+    created: fm.created ?? field(body, "Created"),
+    source: fm.source ?? field(body, "Source"),
+    gate: fm.risk ?? field(createdLine, "Gate"),
     why: prose(s.get("Why")),
     criteria: (s.get("Acceptance criteria") ?? [])
       .map(criterionOf)

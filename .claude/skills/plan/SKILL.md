@@ -1,0 +1,80 @@
+---
+name: plan
+description: Turn a day document (days/<date>.md) into one plan page of sized cards for one approval, starting from a floorplan map of the repo when there is one. Use when the user types /plan.
+disable-model-invocation: true
+---
+
+Plan the day. Do not edit code and do not start any card.
+
+Day doc: $ARGUMENTS
+
+0. Get a picture of the repo first, so the cards fit the code that is there. Run
+   `node "${CLAUDE_SKILL_DIR}/plan.mjs" map`. It says what the floorplan plugin has drawn
+   in `floorplan/` (which git ignores) and how many commits landed since:
+   - `none`, in a repo with product code: if the floorplan plugin is installed, ask me
+     once whether to build the map with `/floorplan`, and run it on my yes before going
+     on. With nobody to answer, or no plugin, say so and plan from the code.
+   - `stale`: refresh the map with `/floorplan` before going on. The refresh re-scans
+     without AI calls; only new or changed parts get new descriptions.
+   - `fresh`: use it as it is.
+   - `blueprint`, or `none` in a repo with no code yet: if `floorplan/plan.json` exists
+     (floorplan's draft of the parts from a product document), take its parts as the
+     outline of the cards.
+   With a map, `node floorplan/query.mjs overview` gives the parts and flows, and
+   `node floorplan/query.mjs find <words>` and `path <a> <b>` name the files for each
+   piece of work. Query before reading code. Never write floorplan's files yourself.
+
+1. Read the day doc (if the argument is empty, the newest file in `days/`), then
+   `DESIGN.md`, `CONSTRAINTS.md`, `CHECKLIST.md` and `BACKLOG.md`, and `rachetari.json`
+   for `riskPaths` and `reviewBudget`. Read code only to name files, after the map. If
+   the doc has no "Must" item or its sections are still placeholders, stop and say so.
+   Then write, for the top of your reply in step 6, two or three sentences on what I want
+   the day to achieve, in your own words. If you can't, the doc is unclear: say what is
+   missing.
+2. Split the outcome into cards, "Must" first. Each card has at most 10 files, at most 5
+   criteria and about 300 lines or fewer, and every criterion has a check that can be
+   run. Prefer a vertical slice (migration, schema, route, component and their tests in
+   one card) to a chain of cards that each touch one layer. Take "What done means" and "What not to touch" into the criteria and "Out of
+   scope". Use "Decisions already made" instead of asking about them again. With a map,
+   keep each card inside one part where you can; a card that crosses parts depends on
+   the card that changes the flow between them, and its "Why" names the parts.
+3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
+   (must, should, could) and an estimate of lines changed. List the questions that would
+   change a card, each with a recommended answer, and put them all in one batch, not one
+   at a time. For each card that adds something new (a tool, a dependency, an
+   integration, a feature), name the measured problem it fixes: a finding, a failing
+   check, a `BACKLOG.md` line, a number. When there is none, add the question "Keep
+   <card>? It fixes no measured problem" with the recommended answer "drop", unless the
+   doc marks it Must. Agreeing is not the default: say when an idea doesn't earn its
+   place. Name at most three skills per card, and check each exists as
+   `skills/<name>/SKILL.md` or `.claude/skills/<name>/SKILL.md`. For one that doesn't,
+   add the question "Install <name> for <card>?" (recommended: yes, copied unchanged with
+   its license from Rachetari's `skills/` folder) or drop it from the card. The runner's
+   preflight refuses a card whose skills are missing.
+
+   Ideas: read the "## Ideas" section of `BACKLOG.md` and any `[idea]` line under
+   "## Parked" (`/park --idea` writes them). Turn an idea into a card only when it fixes
+   a measured problem or serves the day doc's outcome, and treat it like any other new
+   thing in this step. In step 6, list each idea once: the card it became, "kept" (not
+   this time), or "drop?" with one line of why. Do not edit `BACKLOG.md`.
+
+4. Write the cards to `days/<date>-plan.json` (never `floorplan/plan.json`, which is
+   floorplan's) and run the helper. It does the arithmetic, so don't
+   do it by hand:
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards to the
+     budget. It cuts could, then should, and any card that depends on a cut one, and
+     lists what it cut. It flags a card over the limits (split it) and a must that does
+     not fit (tell me, don't drop it).
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" tier <plan.json>`: sets each card's risk tier
+     from `riskPaths`: `needs-you` if any file matches, else `low`.
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`: writes the plan page.
+   Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
+5. Write the page to `days/<date>-plan.md`. Write each kept card in format v2 (the
+   helper's `renderCard`), and check it with `rachetari check-card <path>`; fix a card
+   that has errors.
+   Do not create branches: the runner does.
+6. Show me the plan page, and say which map it was planned from: fresh, refreshed, a
+   blueprint, or none. If it has questions, stop there and ask them together. When
+   I answer, reply in the one-approval form: `go`, or `go except T-3; T-5: <answer>`.
+   `node "${CLAUDE_SKILL_DIR}/plan.mjs" approve <plan.json> "<my reply>"` reads it.
+   Only the approved cards may run.

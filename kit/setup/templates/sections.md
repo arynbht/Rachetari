@@ -1,6 +1,6 @@
 # Sections
 
-The fifteen sections of `CHECKLIST.md`, with every control from Rivetari's old catalog
+The fifteen sections of `CHECKLIST.md`, with every control from the old catalog
 (`packages/catalog/controls/` at `32f4b88`, 111 controls) listed under its section.
 `/setup` reads this file to fill `CHECKLIST.md`. It keeps the controls that apply to the
 repo's stack and type, and writes each one as a line that leads with the control's id.

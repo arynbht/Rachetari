@@ -10,7 +10,7 @@ export interface DiffEntry {
 }
 
 export type ProtectedReason =
-  | "rivetari-state"
+  | "rachetari-state"
   | "skill-registry"
   | "agent-config"
   | "lint-config"
@@ -27,10 +27,13 @@ export interface ProtectedFinding {
 
 /** The judge's own record of what counts as a protected path. */
 export const PROTECTED = {
-  rivetariState: [".rivetari/**"],
+  // `.rivetari/` is the name before the Rivetari → Rachetari rename.
+  rachetariState: [".rachetari/**", ".rivetari/**"],
   // Which skills an agent loads, at which pins, with which reviewed scan
   // exceptions: a human's call, never the agent's.
   skillRegistry: [
+    ".rachetari/skills.lock",
+    ".rachetari/skills/**",
     ".rivetari/skills.lock",
     ".rivetari/skills/**",
     "packages/registry/manifests/**",
@@ -97,7 +100,7 @@ const matcher = (globs: readonly string[]): ((path: string) => boolean) => {
   const isMatch = picomatch([...globs], { dot: true });
   return (path) => isMatch(path);
 };
-const isRivetariState = matcher(PROTECTED.rivetariState);
+const isRachetariState = matcher(PROTECTED.rachetariState);
 const isSkillRegistry = matcher(PROTECTED.skillRegistry);
 const isAgentConfig = matcher(PROTECTED.agentConfig);
 const isLintConfig = matcher(PROTECTED.lintConfig);
@@ -165,12 +168,12 @@ export function findProtected(
         detail:
           "changes agent harness settings, where hooks run code automatically",
       });
-    } else if (paths.some(isRivetariState)) {
+    } else if (paths.some(isRachetariState)) {
       findings.push({
-        reason: "rivetari-state",
+        reason: "rachetari-state",
         path: entry.path,
         detail:
-          "changes rivetari state (.rivetari/**): waivers, evidence and profile are human decisions",
+          "changes Rachetari state (.rachetari/** or .rivetari/**): waivers, evidence and profile are human decisions",
       });
     } else if (paths.some(isLintConfig)) {
       findings.push({
@@ -218,10 +221,10 @@ export function findProtected(
   return findings;
 }
 
-/** `.rivetari/**`, lint or CI config: always judged as it was at base. */
+/** `.rachetari/**` (or `.rivetari/**`), lint or CI config: always judged as it was at base. */
 export function isProtectedConfig(path: string): boolean {
   return (
-    isRivetariState(path) ||
+    isRachetariState(path) ||
     isSkillRegistry(path) ||
     isAgentConfig(path) ||
     isLintConfig(path) ||

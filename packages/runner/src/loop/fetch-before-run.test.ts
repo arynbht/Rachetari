@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { fakeGit, fakePipelineDeps, fakeProc } from "../pipeline/fakes.js";
+import {
+  fakeGit,
+  fakePipelineDeps,
+  fakeProc,
+  type GitRule,
+} from "../pipeline/fakes.js";
 import type { CardRunResult } from "../pipeline/types.js";
 import { runLoop } from "./run-loop.js";
 import type { LoopDeps, LoopInput, StateStore } from "./types.js";
 
-type Rule = Parameters<typeof fakeGit>[0][number];
+type Rule = GitRule;
 
 function run(rules: Rule[], base?: string) {
   const g = fakeGit([
@@ -47,7 +52,7 @@ function run(rules: Rule[], base?: string) {
     repoPath: "/r/app",
     rachetariJsonPath: "/r/app/rachetari.json",
     cards: [card("a"), card("b")],
-    config: { riskPaths: {} },
+    config: { riskPaths: {}, review: "per-card" },
     ...(base ? { base } : {}),
   };
   return runLoop(deps, input).then((sum) => ({

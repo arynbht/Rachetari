@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  SOURCE,
   STAMP,
   applyTemplates,
   check,
@@ -74,6 +75,19 @@ describe("install and check", () => {
 });
 
 describe("applyTemplates", () => {
+  it("installs the runner's role files from the real kit (trial F6, F28)", () => {
+    const repo = join(tmp, "roles");
+    mkdirSync(repo);
+    const r = applyTemplates({ repo, source: SOURCE, target: join(tmp, "no-user-level") });
+    expect(r.written).toEqual(
+      expect.arrayContaining([".claude/agents/rachetari-builder.md", ".claude/agents/rachetari-reviewer.md"]),
+    );
+    const builder = readFileSync(join(repo, ".claude", "agents", "rachetari-builder.md"), "utf8");
+    expect(builder).toContain("STOPPED:");
+    expect(builder).not.toMatch(/\bpnpm\b|\bnpm run\b/);
+    expect(readFileSync(join(repo, ".claude", "agents", "rachetari-reviewer.md"), "utf8")).toContain('"approved"');
+  });
+
   it("writes missing files, leaves identical ones, puts name.kit.ext beside differing ones", () => {
     const repo = join(tmp, "repo");
     mkdirSync(repo);
@@ -110,6 +124,7 @@ describe("applyTemplates", () => {
       ".claude/skills/plan/SKILL.md",
       ".claude/skills/plan/plan.mjs",
     ];
+    mkdirSync(join(repo, "days"));
     const r = applyTemplates({ repo, source });
     expect(r.written).toEqual(expect.arrayContaining(planned));
     expect(readFileSync(join(repo, ".claude", "skills", "plan", "plan.mjs"), "utf8")).toBe("plan js");
@@ -125,7 +140,7 @@ describe("applyTemplates", () => {
 
   it("the real kit ships the day doc and the plan skill templates", () => {
     const repo = join(tmp, "repo4");
-    mkdirSync(repo);
+    mkdirSync(join(repo, "days"), { recursive: true });
     const r = applyTemplates({ repo });
     expect(r.written).toEqual(
       expect.arrayContaining(["days/DAY.md", ".claude/skills/plan/SKILL.md", ".claude/skills/plan/plan.mjs"]),
@@ -171,6 +186,26 @@ describe("command skills at user level", () => {
       expect(existsSync(join(target, "skills", n, STAMP))).toBe(true);
     writeFileSync(join(target, "skills", "park", "SKILL.md"), "edited");
     expect(run("--check").status).toBe(1);
+  });
+});
+
+describe("applyTemplates and /setup's opt-ins", () => {
+  it("leaves CHECKLIST.md and days/DAY.md out of a repo that didn't opt in, and refreshes them in one that did", () => {
+    writeFileSync(join(source, "templates", "CHECKLIST.md"), "checklist");
+    mkdirSync(join(source, "templates", "days"), { recursive: true });
+    writeFileSync(join(source, "templates", "days", "DAY.md"), "day");
+    const repo = join(tmp, "minimal");
+    mkdirSync(repo);
+    const r = applyTemplates({ repo, source });
+    expect(r.notOptedIn).toEqual(["CHECKLIST.md", "days/DAY.md"]);
+    expect(existsSync(join(repo, "CHECKLIST.md"))).toBe(false);
+    expect(existsSync(join(repo, "days"))).toBe(false);
+    writeFileSync(join(repo, "CHECKLIST.md"), "mine");
+    mkdirSync(join(repo, "days"));
+    const again = applyTemplates({ repo, source });
+    expect(again.notOptedIn).toEqual([]);
+    expect(again.kit).toEqual(["CHECKLIST.kit.md"]);
+    expect(again.written).toContain("days/DAY.md");
   });
 });
 
