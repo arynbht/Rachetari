@@ -30,6 +30,7 @@ import {
 } from "@arynbht/rachetari-runner";
 import type { Notifier } from "./notify.js";
 import { roleFileProblems } from "./role-files.js";
+import { takeOver } from "./take-over.js";
 import {
   answerLines,
   nothingToRun,
@@ -413,10 +414,13 @@ async function execute(
     resumeState: RunState | undefined;
   },
 ): Promise<number> {
+  const over = await takeOver(env, loop.input.repoPath);
+  if (!over.ok) throw new Refusal(over.reason);
+  const { tracked } = over;
   const deps: LoopDeps = {
     pipeline: {
       git: env.git,
-      proc: env.proc,
+      proc: tracked.record(env.proc),
       fs: env.fs,
       now: env.now,
       prs: env.prs,
@@ -442,6 +446,7 @@ async function execute(
       2,
     );
   }
+  await tracked.end();
   await env.notifier?.flush();
   env.out(summaryText(summary, flags.json));
   return OK_STOPS.has(summary.stopReason) ? 0 : 2;

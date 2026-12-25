@@ -117,6 +117,14 @@ export {
   type ProcInfo,
   type SweepResult,
 } from "./loop/leftovers.js";
+export {
+  parseRunProcs,
+  runProcsPath,
+  stopEarlierRun,
+  trackRunProcs,
+  type ProcMark,
+  type RunProcs,
+} from "./loop/run-procs.js";
 export { mergedOnBase, orderByDependencies } from "./loop/dependencies.js";
 export { resume, runLoop } from "./loop/run-loop.js";
 export { createFileStore, parseRunState } from "./loop/store.js";

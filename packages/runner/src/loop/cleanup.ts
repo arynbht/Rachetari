@@ -1,6 +1,6 @@
 import type { GitRunner } from "../preflight/types.js";
 import { unlinkDependencies, type LinkFs } from "../pipeline/link-deps.js";
-import { worktreePath } from "../pipeline/worktree.js";
+import { attachedWorktree, worktreePath } from "../pipeline/worktree.js";
 
 // Same rules as scripts/gc.mjs: the NEVER set, the `refit/` protection, the
 // `merge-base --is-ancestor` merge test, the worktree-list parsing, and the
@@ -188,10 +188,35 @@ export async function discardCardWork(
 }
 
 /**
+ * Commits what is uncommitted in the card's worktree to its branch; false when git would
+ * not. Without the repo's commit hooks: they judge finished work.
+ */
+async function commitUnfinished(
+  deps: { git: GitRunner; fs?: Partial<LinkFs> },
+  repoPath: string,
+  cardId: string,
+): Promise<boolean> {
+  const wt = await attachedWorktree(deps.git, repoPath, cardId);
+  if (!wt) return true;
+  await unlinkDependencies(deps.fs, wt.path);
+  const st = await deps.git.run(["status", "--porcelain"], wt.path);
+  if (st.code !== 0) return false;
+  if (st.stdout.trim() === "") return true;
+  const msg = `card ${cardId}: unfinished work, kept before a rebuild`;
+  for (const args of [
+    ["add", "-A"],
+    ["commit", "--no-verify", "-m", msg],
+  ])
+    if ((await deps.git.run(args, wt.path)).code !== 0) return false;
+  return true;
+}
+
+/**
  * A card branch an earlier run left behind (a held card, trial F15): kept under the tag
- * `rachetari/held/<card>/<run>`, so its work and its question survive, then the branch
- * and worktree are dropped so the card can be built again. Returns the tag, or undefined
- * when there was nothing to keep or the tag could not be made (then nothing is dropped).
+ * `rachetari/held/<card>/<run>`, with what was uncommitted in its worktree (a builder the
+ * budget stopped), so its work and its question survive, then the branch and worktree are
+ * dropped so the card can be built again. Returns the tag, or undefined when there was
+ * nothing to keep or it could not be kept (then nothing is dropped).
  */
 export async function keepLeftBranch(
   deps: { git: GitRunner; fs?: Partial<LinkFs> },
@@ -199,6 +224,7 @@ export async function keepLeftBranch(
 ): Promise<string | undefined> {
   const b = await inspectCardBranch(deps.git, at.repoPath, at.cardId, at.base);
   if (b.state !== "unmerged") return undefined;
+  if (!(await commitUnfinished(deps, at.repoPath, at.cardId))) return undefined;
   const tag = `rachetari/held/${at.cardId}/${at.runId}`;
   const t = await deps.git.run(
     ["tag", "-f", tag, `refs/heads/card/${at.cardId}`],

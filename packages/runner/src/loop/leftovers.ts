@@ -4,6 +4,8 @@ export interface ProcInfo {
   pid: number;
   ppid: number;
   cmd: string;
+  /** When it started (ms); undefined when the machine won't say. */
+  startedAt?: number | undefined;
 }
 
 export interface Listener {
@@ -34,7 +36,8 @@ export interface SweepResult {
   busyPorts: number[];
 }
 
-const norm = (p: string): string => p.split("\\").join("/").toLowerCase();
+export const norm = (p: string): string =>
+  p.split("\\").join("/").toLowerCase();
 const MAX_DEPTH = 64;
 
 /**
@@ -122,8 +125,14 @@ export function createProcessTable(
   proc: ProcessRunner,
   platform: string = process.platform,
 ): ProcessTable {
-  const run = (bin: string, args: string[]) =>
-    proc.run({ bin, args, cwd: process.cwd(), timeoutMs: 30_000 });
+  const run = (bin: string, args: string[], env?: Record<string, string>) =>
+    proc.run({
+      bin,
+      args,
+      cwd: process.cwd(),
+      timeoutMs: 30_000,
+      ...(env ? { env } : {}),
+    });
   // UTF-8 out: in the console code page a "→" in any command line becomes 0x1A, and one
   // raw control character makes the whole JSON unreadable.
   const ps = (command: string) =>
@@ -138,16 +147,18 @@ export function createProcessTable(
     return {
       async processes() {
         const r = await ps(
-          "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress",
+          "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,@{n='StartedAt';e={if($_.CreationDate){([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()}}} | ConvertTo-Json -Compress",
         );
         return parseJson<{
           ProcessId: number;
           ParentProcessId: number;
           CommandLine: string | null;
+          StartedAt: number | null;
         }>(r.stdout).map((p) => ({
           pid: p.ProcessId,
           ppid: p.ParentProcessId,
           cmd: p.CommandLine ?? "",
+          startedAt: p.StartedAt ?? undefined,
         }));
       },
       async listeners() {
@@ -164,12 +175,13 @@ export function createProcessTable(
     };
 
   const processes = async (): Promise<ProcInfo[]> => {
-    const r = await run("ps", ["-A", "-o", "pid=,ppid=,args="]);
-    return r.stdout
-      .split("\n")
-      .map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l))
-      .filter((m): m is RegExpExecArray => m !== null)
-      .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), cmd: m[3] ?? "" }));
+    // `lstart` in one 24-character form, in UTC: local time repeats an hour each autumn.
+    const r = await run("ps", ["-A", "-o", "pid=,ppid=,lstart=,args="], {
+      PATH: process.env.PATH ?? "",
+      LC_ALL: "C",
+      TZ: "UTC",
+    });
+    return parsePs(r.stdout);
   };
   return {
     processes,
@@ -194,6 +206,23 @@ export function createProcessTable(
       }
     },
   };
+}
+
+/** `ps -o pid=,ppid=,lstart=,args=` lines; `lstart` is like `Thu Dec 25 03:26:20 2026`, in UTC. */
+export function parsePs(out: string): ProcInfo[] {
+  return out
+    .split("\n")
+    .map((l) => /^\s*(\d+)\s+(\d+)\s(.{24})\s+(.*)$/.exec(l))
+    .filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => {
+      const t = Date.parse(`${m[3]} UTC`);
+      return {
+        pid: Number(m[1]),
+        ppid: Number(m[2]),
+        cmd: m[4] ?? "",
+        startedAt: Number.isNaN(t) ? undefined : t,
+      };
+    });
 }
 
 /** `ss -ltnpH` lines: the local address's port, and each `pid=` on the line. */
