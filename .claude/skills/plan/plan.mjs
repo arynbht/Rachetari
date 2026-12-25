@@ -211,6 +211,8 @@ export function renderCard(card, { date, tier, status = "draft", source = "plan"
   const questions = (card.questions ?? [])
     .map((q) => `- [ ] ${q.text} — Recommended: ${q.recommended ?? "none"}.`)
     .join("\n");
+  const needs = card.dependsOn ?? [];
+  const depends = needs.length > 0 ? `\ndepends_on: [${needs.join(", ")}]` : "";
   return `---
 format: 2
 id: ${card.id}
@@ -219,7 +221,7 @@ risk: ${t}
 branch: card/${card.id}
 held_by: nobody
 created: ${date}
-source: ${source}
+source: ${source}${depends}
 ---
 # ${card.id} · ${card.title}
 

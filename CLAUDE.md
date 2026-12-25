@@ -10,6 +10,8 @@
 2. **Edit only the card's "Files in scope".** If the work needs another file, stop and ask,
    naming the file and why.
    Read the skills the card names under "Skills" from `skills/`, and no others.
+   Before writing code, read `CONSTRAINTS.md` when the repo has one, and follow its
+   "Structure" and "Slop" sections.
 3. **Park everything else.** Anything you notice that isn't the card (a bug, a refactor, a
    missing test, a tool problem) gets one line under "Parked" in the card's `CARD.md`
    (never edit `BACKLOG.md`; the merger appends it there), then you carry on with the

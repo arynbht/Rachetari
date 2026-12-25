@@ -5,7 +5,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-// `max-lines` counts code only: blank lines and comments don't count.
+// The line limits count code only: blank lines and comments don't count.
 /**
  * @param {number} max
  * @returns {import("eslint").Linter.RuleEntry}
@@ -14,6 +14,30 @@ const maxLines = (max) => [
   "error",
   { max, skipBlankLines: true, skipComments: true },
 ];
+
+// Files with a function over 100 lines on the day that limit was set (2026-12-25), each
+// held at its longest function's size, rounded up to the next ten. Lower or delete an
+// entry when its function is split; never add one.
+const longFunctions = {
+  "apps/desktop/src/main/index.ts": 110,
+  "apps/desktop/src/renderer/App.tsx": 320,
+  "apps/desktop/src/renderer/components/History.tsx": 230,
+  "apps/desktop/src/renderer/components/Now.tsx": 160,
+  "apps/desktop/src/renderer/components/Tasks.tsx": 170,
+  "apps/desktop/src/renderer/components/tasks/Board.tsx": 150,
+  "apps/desktop/src/renderer/components/tasks/MarkReady.tsx": 140,
+  "apps/desktop/src/renderer/components/tasks/Record.tsx": 170,
+  "apps/desktop/src/renderer/components/tasks/SelectedList.tsx": 140,
+  "apps/desktop/test/kit-fixture.ts": 130,
+  "docs/prototypes/T-0028/shoot.mjs": 250,
+  "packages/cli/src/cli.ts": 130,
+  "packages/runner/src/loop/recovery.ts": 140,
+  "packages/runner/src/loop/run-loop.ts": 430,
+  "packages/runner/src/pipeline/run-card.ts": 270,
+  "packages/runtime/src/judge/review.ts": 120,
+  "packages/runtime/src/judge/tier2.ts": 120,
+  "scripts/report-week.mjs": 110,
+};
 
 export default tseslint.config(
   {
@@ -79,14 +103,16 @@ export default tseslint.config(
     rules: {
       complexity: ["error", 20],
       "max-lines": maxLines(500),
+      "max-lines-per-function": maxLines(100),
     },
   },
   {
-    // Tests (unit and e2e): longer files allowed, no complexity limit.
+    // Tests (unit and e2e): longer files allowed, no complexity or function limit.
     files: ["**/*.{test,spec,e2e}.{ts,tsx,js,mjs,cjs}"],
     rules: {
       complexity: "off",
       "max-lines": maxLines(800),
+      "max-lines-per-function": "off",
     },
   },
   // Exceptions: code over the limits on the day they were set, each held at its
@@ -97,4 +123,8 @@ export default tseslint.config(
     files: ["apps/desktop/src/renderer/components/Now.tsx"],
     rules: { complexity: ["error", 30] },
   },
+  ...Object.entries(longFunctions).map(([file, max]) => ({
+    files: [file],
+    rules: { "max-lines-per-function": maxLines(max) },
+  })),
 );
