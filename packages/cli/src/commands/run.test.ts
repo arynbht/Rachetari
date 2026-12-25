@@ -206,6 +206,51 @@ describe("rachetari run, dry run", () => {
   });
 });
 
+describe("rachetari run, role files (trial F35, F40)", () => {
+  const planWith = async (names: string[], flags: RunFlags = {}) => {
+    const t = setup({
+      files: Object.fromEntries(
+        names.map((n) => [`/r/app/.claude/agents/${n}.md`, "role"]),
+      ),
+    });
+    t.env.fs.exists = (p) => Promise.resolve(t.files.has(norm(p)));
+    expect(await t.run(flags)).toBe(0);
+    return text(t.out);
+  };
+
+  it("says nothing when both roles have the current file", async () => {
+    const o = await planWith([
+      "rachetari-builder",
+      "rachetari-reviewer",
+      "builder",
+    ]);
+    expect(o).not.toContain("role file");
+  });
+  it("names the old file a role falls back to, and the fix", async () => {
+    const o = await planWith(["rachetari-reviewer", "builder"]);
+    const lines = o.split("\n").filter((l) => l.includes(".claude/agents/"));
+    expect(lines).toEqual([
+      "  builder: uses the old .claude/agents/builder.md, which may be out of date; copy ~/.claude/skills/setup/templates/agents/builder.md to .claude/agents/rachetari-builder.md and commit it",
+    ]);
+  });
+  it("says when a role has no file at all, and the fix", async () => {
+    const o = await planWith(["rachetari-builder"]);
+    const lines = o.split("\n").filter((l) => l.includes(".claude/agents/"));
+    expect(lines).toEqual([
+      "  reviewer: no role file, so its agent cannot start; copy ~/.claude/skills/setup/templates/agents/reviewer.md to .claude/agents/rachetari-reviewer.md and commit it",
+    ]);
+  });
+  it("--json carries the same lines", async () => {
+    const j = JSON.parse(await planWith([], { json: true })) as {
+      roleFiles: string[];
+    };
+    expect(j.roleFiles.map((l) => l.split(":")[0])).toEqual([
+      "builder",
+      "reviewer",
+    ]);
+  });
+});
+
 describe("rachetari run, deliver and review", () => {
   it("shows how cards are judged and delivered in the plan", async () => {
     const t = setup({ rj: { ...RJ, review: undefined, deliver: "pr" } });
