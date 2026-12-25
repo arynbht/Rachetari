@@ -33,6 +33,11 @@ What the code and config already do. Everything here is read from the repo as it
 - Tests (`*.test.ts`) are excluded from the build; `tsconfig.test.json` typechecks the
   package tests without emitting. `pnpm typecheck` runs both, plus the desktop's two
   configs.
+- Two compilers. The root's `typescript` 5 builds the packages, and eslint and
+  dependency-cruiser use its API, which 7 doesn't have. The desktop's `typescript` 7
+  (native, several times faster) only checks: the desktop's two configs and, in
+  `pnpm typecheck`, the package tests, which CI checks with 5. So in `apps/desktop`,
+  `tsc` is 7. Don't build with it: its `.d.ts` files and source maps differ from 5's.
 
 ## Style
 

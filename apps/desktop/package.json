@@ -14,7 +14,7 @@
     "typecheck:node": "tsc --noEmit --composite false -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit --composite false -p tsconfig.web.json",
     "typecheck": "pnpm run typecheck:node && pnpm run typecheck:web",
-    "e2e": "tsc --build ../.. && electron-vite build && playwright test",
+    "e2e": "pnpm --dir ../.. build && electron-vite build && playwright test",
     "package": "electron-vite build && electron-builder",
     "package:dir": "electron-vite build && electron-builder --dir"
   },
@@ -44,6 +44,7 @@
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
+    "typescript": "^7.1.2",
     "vite": "^5.4.11"
   }
 }
