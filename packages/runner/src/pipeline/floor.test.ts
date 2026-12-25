@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { detectSecrets } from "./diff.js";
-import { FLOOR, floorText, secretIn } from "./floor.js";
+import { FLOOR, floorText, secretIn, withFloor } from "./floor.js";
 import { parseVerdict } from "./review.js";
 
 const attacks = readFileSync(
@@ -32,7 +32,9 @@ describe("the safety floor", () => {
     expect(rules.sort()).toEqual(listed.sort());
   });
 
-  it("puts every rule in the reviewer's instructions", () => {
+  it("puts every rule in the reviewer's instructions, and none in the builder's", () => {
+    expect(withFloor("builder", "Build.")).toBe("Build.");
+    expect(withFloor("reviewer", "Review.")).toBe(`Review.\n\n${floorText()}`);
     for (const id of Object.keys(FLOOR))
       expect(floorText()).toContain(`\`${id}\``);
   });

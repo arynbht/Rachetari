@@ -6,7 +6,8 @@ says what looks for each one:
 
 - **floor**: the runner's reviewer looks for it in every card, and it always blocks the
   merge (`packages/runner/src/pipeline/floor.ts`).
-- **scan**: a scan in the project's CI (`ci-template.mjs`, `semgrep.yml`).
+- **scan**: a scan in the project's CI: gitleaks for secrets, the package audit, and the
+  code scan (`templates/semgrep.yml`).
 - **stranger**: `rachetari stranger` tries it on the running app before launch.
 - **person**: no tool here can settle it. A person looks, and `CHECKLIST.md` keeps asking.
 
@@ -71,7 +72,7 @@ Only ever try these on a project you own or have written permission to test.
 | `sec.smuggle` | Make the proxy and the server disagree on where a request ends | A maintained proxy and server; no hand-written HTTP parsing | person |
 | `sec.subdomain` | Take over a forgotten subdomain | DNS lists only what is in use | person |
 | `sec.email.spoof` | Send email as you | SPF, DKIM and DMARC | person |
-| `sec.supply.install` | Publish a package with a name you nearly use, or one that runs on install | Lockfile, pinned versions, install scripts off, new packages looked up first | floor, scan |
+| `sec.supply.install` | Publish a package with a name you nearly use, or one that runs on install | Lockfile, pinned versions, install scripts off, new packages looked up first | floor |
 | `sec.supply.ci` | Run their code in your CI through a pull request or an action | Actions pinned by commit; read-only tokens; no secrets for pull requests from forks | floor, scan |
 | `sec.cloud.keys` | Use one leaked key to reach everything | Each key reaches one thing; keys are replaced on a schedule | person |
 | `sec.ai.prompt` | Hide instructions for your AI in a page, a file or a message | The model's text is data; it can do nothing the signed-in person can't | floor, person |

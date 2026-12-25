@@ -1,3 +1,5 @@
+import type { Role } from "./types.js";
+
 /**
  * The safety floor: problems that block a merge in every project, whatever the card says
  * and however small the change. The reviewer names the rule's id and the line; it needs no
@@ -121,6 +123,10 @@ export const floorText = (): string =>
     "",
     ...Object.entries(FLOOR).map(([id, what]) => `- \`${id}\`: ${what}.`),
   ].join("\n");
+
+/** A role's instructions, with the floor added for the reviewer. */
+export const withFloor = (role: Role, text: string): string =>
+  role === "reviewer" ? `${text}\n\n${floorText()}` : text;
 
 /** Key formats that are secret by their shape alone; public keys (`pk_`, `AIza`) are left out. */
 const SECRETS: ReadonlyArray<readonly [string, RegExp]> = [

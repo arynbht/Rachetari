@@ -32,6 +32,10 @@ export const DAYS_PER_MONTH = 30;
 // Per PR: the ready run, this many fix-up runs, and one run on develop after the merge.
 export const FIXUP_RUNS_PER_PR = 1;
 
+// The code scan. pipx is on ubuntu-latest; the version is pinned so a run repeats.
+const SEMGREP = "1.190.0";
+const RULES = ".github/semgrep.yml";
+
 const GATE = "if: steps.scope.outputs.docs != 'true'";
 
 const readJson = (file) => {
@@ -59,6 +63,7 @@ export function detectStack(dir) {
       build: "build" in scripts,
       e2e: "test:e2e" in scripts,
       nvmrc: has(".nvmrc"),
+      yarnClassic: manager === "yarn" && !/^yarn@([2-9]|\d\d)/.test(readJson(join(dir, "package.json"))?.packageManager ?? ""),
     };
   }
   if (has("pyproject.toml") || has("requirements.txt") || has("setup.py")) {
@@ -72,6 +77,16 @@ export function detectStack(dir) {
 // A step is { text, gated }: text is the YAML of one list item without its
 // leading "- ", gated steps skip on a docs-only PR.
 const step = (text, gated = true) => ({ text, gated });
+
+/** Fails on a high or critical hole in a package that ships; ones only developers use don't count. */
+function nodeAudit(s) {
+  if (s.manager === "pnpm") return "pnpm audit --prod --audit-level high";
+  if (s.manager === "npm") return "npm audit --omit=dev --audit-level=high";
+  // Yarn 1 answers with a sum: 8 is high, 16 is critical.
+  return s.yarnClassic
+    ? "yarn audit --groups dependencies --level high || [ $? -lt 8 ]"
+    : "yarn npm audit --environment production --severity high --recursive";
+}
 
 function stackSteps(s) {
   if (s.kind === "node") {
@@ -95,6 +110,7 @@ function stackSteps(s) {
         ),
         step(`name: Install\n  timeout-minutes: 8\n  run: ${install[s.manager]}`),
       ],
+      audit: nodeAudit(s),
       checks: [
         ...s.scripts.map((name) => step(`name: ${name}
   ${name === "test" ? test : `run: ${run(name)}`}`)),
@@ -111,12 +127,14 @@ function stackSteps(s) {
           `name: Install\n  timeout-minutes: 8\n  run: |\n    python -m pip install --upgrade pip ruff pytest\n    if [ -f requirements.txt ]; then pip install -r requirements.txt; fi\n    ${s.pyproject ? "pip install -e '.[dev]' || pip install -e ." : "true"}`,
         ),
       ],
+      audit: "pipx run pip-audit --path \"$(python -c 'import site; print(site.getsitepackages()[0])')\"",
       checks: [step("name: lint\n  run: ruff check ."), step("name: test\n  run: pytest -q")],
     };
   }
   if (s.kind === "go") {
     return {
       setup: [step(`name: Set up Go\n  uses: ${GO}\n  with:\n    go-version-file: go.mod`)],
+      audit: "go run golang.org/x/vuln/cmd/govulncheck@latest ./...",
       checks: [step("name: vet\n  run: go vet ./..."), step("name: test\n  run: go test ./...")],
     };
   }
@@ -127,6 +145,7 @@ function stackSteps(s) {
         `name: Cache cargo\n  uses: ${CACHE}\n  with:\n    path: |\n      ~/.cargo/registry\n      ~/.cargo/git\n      target\n    key: cargo-\${{ hashFiles('**/Cargo.lock') }}\n    restore-keys: cargo-`,
       ),
     ],
+    audit: "cargo audit --version || cargo install cargo-audit --locked\n    cargo audit",
     checks: [
       step("name: lint\n  run: cargo clippy --all-targets -- -D warnings"),
       step("name: test\n  run: cargo test"),
@@ -148,7 +167,7 @@ const item = (n, { text, gated }) => {
 
 /** The workflow text for a detected stack. */
 export function renderWorkflow(stack) {
-  const { setup, checks } = stackSteps(stack);
+  const { setup, audit, checks } = stackSteps(stack);
   const steps = [
     step(`name: Checkout\n  uses: ${CHECKOUT}\n  with:\n    fetch-depth: 0\n    persist-credentials: false`, false),
     step(
@@ -160,7 +179,9 @@ export function renderWorkflow(stack) {
       `name: Scope\n  id: scope\n  run: |\n    docs=false\n    if [ "$GITHUB_EVENT_NAME" = pull_request ]; then\n      other=$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" | grep -Ev '^(docs/|\\.changeset/)|\\.md$' || true)\n      [ -z "$other" ] && docs=true\n    fi\n    echo "docs=$docs" | tee -a "$GITHUB_OUTPUT"`,
       false,
     ),
+    step(`name: Code scan\n  run: pipx run semgrep==${SEMGREP} scan --error --metrics=off --config ${RULES}`),
     ...setup,
+    step(`name: Package scan\n  run: |\n    ${audit}`),
     ...checks,
   ];
   const e2e =
@@ -188,7 +209,8 @@ ${[
   return `# Cheap by default (kit template: ${label}). \`ci\` is the only required check.
 #
 # - A push to a draft PR runs nothing.
-# - A ready PR runs one Ubuntu job: secret scan, then lint, typecheck, tests and the build (when the repo has one).
+# - A ready PR runs one Ubuntu job: secret scan, code scan and package scan, then lint, typecheck, tests
+#   and the build (when the repo has one).
 #   A docs-only PR stops after the secret scan.
 # - A push to develop, staging or main runs the same job (docs-only pushes run nothing).
 # - Add Windows or macOS legs and a nightly only when the repo ships on them,
@@ -246,6 +268,18 @@ export function estimateMinutes({
   };
 }
 
+/** The code scan's rules, beside the workflow; a file that is there is left as it is. */
+function writeRules(dir, dryRun) {
+  const target = join(dir, RULES);
+  if (existsSync(target)) return `${RULES} already exists, left as it is.`;
+  if (!dryRun) {
+    const text = readFileSync(new URL("templates/semgrep.yml", import.meta.url), "utf8");
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, withEol(text.replace(/\r\n/g, "\n"), detectEol(dir)));
+  }
+  return `${RULES} ${dryRun ? "would be written" : "written"} (the code scan's rules)`;
+}
+
 export function run(dir, { dryRun = false, minutesPerRun, prsPerDay } = {}) {
   const stack = detectStack(dir);
   const out = [];
@@ -267,6 +301,7 @@ export function run(dir, { dryRun = false, minutesPerRun, prsPerDay } = {}) {
       `.github/workflows/${name} ${dryRun ? "would be written" : "written"} (${label})${existing.length ? `; beside ${existing.join(", ")}, not over it: compare, then merge by hand` : ""}`,
     );
   }
+  if (stack.kind !== "unknown") out.push(writeRules(dir, dryRun));
   const e = estimateMinutes({ minutesPerRun, prsPerDay });
   out.push(
     `Expected Actions use at ${prsPerDay ?? DEFAULT_PRS_PER_DAY} PRs a day: about ${e.minutes} Linux minutes a month (${e.runsPerPr} runs a PR at ${minutesPerRun ?? DEFAULT_MINUTES_PER_RUN} billed minutes each), $${e.dollars.toFixed(2)}.`,
