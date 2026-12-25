@@ -106,6 +106,14 @@ export {
   type RepushStatus,
 } from "./loop/repush.js";
 export { applyAnswers, type AnsweredRun } from "./loop/answers.js";
+export {
+  applySweep,
+  listPullRefs,
+  planSweep,
+  type PullRef,
+  type SweepInput,
+  type SweepItem,
+} from "./loop/sweep.js";
 export { classCounts, renderQuestions, renderReport } from "./loop/report.js";
 export {
   createProcessTable,

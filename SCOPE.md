@@ -91,7 +91,9 @@ Kept from Rivetari, used as-is: `review --pr` as advice, and each repo's own CI 
   hook and the runner refuse instead, and the checklist says so.
 - **Worktrees** live in a sibling folder, `<repo>.wt/<card-id>`, never inside the repo.
   The runner creates one when a card starts, and after the merge removes it, deletes the
-  card branch locally and on origin, and prunes. Nothing merged is left lying around.
+  card branch locally and on origin, and prunes. Nothing merged is left lying around: each
+  run starts by removing `card/*` leftovers merged since, such as a card you merged from its
+  PR, and `rachetari clean` lists the rest, of any name, and deletes it with `--go`.
 
 ## CI and CD
 

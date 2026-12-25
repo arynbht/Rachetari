@@ -18,6 +18,7 @@ import {
   createGitRunner,
   createProcessRunner,
   createProcessTable,
+  listPullRefs,
 } from "@arynbht/rachetari-runner";
 
 import type { RunEnv } from "./run.js";
@@ -90,5 +91,6 @@ export function createRealRunEnv(): RunEnv {
     out: (t) => process.stdout.write(t),
     err: (t) => process.stderr.write(t),
     procs: createProcessTable(proc),
+    listPulls: (repo) => listPullRefs(proc, repo),
   };
 }
