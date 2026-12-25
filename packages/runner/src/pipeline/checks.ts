@@ -6,6 +6,7 @@ import {
   parseNameStatus,
   type ChangedFile,
 } from "./diff.js";
+import { diffBase } from "./diff-base.js";
 import type {
   CheckCommands,
   CheckRun,
@@ -156,8 +157,9 @@ export async function runChecks(
       runs.push({ id: "e2e", ...(await exec(e2e)) });
   }
 
+  const base = await diffBase(deps.git, o.cwd, o.base);
   const d = await deps.git.run(
-    ["diff", "--name-status", "-M", `${o.base}...HEAD`],
+    ["diff", "--name-status", "-M", `${base}...HEAD`],
     o.cwd,
   );
   let findings: DiffFinding[] = [];
@@ -171,7 +173,7 @@ export async function runChecks(
     const files = parseNameStatus(d.stdout);
     findings = [
       ...detectDiffFindings(files, o.riskPaths, o.filesInScope, o.cardPath),
-      ...(await skippedTests(deps, o, files)),
+      ...(await skippedTests(deps, { ...o, base }, files)),
     ];
     const outside = findings.filter((f) => f.kind === "out-of-scope");
     runs.push({

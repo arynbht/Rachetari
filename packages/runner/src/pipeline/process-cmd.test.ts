@@ -26,6 +26,14 @@ describe("planSpawn (pure)", () => {
       planSpawn("git.exe", ["status"], "win32", NODE, () => true).bin,
     ).toBe("git.exe");
   });
+  it("runs a bare npm.cmd as npm off Windows, and leaves a path alone (trial F52)", () => {
+    const bin = (b: string) =>
+      planSpawn(b, ["test"], "linux", NODE, () => true).bin;
+    expect(bin("npm.cmd")).toBe("npm");
+    expect(bin("pnpm.cmd")).toBe("pnpm");
+    expect(bin("./tools/npm.cmd")).toBe("./tools/npm.cmd");
+  });
+
   it("runs npm.cmd as node + npm-cli.js when that file exists", () => {
     const p = planSpawn("npm.cmd", ["run", "x"], "win32", NODE, () => true);
     expect(p.bin).toBe(NODE);

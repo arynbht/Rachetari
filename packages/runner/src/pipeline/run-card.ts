@@ -29,6 +29,7 @@ import {
   sizedReviewer,
 } from "./fast-lane.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
+import { diffBase } from "./diff-base.js";
 import { describeFinding, prBody } from "./pr-body.js";
 import { diffHold, stoppedLine } from "./diff-hold.js";
 import { answersBrief, openWorktree } from "./answered.js";
@@ -289,8 +290,8 @@ function openSession(
   const head = async (): Promise<string> =>
     (await deps.git.run(["rev-parse", "HEAD"], cwd)).stdout.trim();
   const checkLines = describeChecks(platform, input.config.commands, base);
-  const brief = (extra = "") =>
-    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}\nChecks the runner runs after you:\n${checkLines}${answersBrief(input.answers)}${extra}`;
+  const brief = (extra = "", against = base) =>
+    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${against}\nChecks the runner runs after you:\n${checkLines}${answersBrief(input.answers)}${extra}`;
 
   const fixRound = async (
     kind: FixRoundKind,
@@ -343,7 +344,8 @@ function openSession(
 
   let gate = input.gate;
   const judge = async (): Promise<{ sha: string } | { outcome: Outcome }> => {
-    const size = await diffSize(deps.git, cwd, base, input.cardPath);
+    const against = await diffBase(deps.git, cwd, base);
+    const size = await diffSize(deps.git, cwd, against, input.cardPath);
     const fastGate = fastLaneGate({ fast: input.fast, gate }, size);
     gate = fastGate.gate;
     if (fastGate.note) notes.push(fastGate.note);
@@ -352,7 +354,7 @@ function openSession(
       const sha = await head();
       const r = await agent(
         "reviewer",
-        brief(`\nCommit to review: ${sha}`),
+        brief(`\nCommit to review: ${sha}`, against),
         sized,
       );
       const stop = agentStop(r);
