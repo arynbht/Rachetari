@@ -465,6 +465,43 @@ describe("runCard budget.cardUsd (refit 4.19)", () => {
     expect(r.agents.map((a) => a.role)).toEqual(["builder"]);
   });
 
+  const capOf = (s: ReturnType<typeof scenario>, agent: number) => {
+    const args = s.specs.filter((x) => x.bin === "claude")[agent]?.args ?? [];
+    return args[args.indexOf("--max-budget-usd") + 1];
+  };
+
+  it("gives each agent what is left of the budget as its own spending cap", async () => {
+    const s = withBudget(1, 0.25);
+    await s.run();
+    expect([capOf(s, 0), capOf(s, 1)]).toEqual(["0.75", "0.50"]);
+  });
+
+  it("holds as over-budget, not as a failure, when the cap stops the builder", async () => {
+    const s = scenario({
+      inp: { config: { ...input.config, budget: { cardUsd: 0.2 } } },
+      claude: () => ({
+        stdout: claudeJson({
+          subtype: "error_max_budget_usd",
+          is_error: true,
+          result: "",
+          total_cost_usd: 0.21,
+        }),
+        code: 1,
+      }),
+    });
+    const r = await s.run();
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "over-budget" });
+    expect((r.outcome as { detail: string }).detail).toContain(
+      "stopped before it finished",
+    );
+  });
+
+  it("sets no cap without a budget", async () => {
+    const s = scenario({});
+    await s.run();
+    expect(s.specs[0]?.args).not.toContain("--max-budget-usd");
+  });
+
   it("merges as usual within the budget", async () => {
     const r = await withBudget(1).run();
     expect(r.outcome).toEqual({ kind: "merged", sha: "sha1" });
