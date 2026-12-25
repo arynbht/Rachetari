@@ -26,17 +26,13 @@ import {
   diffSize,
   fastLaneGate,
   LEFT_FAST_LANE,
-  seedFastCard,
   sizedReviewer,
 } from "./fast-lane.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
 import { describeFinding, prBody } from "./pr-body.js";
 import { diffHold, stoppedLine } from "./diff-hold.js";
-import {
-  assertNotProtected,
-  createWorktree,
-  worktreePath,
-} from "./worktree.js";
+import { answersBrief, openWorktree } from "./answered.js";
+import { assertNotProtected, attachedWorktree } from "./worktree.js";
 import { userChanges } from "../preflight/checks.js";
 
 const DEFAULT_TURNS = { builder: 60, reviewer: 30 };
@@ -137,15 +133,8 @@ export async function buildCard(
       endedAt: deps.now(),
     },
   });
-  const wt = await createWorktree(
-    deps.git,
-    input.repoPath,
-    input.cardId,
-    input.base ?? "develop",
-  );
+  const wt = await openWorktree(deps, input);
   if (!wt.ok) return early(held("worktree-failed", wt.error));
-  const seeded = await seedFastCard(deps, input, wt.path);
-  if (seeded) return early(held("worktree-failed", seeded));
   const platform = input.platform ?? process.platform;
   await linkIntoWorktree(deps, input, wt.path, platform);
   return openSession(deps, input, readRole, wt, startedAt).build();
@@ -160,17 +149,8 @@ export async function attachCard(
   input: CardRunInput,
   readRole: ReadRole = defaultReadRole(deps, input),
 ): Promise<CardSession | undefined> {
-  let path: string;
-  try {
-    path = worktreePath(input.repoPath, input.cardId);
-  } catch {
-    return undefined;
-  }
-  const branch = `card/${input.cardId}`;
-  const cur = await deps.git.run(["rev-parse", "--abbrev-ref", "HEAD"], path);
-  if (cur.code !== 0 || cur.stdout.trim() !== branch) return undefined;
-  return openSession(deps, input, readRole, { path, branch }, deps.now())
-    .session;
+  const wt = await attachedWorktree(deps.git, input.repoPath, input.cardId);
+  return wt && openSession(deps, input, readRole, wt, deps.now()).session;
 }
 
 function openSession(
@@ -302,7 +282,7 @@ function openSession(
     (await deps.git.run(["rev-parse", "HEAD"], cwd)).stdout.trim();
   const checkLines = describeChecks(platform, input.config.commands, base);
   const brief = (extra = "") =>
-    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}\nChecks the runner runs after you:\n${checkLines}${extra}`;
+    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}\nChecks the runner runs after you:\n${checkLines}${answersBrief(input.answers)}${extra}`;
 
   const fixRound = async (
     kind: FixRoundKind,

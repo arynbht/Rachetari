@@ -138,6 +138,16 @@ describe("worktree removal never follows the link", () => {
     expect(fs.unlinked).toEqual([`${wt}/node_modules`]);
     expect(linkedAtRemove).toBe(false);
   });
+  it("discardCardWork drops our link from a folder git has forgotten (trial F47)", async () => {
+    const fs = fakeLinkFs({ dirs: [`${repo}/node_modules`] });
+    await linkDependencies(fs, repo, wt, "linux");
+    const { git, calls } = fakeGit([
+      [(a) => has(a, "worktree", "list"), { stdout: `worktree ${repo}\n` }],
+    ]);
+    await discardCardWork(git, repo, "c1", fs);
+    expect(fs.unlinked).toEqual([`${wt}/node_modules`]);
+    expect(calls.some((c) => has(c.args, "worktree", "remove"))).toBe(false);
+  });
 });
 
 describe("runCard links dependencies", () => {

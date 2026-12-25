@@ -166,6 +166,10 @@ get a review packet per card and a digest.
 - Tool problems are parked with `[tool]`, never fixed during a run.
 - The report is written after every merge, so a crash loses nothing, and a run resumes
   where it stopped.
+- A card a builder stopped with a question carries on once I answer: I fill in its answer
+  in `.rachetari/questions.md`, and `rachetari run --resume` (a plan first, then `--go`)
+  gives the next builder the question and my answer, on the card's own branch. A question
+  I left open stays held.
 
 **What this does and doesn't promise.** Every merged card passed its own checks, the
 repo's checks and an independent review, and anything doubtful was held rather than

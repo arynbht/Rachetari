@@ -176,12 +176,13 @@ export async function discardCardWork(
   const branch = `card/${cardId}`;
   if (isProtectedBranch(branch)) return;
   const wt = worktreePath(repoPath, cardId);
+  // Links first, registered or not: git can forget a worktree and leave its folder behind
+  // with only our links in it, and `worktree add` takes an existing folder only when empty.
+  await unlinkDependencies(fs, wt);
   if (
     (await registeredWorktrees(git, repoPath)).includes(norm(wt).toLowerCase())
-  ) {
-    await unlinkDependencies(fs, wt);
+  )
     await git.run(["worktree", "remove", "--force", wt], repoPath);
-  }
   await git.run(["worktree", "prune"], repoPath);
   await git.run(["branch", "-D", branch], repoPath);
 }
