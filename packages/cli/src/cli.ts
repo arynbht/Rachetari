@@ -10,6 +10,7 @@ import { type ReleaseFlags, runReleaseCommand } from "./commands/release.js";
 import { type ReviewFlags, runReview } from "./commands/review.js";
 import { type RunFlags, runRun } from "./commands/run.js";
 import { createRealRunEnv } from "./commands/run-real.js";
+import { runStranger, type StrangerFlags } from "./commands/stranger.js";
 import { repoDir } from "./repo-dir.js";
 
 /** The real run env, with the repo's notifier (refit 4.20). */
@@ -45,6 +46,41 @@ function addCleanCommand(program: Command): void {
     .option("--go", "delete the ones listed as merged")
     .action(async (path: string, flags: { go?: boolean }) => {
       process.exitCode = await runClean(path, flags, createRealRunEnv());
+    });
+}
+
+const addTo = (value: string, before: string[]): string[] => [...before, value];
+
+function addStrangerCommand(program: Command): void {
+  program
+    .command("stranger")
+    .description(
+      "Before launch: try on your own running app what a stranger would (open other people's data, fake a payment), and use it by keyboard only",
+    )
+    .argument("[path]", "path to the project", ".")
+    .option("--init", "write stranger.json, an example to fill in")
+    .option(
+      "--url <address>",
+      "the running app (default: url in stranger.json)",
+    )
+    .option(
+      "--i-own-this <host>",
+      "a public address you own and want tested; repeat it for each host",
+      addTo,
+      [],
+    )
+    .option(
+      "--allow-writes",
+      "on a public address, also try changes, fake payments and many tries in a row",
+    )
+    .option("--json", "output JSON")
+    .action(async (path: string, flags: StrangerFlags) => {
+      process.exitCode = await runStranger(path, flags, {
+        env: process.env,
+        now: () => new Date(),
+        out: (t) => process.stdout.write(t),
+        err: (t) => process.stderr.write(t),
+      });
     });
 }
 
@@ -170,6 +206,7 @@ export function buildProgram(): Command {
     });
 
   addCleanCommand(program);
+  addStrangerCommand(program);
 
   program
     .command("notify")

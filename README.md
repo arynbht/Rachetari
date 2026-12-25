@@ -13,7 +13,7 @@ What's here:
 | `kit/`             | `/setup` and the templates it installs: the card, the backlog, the `CLAUDE.md` section, the runner's role files and the commands |
 | `packages/card`    | Card format v2: the parser and validator                                                                                         |
 | `packages/runner`  | The runner: preflight, build, checks, review, then a local merge or a PR                                                         |
-| `packages/cli`     | The `rachetari` command: `run`, `check-card`, `review --pr`, `release`                                                           |
+| `packages/cli`     | The `rachetari` command: `run`, `check-card`, `review --pr`, `release`, `stranger`                                               |
 | `packages/runtime` | The judge behind `review --pr`                                                                                                   |
 | `packages/engine`  | The AI client and detectors the judge and runner use                                                                             |
 | `apps/desktop`     | The Electron shell: cards, questions and answers for the repos you add                                                           |
@@ -81,6 +81,13 @@ starting another run in the repo, which replaces the saved one.
 `rachetari fast "fix the typo in the footer" [--files a,b] [--go]` runs one small change
 through the runner with a card it writes itself. Past 50 lines or 2 files it becomes a PR
 for you instead of merging.
+
+### Before launch: the stranger
+
+`rachetari stranger` tries on your own running app what someone from outside would: open
+another person's data, fake a payment, read what was left open, try many passwords,
+and use every page by keyboard only. `docs/start-here.md` says how. It exits 0 when nothing
+got in, 1 when something did and 2 when it could not run.
 
 ## Working on this repo
 
