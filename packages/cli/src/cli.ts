@@ -93,7 +93,10 @@ export function buildProgram(): Command {
     )
     .argument("[path]", "path to the repo", ".")
     .option("--go", "actually run (default: print the plan)")
-    .option("--resume", "pick up .rachetari/run.json where it stopped")
+    .option(
+      "--resume",
+      "pick up .rachetari/run.json where it stopped, with the cards whose questions you answered in .rachetari/questions.md",
+    )
     .option("--cards <ids>", "run only these card ids, in order (T-1,T-2)")
     .option("--max-cards <n>", "stop after this many cards")
     .option("--max-minutes <n>", "stop after this many minutes")

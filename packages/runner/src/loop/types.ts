@@ -4,6 +4,7 @@ import type {
   FixRoundKind,
   Gate,
   Outcome,
+  OwnerAnswer,
   PipelineDeps,
   RunEvent,
 } from "../pipeline/types.js";
@@ -61,6 +62,8 @@ export interface CardState {
   /** Non-blocking review findings. */
   notes?: string[];
   lines?: number;
+  /** Builder's questions the owner answered; the card carries on in its own branch. */
+  answers?: OwnerAnswer[];
   /** Pipeline retries after infrastructure trouble (at most one; preflight recovers once on its own). */
   retries?: number;
   /** What the loop did to recover from infrastructure trouble, in order. */

@@ -18,7 +18,6 @@ import {
   type PrOpener,
   type ProcessRunner,
   type ProcessTable,
-  parseRunState,
   permissionArgs,
   resolvePermissions,
   resume,
@@ -30,6 +29,12 @@ import {
   type StateStore,
 } from "@arynbht/rachetari-runner";
 import type { Notifier } from "./notify.js";
+import {
+  answerLines,
+  nothingToRun,
+  readSavedRun,
+  type SavedRun,
+} from "./run-answers.js";
 import { cardBudget, chosenRoles, isBranchName, oneOf } from "./run-config.js";
 
 export interface RunFlags {
@@ -97,6 +102,9 @@ interface Plan {
   resume: boolean;
   cards: LoopCard[];
   skipped: Array<{ file: string; reason: string }>;
+  /** A resume's cards held on a builder's question: answered since, or still waiting. */
+  answered: SavedRun["answered"];
+  waiting: SavedRun["waiting"];
   preflight: Array<{ cardId: string; report: PreflightReport }>;
   permissions: Record<"builder" | "reviewer", string[]>;
   limits: { maxCards?: number; maxMinutes?: number };
@@ -217,6 +225,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   ];
   if (p.skipped.length)
     l.push("skipped:", ...p.skipped.map((s) => `  ${s.file}: ${s.reason}`));
+  l.push(...answerLines(p));
   l.push("preflight:");
   for (const { cardId, report } of p.preflight)
     for (const r of report.results)
@@ -338,7 +347,7 @@ async function selectCards(
   env: RunEnv,
   flags: RunFlags,
   repo: string,
-  saved: RunState | undefined,
+  { state: saved, waiting }: SavedRun,
   base: string,
 ): Promise<{ cards: LoopCard[]; skipped: Plan["skipped"] }> {
   const skipped: Plan["skipped"] = [];
@@ -372,7 +381,7 @@ async function selectCards(
         else cards.push(c.card);
       }
   }
-  if (cards.length === 0) throw new Refusal("no cards to run");
+  if (cards.length === 0) throw new Refusal(nothingToRun(waiting));
   return { cards, skipped };
 }
 
@@ -468,9 +477,7 @@ export async function runRun(
     }
     const integration = config.integration ?? "develop";
     const base = await resolveBase(env, repo, flags, integration);
-    const saved = parseRunState(
-      await env.store.readText(join(repo, ".rachetari", "run.json")),
-    );
+    const saved = await readSavedRun(env.store, repo, !!flags.resume);
     const { cards, skipped } = await selectCards(env, flags, repo, saved, base);
 
     const preflightDeps: PreflightDeps = {
@@ -505,6 +512,8 @@ export async function runRun(
       resume: !!flags.resume,
       cards,
       skipped,
+      answered: saved.answered,
+      waiting: saved.waiting,
       preflight: results,
       permissions,
       limits,
@@ -522,7 +531,7 @@ export async function runRun(
     if (!flags.go) return 0;
     return await execute(env, flags, {
       preflightDeps,
-      resumeState: flags.resume ? saved : undefined,
+      resumeState: flags.resume ? saved.state : undefined,
       input: {
         repoPath: repo,
         rachetariJsonPath,

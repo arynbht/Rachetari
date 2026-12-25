@@ -1,5 +1,5 @@
 import { holdClass } from "../pipeline/hold-class.js";
-import type { Outcome, RunEvent } from "../pipeline/types.js";
+import type { CardRunInput, Outcome, RunEvent } from "../pipeline/types.js";
 import type { GitRunner, PreflightInput } from "../preflight/types.js";
 import { orderByDependencies } from "./dependencies.js";
 import type {
@@ -78,6 +78,27 @@ export function preflightInput(
     ...(input.machineJsonPath
       ? { machineJsonPath: input.machineJsonPath }
       : {}),
+  };
+}
+
+export function cardRunInput(
+  input: LoopInput,
+  base: string,
+  cs: CardState,
+): CardRunInput {
+  return {
+    repoPath: input.repoPath,
+    cardId: cs.card.cardId,
+    cardPath: cs.card.cardPath,
+    filesInScope: cs.card.filesInScope,
+    gate: cs.card.gate,
+    ...(cs.costUsd ? { spentUsd: cs.costUsd } : {}),
+    ...(cs.card.fast ? { fast: { cardText: cs.card.cardText } } : {}),
+    ...(cs.answers ? { answers: cs.answers } : {}),
+    config: input.config,
+    base,
+    ...(input.config.deliver ? { deliver: input.config.deliver } : {}),
+    ...(input.platform ? { platform: input.platform } : {}),
   };
 }
 
