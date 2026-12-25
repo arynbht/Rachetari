@@ -178,6 +178,17 @@ describe("renderCard", () => {
     expect(r.format).toBe(2);
     expect(r.card.status).toBe("draft");
   });
+  it("writes the cards it depends on, which is all the runner reads the order from", () => {
+    const text = renderCard(
+      card("T-0104", { dependsOn: ["T-0101", "T-0102"] }),
+      { date: "2026-12-09" },
+    );
+    const r = checkCard(text);
+    expect(r.errors).toEqual([]);
+    expect(r.card.dependsOn).toEqual(["T-0101", "T-0102"]);
+    const alone = renderCard(card("T-0105"), { date: "2026-12-09" });
+    expect(alone).not.toContain("depends_on");
+  });
   it("passes with the defaults for the optional lists", () => {
     const r = checkCard(renderCard(card("T-0102"), { date: "2026-12-09" }));
     expect(r.errors).toEqual([]);
