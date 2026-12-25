@@ -188,7 +188,8 @@ card takes the next free id and is committed as the card branch's first commit. 
 `--files`, any file is in scope and the size limit does the fencing. Past 50 lines or 2
 files it is still reviewed, but goes to me as a PR instead of merging. A risk path holds
 it like any card. Any diff of 50 lines or fewer gets a lighter reviewer (`sonnet`, medium
-effort), unless `rachetari.json` `models.roles.reviewer` names one.
+effort), unless `rachetari.json` `models.roles.reviewer` names one other than the kit's
+default (`opus`, high), or `userOwned` lists it.
 
 ## More than one machine
 

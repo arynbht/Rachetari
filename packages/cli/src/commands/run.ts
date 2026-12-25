@@ -30,7 +30,7 @@ import {
   type StateStore,
 } from "@arynbht/rachetari-runner";
 import type { Notifier } from "./notify.js";
-import { cardBudget, isBranchName, oneOf } from "./run-config.js";
+import { cardBudget, chosenRoles, isBranchName, oneOf } from "./run-config.js";
 
 export interface RunFlags {
   resume?: boolean;
@@ -131,7 +131,7 @@ async function loadConfig(
     !j.riskPaths
   )
     throw new Error(`${path} has no riskPaths`);
-  const models = j.models as { roles?: unknown } | undefined;
+  const models = j.models as { roles?: Record<string, unknown> } | undefined;
   const integration = j.integration;
   if (integration !== undefined && !isBranchName(integration))
     throw new Error(
@@ -147,7 +147,7 @@ async function loadConfig(
       ? { agentEnv: { pass: (j.agentEnv as { pass: string[] }).pass } }
       : {}),
     ...(models && typeof models === "object" && models.roles
-      ? { models: { roles: models.roles as never } }
+      ? { models: { roles: chosenRoles(models.roles, j.userOwned) as never } }
       : {}),
     ...cardBudget(path, j.budget),
     ...(j.commands && typeof j.commands === "object"

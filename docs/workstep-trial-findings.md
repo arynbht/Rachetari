@@ -74,3 +74,32 @@ Rachetari PRs from the trial: #123 (4.11) and #124 (4.12). WorkStep PRs: #1 to #
 4. One card at a time is slow (about 12 to 15 minutes each); concurrency is the next speed lever.
 5. The owner's unit of review is a PR, several at once. Build toward that: lanes, stacked branches, PRs for every card, and a fix round so a small review finding doesn't cost a rebuild (refit 4.13 to 4.17).
 6. A plan is only as good as its scope: check every criterion's command against what the card may edit (F16, F26), and that every named skill is installed (F25).
+
+## Second trial, 2026-12-24 (after PR #129)
+
+The owner's eight test steps, run on WorkStep from the owner's Windows machine.
+WorkStep's mobile fixes are the test cards.
+
+| Step                              | Result                          | Evidence                                                                                                                           |
+| --------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Dry run                        | pass                            | base `develop`, "low cards: merge into the base", T-0023 planned                                                                   |
+| 2. Fast lane, first try (T-0052)  | held, $0.22, 66 s               | the session had moved the checkout forward without reinstalling, so `node_modules` was older than the lockfile (F30)               |
+| 2. Fast lane, second try (T-0053) | pass but for the reviewer (F31) | merged as `d1b717e`, one line in `cards.ndjson`, worktree removed; $0.51, 327 s for a 2-line change: builder 152 s, reviewer 134 s |
+
+Not confirmed: whether the desktop notification appeared (a person has to look).
+
+| ID  | Finding                                                                                                                                                                                                                                      | Where                            | Status                                                                |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------- |
+| F30 | Preflight passes a checkout whose installed packages don't match its lockfile. The builder then can't typecheck and holds the card, after it has been paid for                                                                               | `preflight/checks.ts`            | open: compare `node_modules` with the lockfile before the first agent |
+| F31 | **The lighter reviewer for small diffs never ran in a set-up repo.** `/setup` writes the default reviewer into `rachetari.json`, and any reviewer named there won over the lighter one                                                       | `run-config.ts`                  | fixed here: the kit's default no longer counts as the owner's choice  |
+| F32 | `check-card` read any `<...>` in a criterion as an unfilled template, even in code such as `/api/<name>`, so real cards were refused                                                                                                         | `card/src/validate.ts`           | fixed here                                                            |
+| F33 | The report says "Answer in one line, then resume the card", but `run --resume` answers "no cards to run", and nothing reads the answer back. A held fast-lane card can only be asked for again as a new card, which pays for the build twice | `loop/report.ts`, `run --resume` | open                                                                  |
+| F34 | A repo's rules and the runner can disagree. WorkStep's `CLAUDE.md` says never push straight to `develop`; a low card is merged locally and pushed there                                                                                      | kit `CLAUDE.md` section          | open: owner's call                                                    |
+| F35 | Role files with the old names (`builder.md`) are used without a word, so a repo can run on outdated instructions after an update                                                                                                             | `readRoleFile`, preflight        | open: say so in the dry run                                           |
+| F36 | The run report counts the card's own file: "81 lines" for a 2-line change, and those lines use up the review budget                                                                                                                          | `loop/run-loop.ts`               | open                                                                  |
+| F37 | A fast-lane title is cut at 72 characters in the middle of a word, and the cut title is also the criterion                                                                                                                                   | `cli/src/commands/fast.ts`       | open                                                                  |
+| F38 | `fast-lane.test.ts` "commits the card as the card branch's first commit" fails on Windows: it expects `/wt/cards/F-1.md` and gets backslashes. Already red on `develop`                                                                      | `pipeline/fast-lane.test.ts`     | open: changing a test needs the owner                                 |
+
+Worked as designed: the builder stopped and asked instead of guessing, the reviewer
+checked the exact commit, `rachetari status` followed the run live, and the test guard
+refused a second test run while the builder's was going.

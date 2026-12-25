@@ -483,6 +483,28 @@ describe("rachetari fast (the fast lane)", () => {
     ).toEqual([true]);
   });
 
+  it("passes on a reviewer model only when the owner chose it, so a small diff can get the lighter one", async () => {
+    const reviewerFor = async (reviewer: object, userOwned?: string[]) => {
+      const builder = { model: "sonnet", effort: "medium" };
+      const rj = {
+        ...RJ,
+        models: { budget: "medium", roles: { builder, reviewer } },
+        ...(userOwned ? { userOwned } : {}),
+      };
+      const t = setup({ rj });
+      await runFast(REPO, "fix the footer typo", { go: true }, t.env);
+      expect(t.ran[0]?.config.models?.roles?.builder).toEqual(builder);
+      return t.ran[0]?.config.models?.roles?.reviewer;
+    };
+    const kitDefault = { model: "opus", effort: "high" };
+    expect(await reviewerFor(kitDefault)).toBeUndefined();
+    expect(await reviewerFor(kitDefault, ["models.roles.reviewer"])).toEqual(
+      kitDefault,
+    );
+    const own = { model: "opus", effort: "medium" };
+    expect(await reviewerFor(own)).toEqual(own);
+  });
+
   it("refuses an empty request and more files than the fast lane takes", async () => {
     const t = setup();
     expect(await runFast(REPO, "  ", {}, t.env)).toBe(1);

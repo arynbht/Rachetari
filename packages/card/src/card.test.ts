@@ -275,6 +275,24 @@ describe("v1 fixtures from the repo", () => {
   });
 });
 
+describe("angle brackets in a criterion", () => {
+  const withA1 = (text: string) =>
+    V2.replace("A1: Dates read back the same", `A1: ${text}`);
+  it("accepts them inside code, where they are part of the criterion", () => {
+    for (const text of [
+      "a button named `Machine taken: <exercise name>` is present",
+      "`vite dev` serves `/api/<name>` from `api/<name>.ts`",
+    ])
+      expect(codes(checkCard(withA1(text))), text).toEqual([]);
+  });
+  it("still rejects an unfilled placeholder", () => {
+    for (const text of ["<what must be true>", "`<what must be true>`"])
+      expect(codes(checkCard(withA1(text))), text).toEqual([
+        "criteria-placeholder",
+      ]);
+  });
+});
+
 describe("checkCard input", () => {
   it("reads a path, and reports an unreadable one", () => {
     const dir = mkdtempSync(join(tmpdir(), "card-"));
