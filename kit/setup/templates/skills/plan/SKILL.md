@@ -78,3 +78,11 @@ Day doc: $ARGUMENTS
    I answer, reply in the one-approval form: `go`, or `go except T-3; T-5: <answer>`.
    `node "${CLAUDE_SKILL_DIR}/plan.mjs" approve <plan.json> "<my reply>"` reads it.
    Only the approved cards may run.
+7. On my approval, set the approved cards' `status:` to `ready`, write my answers into
+   them, and delete no others. Then commit the day doc, the plan files and the cards on
+   the integration branch (`rachetari.json` `integration`, default `develop`), and only
+   those: `docs(plan): <date>, <n> cards`. A run reads the cards from that branch and
+   won't start over uncommitted files. Never push it: the runner does. On another branch,
+   don't switch; say that the cards have to reach the integration branch first.
+   End with how to start: "Start a run" on the shell's Now, or `rachetari run` to see the
+   plan and `rachetari run --go` to start it. Don't start it yourself.

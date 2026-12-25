@@ -85,6 +85,17 @@ export function machineJsonPath(deps: PreflightDeps): string {
   );
 }
 
+/**
+ * A machine nobody has measured (`machine.json` is an opt-in of /setup): one card at a
+ * time, and an agent's share of the CPU guessed. RAM is measured either way.
+ */
+const UNMEASURED: MachineJson = {
+  version: 1,
+  slots: 1,
+  limitPercent: 80,
+  agent: { cpuPercent: 20, ramGb: 3 },
+};
+
 /** No card starts under this much free RAM (`.claude/rules/memory-limits.md`). */
 export const RAM_FLOOR_GB = 2;
 
@@ -100,9 +111,8 @@ export async function checkSlots(
 ): Promise<CheckResult> {
   const id = "slots";
   const path = pathOverride ?? machineJsonPath(deps);
-  const machine = await readJson<MachineJson>(deps, path);
-  if (machine === undefined)
-    return fail(id, `${path} is missing; run the baseline first`);
+  const measured = await readJson<MachineJson>(deps, path);
+  const machine = measured === undefined ? UNMEASURED : measured;
   if (machine === null || typeof machine.slots !== "number")
     return fail(id, `${path} is unreadable`);
   if (machine.version > 1)
@@ -133,7 +143,7 @@ export async function checkSlots(
     );
   return pass(
     id,
-    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free`,
+    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free${measured === undefined ? "; this machine isn't measured, so one card at a time" : ""}`,
   );
 }
 

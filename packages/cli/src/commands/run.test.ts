@@ -146,8 +146,7 @@ describe("rachetari run, dry run", () => {
     expect(o).toContain("T-0003.md: not approved");
     expect(o).not.toContain("TEMPLATE");
     expect(o).toContain("--permission-mode acceptEdits");
-    expect(o).toContain("--disallowedTools");
-    expect(o).toContain("preflight:");
+    expect(o).toContain("preflight: every card can start");
     expect(t.ran).toEqual([]);
     expect(t.gitCalls.filter(changesSomething)).toEqual([]);
     expect(t.procCalls).toEqual([]);
@@ -209,6 +208,8 @@ describe("rachetari run, dry run", () => {
     expect(await t.run()).toBe(0);
     expect(text(t.out)).not.toContain("refusing to run");
     expect(text(t.out)).toContain("held or recovered by the run");
+    expect(text(t.out).match(/not approved$/gm)).toEqual(["not approved"]);
+    expect(text(t.out)).toContain("  every card  card: not approved");
   });
   it("rejects bad numbers and a missing rachetari.json", async () => {
     expect(await setup().run({ maxCards: "0" })).toBe(1);

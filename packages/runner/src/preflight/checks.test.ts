@@ -161,10 +161,16 @@ describe("checkSlots", () => {
     });
     expect((await checkSlots(deps, usage)).status).toBe("pass");
   });
-  it("fails when machine.json is missing, unreadable or newer", async () => {
-    expect((await checkSlots(fakeDeps(), usage, MJ)).reason).toContain(
-      "missing",
-    );
+  it("runs one card at a time on a machine nobody has measured", async () => {
+    const r = await checkSlots(fakeDeps(), usage, MJ);
+    expect(r.status).toBe("pass");
+    expect(r.reason).toContain("one card at a time");
+    const busy = { ...usage, runningAgents: 1 };
+    expect((await checkSlots(fakeDeps(), busy, MJ)).status).toBe("fail");
+    const low = fakeDeps({ freeRamGb: 1.5 });
+    expect((await checkSlots(low, usage, MJ)).reason).toContain("RAM");
+  });
+  it("fails when machine.json is unreadable or newer", async () => {
     expect(
       (await checkSlots(fakeDeps({ files: { [MJ]: "{" } }), usage, MJ)).reason,
     ).toContain("unreadable");

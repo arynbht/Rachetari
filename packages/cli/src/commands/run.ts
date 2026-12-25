@@ -172,6 +172,24 @@ async function discover(
   return { all };
 }
 
+/** What stands in the way, said once with its cards, or that nothing does. */
+function preflightLines(preflight: Plan["preflight"]): string[] {
+  const failed = new Map<string, string[]>();
+  for (const { cardId, report } of preflight)
+    for (const r of report.results)
+      if (r.status === "fail") {
+        const what = `${r.id}: ${r.reason}`;
+        failed.set(what, [...(failed.get(what) ?? []), cardId]);
+      }
+  if (failed.size === 0) return ["preflight: every card can start"];
+  const who = (ids: string[]) =>
+    ids.length === preflight.length ? "every card" : ids.join(", ");
+  return [
+    "preflight, fix these first:",
+    ...[...failed].map(([what, ids]) => `  ${who(ids)}  ${what}`),
+  ];
+}
+
 function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   const l: string[] = [
     go
@@ -190,14 +208,11 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
   if (p.skipped.length)
     l.push("skipped:", ...p.skipped.map((s) => `  ${s.file}: ${s.reason}`));
   l.push(...answerLines(p));
-  l.push("preflight:");
-  for (const { cardId, report } of p.preflight)
-    for (const r of report.results)
-      l.push(`  ${cardId}  ${r.status.padEnd(4)}  ${r.id}: ${r.reason}`);
+  l.push(...preflightLines(p.preflight));
   l.push("checks, for every card:", p.checks);
-  l.push("agent permission flags:");
-  for (const role of ["builder", "reviewer"] as const)
-    l.push(`  ${role}: ${p.permissions[role].join(" ")}`);
+  l.push(
+    `agents: ${p.permissions.builder.slice(0, 2).join(" ")} (every tool rule: --json)`,
+  );
   if (p.roleFiles.length)
     l.push("role files:", ...p.roleFiles.map((x) => `  ${x}`));
   if (failed) l.push("preflight failed: refusing to run.");
