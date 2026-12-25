@@ -110,7 +110,8 @@ export {
   applyAnswers,
   type AnsweredRun,
   readAnswers,
-  retryNotStarted,
+  RETRIED_ON_RESUME,
+  retryOnResume,
 } from "./loop/answers.js";
 export {
   applySweep,
@@ -139,7 +140,11 @@ export {
   type ProcMark,
   type RunProcs,
 } from "./loop/run-procs.js";
-export { mergedOnBase, orderByDependencies } from "./loop/dependencies.js";
+export {
+  mergedOnBase,
+  orderByDependencies,
+  waitsOnOrigin,
+} from "./loop/dependencies.js";
 export { resume, runLoop } from "./loop/run-loop.js";
 export { createFileStore, parseRunState } from "./loop/store.js";
 export type * from "./loop/types.js";

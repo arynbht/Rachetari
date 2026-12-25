@@ -1,3 +1,5 @@
+import { parseCard } from "@arynbht/rachetari-card";
+
 import { holdClass } from "../pipeline/hold-class.js";
 import type { GitRunner } from "../preflight/types.js";
 import type { CardState, LoopCard } from "./types.js";
@@ -35,7 +37,8 @@ function mergesCard(subject: string, id: string): boolean {
 }
 
 /**
- * True when `card/<id>` was merged into `base` or the card is in `cards/done/`. On the
+ * True when `card/<id>` was merged into `base`, the card is in `cards/done/`, or its file
+ * there says `status: done` (what a squash-merged PR leaves, see `markCardDone`). On the
  * base's own line any merge commit naming the card counts. A merge that came in with
  * another branch counts only when its subject says the card is what was merged: a card's
  * branch also holds merges *into* it (the runner merges the base in before delivery), and
@@ -66,7 +69,27 @@ export async function mergedOnBase(
     ["cat-file", "-e", `${base}:cards/done/${id}.md`],
     repoPath,
   );
-  return done.code === 0;
+  if (done.code === 0) return true;
+  const file = await git.run(
+    ["cat-file", "-p", `${base}:cards/${id}.md`],
+    repoPath,
+  );
+  return file.code === 0 && parseCard(file.stdout).status === "done";
+}
+
+/** True when origin has the card's branch with work `base` lacks: a PR not merged yet. */
+export async function waitsOnOrigin(
+  git: GitRunner,
+  repoPath: string,
+  base: string,
+  id: string,
+): Promise<boolean> {
+  const theirs = `refs/remotes/origin/card/${id}`;
+  const r = await git.run(
+    ["log", "-n", "1", "--format=%H", theirs, "--not", base],
+    repoPath,
+  );
+  return r.code === 0 && r.stdout.trim() !== "";
 }
 
 /**

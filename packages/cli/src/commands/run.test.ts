@@ -176,6 +176,29 @@ describe("rachetari run, dry run", () => {
     expect(await t.run()).toBe(0);
     expect(text(t.out)).toContain("T-0001.md: already merged into develop");
   });
+  it("leaves out a card whose pull request is not merged yet, and refuses it by name", async () => {
+    const t = setup();
+    const git = t.env.git.run;
+    t.env.git.run = (a, c) =>
+      a.includes("refs/remotes/origin/card/T-0001")
+        ? Promise.resolve({ ...ok, stdout: "abc\n" })
+        : git(a, c);
+    expect(await t.run({ go: true })).toBe(0);
+    expect(t.ran.map((i) => i.cardId)).toEqual(["T-0002"]);
+    expect(text(t.out)).toContain(
+      "T-0001.md: card/T-0001 is on origin, waiting to be merged",
+    );
+    expect(await t.run({ cards: "T-0001" })).toBe(1);
+    expect(text(t.err)).toContain("Merge its pull request, or delete");
+  });
+  it("says why there is nothing to run", async () => {
+    const t = setup();
+    t.mergedIds.add("T-0001").add("T-0002");
+    expect(await t.run()).toBe(1);
+    expect(text(t.err)).toContain(
+      "no cards to run (T-0001.md: already merged into develop; T-0002.md: already merged",
+    );
+  });
   it("--json prints the plan as one object", async () => {
     const t = setup();
     expect(await t.run({ json: true })).toBe(0);
@@ -392,7 +415,10 @@ describe("rachetari run --go", () => {
     const t = setup({ preflightOk: false });
     expect(await t.run({ go: true })).toBe(1);
     expect(t.ran).toEqual([]);
-    expect(t.gitCalls.filter(changesSomething)).toEqual([]);
+    // To know which cards were merged on GitHub; it changes no branch of the owner's.
+    expect(t.gitCalls.filter(changesSomething)).toEqual([
+      "fetch --prune origin",
+    ]);
   });
   it.each(["main", "staging", "feature/x"])(
     "refuses base %s with nothing run when it is not a local branch",

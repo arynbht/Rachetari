@@ -30,6 +30,7 @@ import {
 } from "./fast-lane.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
 import { diffBase } from "./diff-base.js";
+import { markCardDone } from "./mark-done.js";
 import { describeFinding, prBody } from "./pr-body.js";
 import { diffHold, stoppedLine } from "./diff-hold.js";
 import { takeScreenshots } from "./screenshots.js";
@@ -422,6 +423,7 @@ function openSession(
           .filter(Boolean)
           .join("\n"),
       );
+    const about = await markCardDone(deps, input, cwd);
     if (
       gate === "needs-you" ||
       input.deliver === "pr" ||
@@ -432,7 +434,7 @@ function openSession(
         cwd,
         branch,
         base,
-        title: `card ${input.cardId}`,
+        title: `card ${input.cardId}${about ? `: ${about}` : ""}`,
         body: prBody(
           { cardPath: input.cardPath, gate, base },
           reviewedSha,

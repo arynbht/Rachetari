@@ -1,6 +1,8 @@
 // What the runner's current or last run asks of the owner: the cards it held,
 // a builder's question, and the PRs it opened. A card held only because one it
 // depends on is held asks nothing itself: the one it waits on says so.
+import { RETRIED_ON_RESUME } from "@arynbht/rachetari-runner";
+
 import type { KitSnapshot } from "../kit/watch";
 import type { NeedsYouItem } from "../../shared/ipc";
 import type { RunCard, RunView } from "../../shared/run";
@@ -38,6 +40,8 @@ function heldTodo(id: string, reason: string): string {
     case "usage-limit":
       return "Once the usage limit resets, resume the run on Now, or with `rachetari run --resume --go`.";
     default:
+      if (RETRIED_ON_RESUME.has(reason))
+        return "Fix what it names, then resume the run on Now, or with `rachetari run --resume --go`. Nothing is built twice.";
       return `Read ${id} in ${REPORT}, fix the cause, then ${again}.`;
   }
 }

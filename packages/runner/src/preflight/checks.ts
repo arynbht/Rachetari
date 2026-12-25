@@ -87,13 +87,14 @@ export function machineJsonPath(deps: PreflightDeps): string {
 
 /**
  * A machine nobody has measured (`machine.json` is an opt-in of /setup): one card at a
- * time, and an agent's share of the CPU guessed. RAM is measured either way.
+ * time, while the CPU is under the limit. An agent's share of it isn't guessed, since a
+ * wrong guess would hold cards. RAM is measured either way.
  */
 const UNMEASURED: MachineJson = {
   version: 1,
   slots: 1,
   limitPercent: 80,
-  agent: { cpuPercent: 20, ramGb: 3 },
+  agent: { cpuPercent: 0, ramGb: 3 },
 };
 
 /** No card starts under this much free RAM (`.claude/rules/memory-limits.md`). */

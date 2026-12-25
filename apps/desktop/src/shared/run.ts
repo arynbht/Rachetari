@@ -32,7 +32,14 @@ export const RunCard = z.object({
   /** The step in words: "Building", "Fixing", "Waiting for T-0057". */
   label: z.string(),
   /** Why the runner held or stopped it: its reason code and its own words. */
-  held: z.object({ reason: z.string(), detail: z.string() }).nullable(),
+  held: z
+    .object({
+      reason: z.string(),
+      detail: z.string(),
+      /** Resuming the run tries it again by itself. */
+      resumes: z.boolean().optional(),
+    })
+    .nullable(),
   /** The card ids it waits for, as the run has them. */
   dependsOn: z.array(z.string()),
   prUrl: z.string().nullable(),

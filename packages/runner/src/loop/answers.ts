@@ -63,25 +63,42 @@ const NOT_STARTED: ReadonlySet<string> = new Set([
   "preflight",
   "worktree-failed",
 ]);
+/** Holds of a finished card that GitHub or the network turned away. */
+const NOT_DELIVERED: ReadonlySet<string> = new Set([
+  "push-failed",
+  "pr-failed",
+]);
+/** Every hold a resume tries again by itself, once the owner has fixed the cause. */
+export const RETRIED_ON_RESUME: ReadonlySet<string> = new Set([
+  ...NOT_STARTED,
+  ...NOT_DELIVERED,
+]);
 
 /**
- * The saved run with the cards that never started, because of the machine or a leftover
- * folder, pending again, and the cards held only because of them (trial F49).
+ * The saved run with the cards a resume tries again, and the cards held only because of
+ * them (trial F49): one that never started is pending again, and one that was built but
+ * not delivered goes back to its review, so nothing is built twice.
  */
-export function retryNotStarted(saved: RunState): {
+export function retryOnResume(saved: RunState): {
   state: RunState;
   again: string[];
 } {
   const reasonOf = (c: CardState) =>
     c.outcome?.kind === "held" ? c.outcome.reason : undefined;
   const again = saved.cards
-    .filter((c) => NOT_STARTED.has(reasonOf(c) ?? ""))
+    .filter((c) => RETRIED_ON_RESUME.has(reasonOf(c) ?? ""))
     .map((c) => c.card.cardId);
   const under = new Set(again.flatMap((id) => dependents(saved, id)));
   const cards = saved.cards.map((c) =>
     again.includes(c.card.cardId) ||
     (under.has(c.card.cardId) && reasonOf(c) === "parent-held")
-      ? reopen(c)
+      ? NOT_DELIVERED.has(reasonOf(c) ?? "")
+        ? {
+            ...reopen(c),
+            status: "running" as const,
+            step: "pre-checked" as const,
+          }
+        : reopen(c)
       : c,
   );
   return { state: { ...saved, cards }, again };

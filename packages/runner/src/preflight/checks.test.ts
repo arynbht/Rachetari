@@ -165,6 +165,8 @@ describe("checkSlots", () => {
     const r = await checkSlots(fakeDeps(), usage, MJ);
     expect(r.status).toBe("pass");
     expect(r.reason).toContain("one card at a time");
+    const spike = fakeDeps({ cpu: 70 });
+    expect((await checkSlots(spike, usage, MJ)).status).toBe("pass");
     const busy = { ...usage, runningAgents: 1 };
     expect((await checkSlots(fakeDeps(), busy, MJ)).status).toBe("fail");
     const low = fakeDeps({ freeRamGb: 1.5 });

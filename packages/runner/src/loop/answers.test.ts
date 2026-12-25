@@ -7,7 +7,7 @@ import {
   fakeProc,
 } from "../pipeline/fakes.js";
 import type { CardRunInput, HeldReason, Outcome } from "../pipeline/types.js";
-import { applyAnswers, readAnswers, retryNotStarted } from "./answers.js";
+import { applyAnswers, readAnswers, retryOnResume } from "./answers.js";
 import { renderQuestions } from "./report.js";
 import { resume } from "./run-loop.js";
 import { parseRunState } from "./store.js";
@@ -83,7 +83,7 @@ describe("readAnswers", () => {
   });
 });
 
-describe("retryNotStarted (trial F49)", () => {
+describe("retryOnResume (trial F49)", () => {
   it("reopens cards the machine held before they started, and those under them", () => {
     const state = run([
       card("a", held("worktree-failed")),
@@ -92,7 +92,7 @@ describe("retryNotStarted (trial F49)", () => {
       card("d", held("checks-failed-twice")),
       card("e", held("parent-held"), ["d"]),
     ]);
-    const r = retryNotStarted(state);
+    const r = retryOnResume(state);
     expect(r.again).toEqual(["a", "c"]);
     expect(r.state.cards.map((c) => c.status)).toEqual([
       "pending",
@@ -101,6 +101,15 @@ describe("retryNotStarted (trial F49)", () => {
       "done",
       "done",
     ]);
+  });
+
+  it("sends a card that was built but not delivered back to its review, not to a builder", () => {
+    const r = retryOnResume(
+      run([card("a", held("push-failed")), card("b", held("pr-failed"))]),
+    );
+    expect(r.again).toEqual(["a", "b"]);
+    for (const c of r.state.cards)
+      expect(c).toMatchObject({ status: "running", step: "pre-checked" });
   });
 });
 

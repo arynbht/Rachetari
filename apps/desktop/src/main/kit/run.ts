@@ -5,7 +5,11 @@
 import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { parseRunState, readAnswers } from "@arynbht/rachetari-runner";
+import {
+  parseRunState,
+  readAnswers,
+  RETRIED_ON_RESUME,
+} from "@arynbht/rachetari-runner";
 import { z } from "zod";
 
 import type { RunCard, RunMoment, RunStep, RunView } from "../../shared/run";
@@ -292,7 +296,12 @@ function cardOf(
     label,
     held:
       o && (step === "held" || step === "stopped")
-        ? { reason: o.reason ?? "unknown", detail: o.detail ?? "" }
+        ? {
+            reason: o.reason ?? "unknown",
+            detail: o.detail ?? "",
+            ...((o.reason === "usage-limit" ||
+              RETRIED_ON_RESUME.has(o.reason ?? "")) && { resumes: true }),
+          }
         : null,
     dependsOn,
     prUrl: o?.url ?? null,

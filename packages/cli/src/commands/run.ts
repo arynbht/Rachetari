@@ -1,8 +1,6 @@
 import { join, resolve } from "node:path";
 
-import { parseCard, validateCard } from "@arynbht/rachetari-card";
 import {
-  mergedOnBase,
   cardPackageValidator,
   type CardRunInput,
   describeChecks,
@@ -37,7 +35,10 @@ import {
   nothingToRun,
   readSavedRun,
   type SavedRun,
+  skippedLines,
 } from "./run-answers.js";
+import { discover, pickNamed, whyNot } from "./pick-cards.js";
+import { Refusal } from "./refusal.js";
 import { missingChecks } from "./missing-checks.js";
 import { isBranchName, loadConfig } from "./run-config.js";
 
@@ -92,7 +93,6 @@ export interface RunEnv {
   >;
 }
 
-const MIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const OK_STOPS = new Set(["complete", "card-cap", "time-cap", "review-budget"]);
 /**
  * Preflight failures that are the same for every card: nothing could run. Anything else
@@ -110,7 +110,7 @@ interface Plan {
   skipped: Array<{ file: string; reason: string }>;
   /** A resume's cards held on a builder's question: answered since, or still waiting. */
   answered: SavedRun["answered"];
-  /** A resume's cards held before they started, tried again. */
+  /** A resume's cards tried again: held before they started, or not delivered. */
   again: SavedRun["again"];
   waiting: SavedRun["waiting"];
   preflight: Array<{ cardId: string; report: PreflightReport }>;
@@ -131,45 +131,6 @@ function positive(name: string, v: string | undefined): number | undefined {
   if (!/^[1-9]\d*$/.test(v))
     throw new Error(`${name} takes a whole number > 0, not "${v}"`);
   return Number(v);
-}
-
-/** The cards in `cards/` (not the template, not `done/`), with what the card package says. */
-async function discover(
-  env: RunEnv,
-  repo: string,
-): Promise<{
-  all: Array<{
-    file: string;
-    card: LoopCard;
-    ok: boolean;
-    approved: boolean;
-    problem?: string;
-  }>;
-}> {
-  const names = (await env.fs.listDir(join(repo, "cards")))
-    .filter((n) => n.endsWith(".md") && n.toUpperCase() !== "TEMPLATE.MD")
-    .sort();
-  const all = [];
-  for (const file of names) {
-    const text = await env.fs.readText(join(repo, "cards", file));
-    const r = validateCard(parseCard(text));
-    const cardId = r.card.id ?? file.replace(/\.md$/, "");
-    all.push({
-      file,
-      ok: r.ok && MIN_ID.test(cardId),
-      approved: r.approved,
-      ...(r.ok ? {} : { problem: r.errors[0]?.message ?? "invalid" }),
-      card: {
-        cardId,
-        cardPath: `cards/${file}`,
-        cardText: text,
-        filesInScope: r.card.filesInScope.map((f) => f.replaceAll("\\", "/")),
-        ...(r.card.dependsOn.length ? { dependsOn: r.card.dependsOn } : {}),
-        gate: r.card.risk === "low" ? ("low" as const) : ("needs-you" as const),
-      },
-    });
-  }
-  return { all };
 }
 
 /** What stands in the way, said once with its cards, or that nothing does. */
@@ -206,7 +167,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     ),
   ];
   if (p.skipped.length)
-    l.push("skipped:", ...p.skipped.map((s) => `  ${s.file}: ${s.reason}`));
+    l.push("skipped:", ...skippedLines(p.skipped).map((s) => `  ${s}`));
   l.push(...answerLines(p));
   l.push(...preflightLines(p.preflight));
   l.push("checks, for every card:", p.checks);
@@ -251,16 +212,6 @@ export function eventLine(e: RunEvent): string {
       return `${e.cardId}: usage limit: ${e.detail}`;
     case "run-stopped":
       return `run stopped: ${e.reason}`;
-  }
-}
-
-/** A refusal or bad input: the message goes to stderr, the code is the exit code. */
-class Refusal extends Error {
-  constructor(
-    message: string,
-    readonly code = 1,
-  ) {
-    super(message);
   }
 }
 
@@ -336,25 +287,6 @@ async function resolveBase(
   return base;
 }
 
-/** The explicit `--cards` ids, in order. */
-function pickNamed(
-  all: Awaited<ReturnType<typeof discover>>["all"],
-  list: string,
-): LoopCard[] {
-  const out: LoopCard[] = [];
-  for (const id of list.split(",").map((s) => s.trim())) {
-    if (!id) continue;
-    const hit = all.find((c) => c.card.cardId === id);
-    if (!hit) throw new Refusal(`--cards: no card "${id}" in cards/`);
-    if (!hit.ok)
-      throw new Refusal(
-        `--cards: ${id} is not valid: ${hit.problem ?? "bad id"}`,
-      );
-    out.push(hit.card);
-  }
-  return out;
-}
-
 /** The cards to run: the saved run's unfinished ones, `--cards`, or every approved card. */
 async function selectCards(
   env: RunEnv,
@@ -375,26 +307,20 @@ async function selectCards(
         ".rachetari/run.json says a run is still going or crashed: use --resume (or delete the file)",
       );
     const { all } = flags.fastCard ? { all: [] } : await discover(env, repo);
+    // Finished pull requests are only known to origin; offline, what is known here counts.
+    if (flags.go && !flags.fastCard)
+      await env.git.run(["fetch", "--prune", "origin"], repo);
+    const at = { git: env.git, repo, base };
     if (flags.fastCard) cards = [flags.fastCard];
-    else if (flags.cards) cards = pickNamed(all, flags.cards);
+    else if (flags.cards) cards = await pickNamed(at, all, flags.cards);
     else
       for (const c of all) {
-        if (!c.ok)
-          skipped.push({
-            file: c.file,
-            reason: `not valid: ${c.problem ?? "bad id"}`,
-          });
-        else if (!c.approved)
-          skipped.push({
-            file: c.file,
-            reason: "not approved (Status is not ready)",
-          });
-        else if (await mergedOnBase(env.git, repo, base, c.card.cardId))
-          skipped.push({ file: c.file, reason: `already merged into ${base}` });
+        const reason = await whyNot(at, c);
+        if (reason) skipped.push({ file: c.file, reason });
         else cards.push(c.card);
       }
   }
-  if (cards.length === 0) throw new Refusal(nothingToRun(waiting));
+  if (cards.length === 0) throw new Refusal(nothingToRun(waiting, skipped));
   return { cards, skipped };
 }
 

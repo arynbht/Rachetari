@@ -1,7 +1,7 @@
 # `machine.json` and the heavy lock
 
-Optional: without this file the runner takes one card at a time and guesses an agent's
-share of the CPU.
+Optional: without this file the runner takes one card at a time, while
+the CPU is under 80% and 2 GB of RAM is free.
 
 Per-device settings: how many agents this machine runs while CPU and RAM stay under
 80%, and how many Vitest workers each test run gets (refit plan section 3, work

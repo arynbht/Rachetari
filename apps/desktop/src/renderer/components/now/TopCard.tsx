@@ -215,7 +215,7 @@ function NeedCard(p: TopCardProps) {
           {need.kind === "approve" && card.task && (
             <MarkReady repoPath={repoPath} item={card.task} big />
           )}
-          {card.run?.held?.reason === "usage-limit" && !p.runGoing && (
+          {card.run?.held?.resumes && !p.runGoing && (
             <Button size="lg" onClick={p.onResume}>
               Resume the run
             </Button>
