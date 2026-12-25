@@ -10,6 +10,7 @@ import {
   createProcessTable,
   findLeftovers,
   parseLsof,
+  parsePs,
   parseSs,
   sweepLeftovers,
 } from "./leftovers.js";
@@ -96,6 +97,7 @@ describe("createProcessTable (real processes)", () => {
     const table = createProcessTable(createProcessRunner());
     const before = new Set((await table.processes()).map((p) => p.pid));
     // "→" in its command line: the code page once turned it into 0x1A and broke the JSON.
+    const spawnedAt = Date.now();
     const child = spawn(process.execPath, [server, "--label=→"], {
       detached: true,
       stdio: ["ignore", "pipe", "ignore"],
@@ -105,9 +107,13 @@ describe("createProcessTable (real processes)", () => {
     );
     child.unref();
     try {
+      const now = await table.processes();
+      // The start time a later run knows its processes by (F45).
+      const startedAt = now.find((p) => p.pid === child.pid)?.startedAt ?? 0;
+      expect(Math.abs(startedAt - spawnedAt)).toBeLessThan(5_000);
       const found = findLeftovers({
         before,
-        now: await table.processes(),
+        now,
         listeners: await table.listeners(),
         roots: new Set(),
         worktree: wt,
@@ -131,6 +137,24 @@ describe("createProcessTable (real processes)", () => {
       }
     }
   }, 60_000);
+});
+
+describe("ps parsing", () => {
+  it("reads pid, parent, start time and the whole command line", () => {
+    expect(
+      parsePs(
+        "    7     1 Fri Dec  4 03:26:20 2026 node a.js  --x 1\n   12     7 not a date at all, nosir sh\n\n",
+      ),
+    ).toEqual([
+      {
+        pid: 7,
+        ppid: 1,
+        cmd: "node a.js  --x 1",
+        startedAt: Date.UTC(2026, 11, 4, 3, 26, 20),
+      },
+      { pid: 12, ppid: 7, cmd: "sh", startedAt: undefined },
+    ]);
+  });
 });
 
 describe("listener parsing", () => {

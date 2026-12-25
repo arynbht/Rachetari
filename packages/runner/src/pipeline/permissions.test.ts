@@ -132,3 +132,33 @@ describe("bypass modes are refused", () => {
     expect(p.specs).toHaveLength(0);
   });
 });
+
+describe("the repo's own check commands", () => {
+  const commands = {
+    lint: ["npm.cmd", "run", "lint"],
+    typecheck: [],
+    tests: ["uv", "run", "pytest"],
+    e2e: ["sh", "-c", "rm -rf x; npm test"],
+  };
+
+  it("are allowed for both roles, exactly as the brief names them", () => {
+    for (const role of ["builder", "reviewer"] as const) {
+      const { allowedTools } = resolvePermissions(role, undefined, commands);
+      expect(allowedTools).toContain("Bash(npm run lint:*)");
+      expect(allowedTools).toContain("Bash(uv run pytest:*)");
+      expect(allowedTools).not.toContain("Bash(npm:*)");
+    }
+  });
+
+  it("get no rule when a shell would read them differently", () => {
+    const { allowedTools } = resolvePermissions("builder", {}, commands);
+    expect(allowedTools.join()).not.toContain("rm -rf");
+  });
+
+  it("still can't install packages", () => {
+    const p = resolvePermissions("builder", undefined, {
+      lint: ["npm", "install"],
+    });
+    expect(p.disallowedTools).toContain("Bash(npm install*)");
+  });
+});

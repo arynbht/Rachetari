@@ -8,6 +8,7 @@
 import { resolve } from "node:path";
 
 import { questionParts } from "../kit/parse";
+import type { RunAlive } from "../kit/run";
 import {
   EMPTY_SNAPSHOT,
   type KitSnapshot,
@@ -24,6 +25,7 @@ import type {
   NowState,
   RecentEvent,
 } from "../../shared/ipc";
+import { runNeeds } from "./run-needs";
 
 type Checklist = NonNullable<KitSnapshot["backlog"]>["checklist"];
 
@@ -36,20 +38,28 @@ function checklistSections(
   checklist: Checklist | undefined,
 ): NonNullable<NowHealth["sections"]> | null {
   if (checklist?.source !== "CHECKLIST.md") return null;
-  const gaps = checklist.groups
+  const count = (g: Checklist["groups"][number], status: string) =>
+    g.lines.filter((l) => l.status === status).length;
+  const all = checklist.groups
     .map((g) => ({
       name: g.name,
-      fail: g.lines.filter((l) => l.status === "fail").length,
-      unchecked: g.lines.filter((l) => l.status === "unchecked").length,
+      pass: count(g, "pass"),
+      fail: count(g, "fail"),
+      unchecked: count(g, "unchecked"),
+      na: g.na,
     }))
-    .filter((s) => s.fail + s.unchecked > 0)
     .sort(
       (a, b) =>
         b.fail + b.unchecked - (a.fail + a.unchecked) ||
         b.fail - a.fail ||
         a.name.localeCompare(b.name),
     );
-  return { worst: gaps[0] ?? null };
+  const top = all[0];
+  const worst =
+    top && top.fail + top.unchecked > 0
+      ? { name: top.name, fail: top.fail, unchecked: top.unchecked }
+      : null;
+  return { worst, all };
 }
 
 /** What the repo's checklist, skills and last night say. */
@@ -96,21 +106,36 @@ export function nowHealth(snapshot: KitSnapshot): NowHealth {
 type LiveCard = KitSnapshot["cards"][number];
 type ReadableCard = NonNullable<LiveCard["card"]>;
 
-/** The item for a branch whose CARD.md can't be read. */
-function unreadableItem(live: LiveCard): NeedsYouItem {
+/** The branch a live card's file is read from, by the name a person knows. */
+const branchName = (live: LiveCard, snapshot: KitSnapshot) =>
+  live.where === "planned"
+    ? (snapshot.display?.name ?? "the default branch")
+    : live.branch;
+
+/** The item for a card file that can't be read. */
+function unreadableItem(live: LiveCard, on: string): NeedsYouItem {
+  const file = live.file ?? "CARD.md";
   return {
     kind: "unreadable",
     id: live.branch,
-    title: "CARD.md can't be read",
+    title: `${file} can't be read`,
     branch: live.branch,
     why: live.error ?? "unreadable",
-    todo: `Fix CARD.md on ${live.branch}: it needs a "# T-NNNN · title" line and a "Status:" line.`,
+    todo: `Fix ${file} on ${on}: it needs a "# T-NNNN · title" line and a "${
+      live.file ? "status:" : "Status:"
+    }" line.`,
     at: live.lastCommitAt,
   };
 }
 
 /** The items one readable card adds: approve, question, merge, in that order. */
-function readableCardItems(live: LiveCard, card: ReadableCard): NeedsYouItem[] {
+function readableCardItems(
+  live: LiveCard,
+  card: ReadableCard,
+  on: string,
+): NeedsYouItem[] {
+  const file = live.file ?? "CARD.md";
+  const field = live.file ? "status" : "Status";
   const items: NeedsYouItem[] = [];
   const status = card.status.toLowerCase();
   const base = {
@@ -125,7 +150,7 @@ function readableCardItems(live: LiveCard, card: ReadableCard): NeedsYouItem[] {
       ...base,
       kind: "approve",
       why: "Drafted and waiting for you to approve it.",
-      todo: `Set Status to ready in CARD.md on ${live.branch}.`,
+      todo: `Set ${field} to ready in ${file} on ${on}.`,
     });
   const open = card.questions.filter((q) => q.open);
   if (open.length > 0 || status === "blocked")
@@ -135,8 +160,8 @@ function readableCardItems(live: LiveCard, card: ReadableCard): NeedsYouItem[] {
       why:
         open.map((q) => q.text).join(" · ") ||
         "Status is blocked, with no open question written down.",
-      todo: `Answer under "Questions for me" in CARD.md on ${live.branch}${
-        status === "blocked" ? ", then set Status back to ready" : ""
+      todo: `Answer under "Questions for me" in ${file} on ${on}${
+        status === "blocked" ? `, then set ${field} back to ready` : ""
       }.`,
     });
   if (status === "done" && card.pr !== null)
@@ -180,12 +205,20 @@ function byOldestFirst(a: NeedsYouItem, b: NeedsYouItem): number {
 
 /** Everything that waits on the owner, oldest first, each with what to do. */
 export function needsYouItems(snapshot: KitSnapshot): NeedsYouItem[] {
-  const items: NeedsYouItem[] = [];
+  const items = runNeeds(snapshot);
+  // The run knows best what a card of its own waits for: say it once.
+  const said = new Set(items.map((i) => `${i.kind}#${i.id}`));
   for (const live of snapshot.cards) {
     // A branch being drafted waits on nobody yet.
     if (live.drafting) continue;
-    if (live.card) items.push(...readableCardItems(live, live.card));
-    else items.push(unreadableItem(live));
+    const on = branchName(live, snapshot);
+    items.push(
+      ...(live.card
+        ? readableCardItems(live, live.card, on).filter(
+            (i) => !said.has(`${i.kind}#${i.id}`),
+          )
+        : [unreadableItem(live, on)]),
+    );
   }
   items.push(...heldNightItems(snapshot));
   return items.sort(byOldestFirst);
@@ -207,6 +240,7 @@ export function questionGroups(snapshot: KitSnapshot): NowQuestionGroup[] {
               id: card.id,
               title: card.title,
               branch: live.branch,
+              ...(live.file ? { file: live.file } : {}),
               questions: open.map((q, i) => ({
                 n: i + 1,
                 ...questionParts(q.text),
@@ -265,7 +299,7 @@ export function nowState(
           }
         : {
             id: c.card?.id ?? c.branch,
-            title: c.card?.title ?? "CARD.md can't be read",
+            title: c.card?.title ?? `${c.file ?? "CARD.md"} can't be read`,
             status: c.card?.status ?? "unreadable",
             heldBy: c.card?.heldBy ?? null,
             branch: c.branch,
@@ -276,6 +310,7 @@ export function nowState(
     questions: questionGroups(snapshot),
     running: runningCards(snapshot),
     recent: recentEvents(snapshot),
+    run: snapshot.run,
     display: snapshot.display,
   };
 }
@@ -303,6 +338,8 @@ export interface NowHubOptions {
   /** How often the repo on show is read, and every other one. */
   intervals?: { shown: number; others: number };
   watch?: WatchRepo;
+  /** Whether a run that says it's going still has a process (kit/run-process). */
+  runAlive?: RunAlive | undefined;
 }
 
 interface Watched {
@@ -460,7 +497,7 @@ export class NowHub {
         this.told(entry);
         this.badges();
       },
-      { intervalMs: entry.interval },
+      { intervalMs: entry.interval, alive: this.options.runAlive },
     );
     entry.watcher = watcher;
     watcher.ready.catch((err: unknown) => {

@@ -7,6 +7,7 @@ import {
 import type {
   AgentKind,
   AgentResult,
+  CheckCommands,
   ProcessRunner,
   Role,
   RoleModel,
@@ -37,6 +38,7 @@ export interface InvokeOptions {
   env: Readonly<Record<string, string | undefined>>;
   /** rachetari.json `agentPermissions`; defaults apply when absent. */
   permissions?: AgentPermissionsConfig;
+  commands?: Partial<CheckCommands> | undefined;
   /** rachetari.json `agentEnv.pass`: test-scoped variables the agent gets (agent-env.ts). */
   envPass?: readonly string[] | undefined;
   now(): number;
@@ -56,6 +58,8 @@ export function buildClaudeArgs(o: {
   /** Default `builder`. */
   role?: Role;
   permissions?: AgentPermissionsConfig;
+  /** The repo's check commands, which the agent may run. */
+  commands?: Partial<CheckCommands> | undefined;
 }): string[] {
   return [
     "-p",
@@ -72,7 +76,9 @@ export function buildClaudeArgs(o: {
     o.roleModel.effort,
     "--append-system-prompt",
     stripFrontmatter(o.roleText),
-    ...permissionArgs(resolvePermissions(o.role ?? "builder", o.permissions)),
+    ...permissionArgs(
+      resolvePermissions(o.role ?? "builder", o.permissions, o.commands),
+    ),
   ];
 }
 

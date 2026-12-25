@@ -1,5 +1,4 @@
-// The shell frame: the window, the sidebar, the tab bar and the theme, before
-// any view is built. Each tab is an honest placeholder that names its card.
+// The shell frame: the window, the header, the tab bar and the theme.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +7,7 @@ import { expect, test } from "@playwright/test";
 
 import { closeApp, launchApp, runAxe, type LaunchedApp } from "./helpers";
 
-const TABS = ["Now", "Tasks", "Checklist", "History", "Map"];
+const TABS = ["Now", "Cards", "Health", "History", "Map"];
 
 let repo: string;
 let launched: LaunchedApp;
@@ -29,10 +28,10 @@ async function shot(name: string): Promise<void> {
   if (dir) await launched.page.screenshot({ path: join(dir, `${name}.png`) });
 }
 
-test("Home opens first, and the sidebar says sign-in is shelved", async () => {
+test("the list of repos opens first", async () => {
   const { page } = launched;
-  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
-  await expect(page.getByText(/GitHub sign-in isn't built/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All repos" })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
   await shot("frame-home");
 });
 
@@ -57,8 +56,8 @@ test("the tab bar moves with the arrow keys, Home and End, and wraps", async () 
   const selected = page.locator('[role="tab"][aria-selected="true"]');
 
   await page.keyboard.press("ArrowRight");
-  await expect(selected).toHaveText("Tasks");
-  await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
+  await expect(selected).toHaveText("Cards");
+  await expect(page.getByRole("heading", { name: "Cards" })).toBeVisible();
   await page.keyboard.press("End");
   await expect(selected).toHaveText("Map");
   await page.keyboard.press("ArrowRight");

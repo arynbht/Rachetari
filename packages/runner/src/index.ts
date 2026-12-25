@@ -58,6 +58,7 @@ export {
 } from "./pipeline/permissions.js";
 export {
   defaultCommands,
+  describeChecks,
   failureTail,
   runChecks,
   trimOutput,
@@ -105,7 +106,21 @@ export {
   type RepushResult,
   type RepushStatus,
 } from "./loop/repush.js";
-export { applyAnswers, type AnsweredRun } from "./loop/answers.js";
+export {
+  applyAnswers,
+  type AnsweredRun,
+  readAnswers,
+  RETRIED_ON_RESUME,
+  retryOnResume,
+} from "./loop/answers.js";
+export {
+  applySweep,
+  listPullRefs,
+  planSweep,
+  type PullRef,
+  type SweepInput,
+  type SweepItem,
+} from "./loop/sweep.js";
 export { classCounts, renderQuestions, renderReport } from "./loop/report.js";
 export {
   createProcessTable,
@@ -117,7 +132,19 @@ export {
   type ProcInfo,
   type SweepResult,
 } from "./loop/leftovers.js";
-export { mergedOnBase, orderByDependencies } from "./loop/dependencies.js";
+export {
+  parseRunProcs,
+  runProcsPath,
+  stopEarlierRun,
+  trackRunProcs,
+  type ProcMark,
+  type RunProcs,
+} from "./loop/run-procs.js";
+export {
+  mergedOnBase,
+  orderByDependencies,
+  waitsOnOrigin,
+} from "./loop/dependencies.js";
 export { resume, runLoop } from "./loop/run-loop.js";
 export { createFileStore, parseRunState } from "./loop/store.js";
 export type * from "./loop/types.js";

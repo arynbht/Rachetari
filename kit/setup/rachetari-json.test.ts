@@ -187,6 +187,28 @@ describe("deliver and review (refit 4.15, 4.18)", () => {
   });
 });
 
+describe("commands.screenshots", () => {
+  it("is off until --screenshots sets it, is kept on a re-run, and `off` turns it off", () => {
+    const dir = repo();
+    run(dir);
+    expect(fileOf(dir).commands).toEqual({});
+    run(dir, { options: { screenshots: "npm run shots" } });
+    run(dir);
+    expect(fileOf(dir)).toMatchObject({
+      commands: { screenshots: ["npm", "run", "shots"] },
+      userOwned: ["commands.screenshots"],
+    });
+    run(dir, { options: { screenshots: "off" } });
+    expect(fileOf(dir).commands).toEqual({ screenshots: [] });
+  });
+
+  it("names a value the runner couldn't use", () => {
+    const config = { ...currentDefaults(), commands: { screenshots: "npm run shots" } };
+    expect(checkConfig(config)).toEqual(["commands.screenshots: a list of strings (empty means off)"]);
+    expect(run(repo(), { options: { screenshots: " " } }).status).toBe("error");
+  });
+});
+
 describe("budget.cardUsd (refit 4.19)", () => {
   it("is optional, and must be dollars above 0 when set", () => {
     const config = mergeConfig(undefined).config;

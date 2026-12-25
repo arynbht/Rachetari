@@ -1,4 +1,4 @@
-// Copy all gives every open question in full, through the panel and the
+// Copy all gives every open question in full, through the button and the
 // clipboard: two cards whose questions run over several lines (T-0044's card
 // as drafted, and one with a question of over 500 characters) come out whole.
 import { execFileSync } from "node:child_process";
@@ -40,13 +40,10 @@ test.afterEach(async () => {
 test("Copy all puts every open question on the clipboard in full", async () => {
   const { app, page } = launched;
   await app.evaluate(({ clipboard }) => clipboard.writeText(""));
-  const panel = page.getByRole("region", { name: "Questions", exact: true });
-  await expect(
-    panel.getByRole("group", {
-      name: "T-0090 · feat(export): dates in the CSV export",
-    }),
-  ).toBeVisible();
-  await panel.getByRole("button", { name: "Copy all" }).click();
+  const panel = page.getByRole("region", { name: /^Needs you/ });
+  await panel.getByRole("button", { name: "2 more in Needs you" }).click();
+  await expect(panel.getByRole("button", { name: /^T-0090/ })).toBeVisible();
+  await panel.getByRole("button", { name: "Copy all questions" }).click();
   await expect(panel.getByRole("status")).toHaveText("Copied");
 
   // The kit fixture's own question first (T-0005), then the two cards exactly

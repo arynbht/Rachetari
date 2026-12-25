@@ -1,12 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createGitRunner } from "../preflight/git.js";
-import { mergedOnBase } from "./dependencies.js";
+import { mergedOnBase, waitsOnOrigin } from "./dependencies.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -42,7 +42,19 @@ function repo() {
   };
   const merged = (id: string, base = "develop") =>
     mergedOnBase(createGitRunner(), dir, base, id);
-  return { branch, commit, merge, merged };
+  const waits = (id: string) =>
+    waitsOnOrigin(createGitRunner(), dir, "develop", id);
+  /** `cards/<id>.md` with this status, committed on the branch checked out. */
+  const card = (id: string, status: string) => {
+    mkdirSync(join(dir, "cards"), { recursive: true });
+    writeFileSync(
+      join(dir, "cards", `${id}.md`),
+      `---\nid: ${id}\nstatus: ${status}\n---\n# ${id} · a thing\n`,
+    );
+    git("add", "cards");
+    commit(`card ${id}: ${status}`);
+  };
+  return { git, branch, commit, merge, merged, waits, card };
 }
 
 describe("mergedOnBase, against real git", { timeout: 30_000 }, () => {
@@ -69,6 +81,21 @@ describe("mergedOnBase, against real git", { timeout: 30_000 }, () => {
     expect(await r.merged("T-0001")).toBe(true);
     expect(await r.merged("T-0002")).toBe(true);
     expect(await r.merged("T-0003")).toBe(false);
+  });
+
+  it("finds a squash-merged card, whose PR waited on origin until then", async () => {
+    const r = repo();
+    r.card("T-0001", "ready");
+    expect(await r.waits("T-0001")).toBe(false);
+    r.branch("card/T-0001");
+    r.card("T-0001", "done");
+    r.git("update-ref", "refs/remotes/origin/card/T-0001", "HEAD");
+    r.git("checkout", "-q", "develop");
+    expect(await r.merged("T-0001")).toBe(false);
+    expect(await r.waits("T-0001")).toBe(true);
+    r.git("merge", "-q", "--squash", "card/T-0001");
+    r.commit("feat: a thing (#1)");
+    expect(await r.merged("T-0001")).toBe(true);
   });
 
   it("does not take a merge into the card's branch for a merge of the card", async () => {

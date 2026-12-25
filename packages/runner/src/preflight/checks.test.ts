@@ -161,10 +161,18 @@ describe("checkSlots", () => {
     });
     expect((await checkSlots(deps, usage)).status).toBe("pass");
   });
-  it("fails when machine.json is missing, unreadable or newer", async () => {
-    expect((await checkSlots(fakeDeps(), usage, MJ)).reason).toContain(
-      "missing",
-    );
+  it("runs one card at a time on a machine nobody has measured", async () => {
+    const r = await checkSlots(fakeDeps(), usage, MJ);
+    expect(r.status).toBe("pass");
+    expect(r.reason).toContain("one card at a time");
+    const spike = fakeDeps({ cpu: 70 });
+    expect((await checkSlots(spike, usage, MJ)).status).toBe("pass");
+    const busy = { ...usage, runningAgents: 1 };
+    expect((await checkSlots(fakeDeps(), busy, MJ)).status).toBe("fail");
+    const low = fakeDeps({ freeRamGb: 1.5 });
+    expect((await checkSlots(low, usage, MJ)).reason).toContain("RAM");
+  });
+  it("fails when machine.json is unreadable or newer", async () => {
     expect(
       (await checkSlots(fakeDeps({ files: { [MJ]: "{" } }), usage, MJ)).reason,
     ).toContain("unreadable");
@@ -280,6 +288,27 @@ describe("checkCard", () => {
     const r = await checkCard(fakeDeps({ files }), RJ, card);
     expect(r.status).toBe("fail");
     expect(r.reason).toContain("auth");
+  });
+  it("passes a migration the card names, unless another risk group has it too", async () => {
+    const card = goodCard.replace(
+      "- `src/a.ts`\n",
+      "- `db/migrations/2.sql`\n",
+    );
+    const check = (riskPaths: Record<string, string[]>) =>
+      checkCard(
+        fakeDeps({
+          files: {
+            ...files,
+            [RJ]: JSON.stringify({ ...rachetari, riskPaths }),
+          },
+        }),
+        RJ,
+        card,
+      );
+    const migrations = ["**/migrations/**"];
+    expect((await check({ migrations })).status).toBe("pass");
+    const both = await check({ migrations, billing: ["db/**"] });
+    expect(both.reason).toContain('risk path group "billing"');
   });
   it("uses an injected validator", async () => {
     const validator = {

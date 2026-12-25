@@ -6,6 +6,7 @@ import {
   parseNameStatus,
   type ChangedFile,
 } from "./diff.js";
+import { diffBase } from "./diff-base.js";
 import type {
   CheckCommands,
   CheckRun,
@@ -14,6 +15,7 @@ import type {
   PipelineDeps,
 } from "./types.js";
 import type { RachetariJson } from "../preflight/types.js";
+import { shellForm } from "./permissions.js";
 
 /**
  * `pnpm` is pnpm.cmd on Windows. The process runner knows how to run a .cmd there
@@ -45,7 +47,7 @@ export function describeChecks(
 ): string {
   const cmds = { ...defaultCommands(platform, base), ...commands };
   const line = (id: string, argv: readonly string[]) =>
-    `  ${id}: ${argv.length === 0 ? "skipped (not configured)" : argv.join(" ")}`;
+    `  ${id}: ${argv.length === 0 ? "skipped (not configured)" : shellForm(argv)}`;
   const setup = setupSteps(commands);
   return [
     ...(setup.length > 0
@@ -155,8 +157,9 @@ export async function runChecks(
       runs.push({ id: "e2e", ...(await exec(e2e)) });
   }
 
+  const base = await diffBase(deps.git, o.cwd, o.base);
   const d = await deps.git.run(
-    ["diff", "--name-status", "-M", `${o.base}...HEAD`],
+    ["diff", "--name-status", "-M", `${base}...HEAD`],
     o.cwd,
   );
   let findings: DiffFinding[] = [];
@@ -170,7 +173,7 @@ export async function runChecks(
     const files = parseNameStatus(d.stdout);
     findings = [
       ...detectDiffFindings(files, o.riskPaths, o.filesInScope, o.cardPath),
-      ...(await skippedTests(deps, o, files)),
+      ...(await skippedTests(deps, { ...o, base }, files)),
     ];
     const outside = findings.filter((f) => f.kind === "out-of-scope");
     runs.push({

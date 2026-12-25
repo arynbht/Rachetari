@@ -6,10 +6,13 @@ import { errorMessage } from "@/lib/errors";
 
 import type { TaskItem } from "../../../shared/ipc";
 
-/** Whether the button shows: a draft card that has a branch. */
+/** Whether the button shows: a draft with a branch and a CARD.md to write to. */
 export function canMarkReady(item: TaskItem): boolean {
   return (
-    item.source === "card" && item.status === "draft" && item.branch !== null
+    item.source === "card" &&
+    item.status === "draft" &&
+    item.branch !== null &&
+    item.file === null
   );
 }
 
@@ -17,9 +20,9 @@ export function canMarkReady(item: TaskItem): boolean {
 function DiffLine({ line }: { line: string }) {
   const tone =
     line.startsWith("+") && !line.startsWith("+++")
-      ? "text-emerald-400"
+      ? "text-ok"
       : line.startsWith("-") && !line.startsWith("---")
-        ? "text-rose-300"
+        ? "text-bad"
         : "text-muted-foreground";
   return <div className={tone}>{line || " "}</div>;
 }
@@ -122,7 +125,7 @@ function MarkReadyDialog({
         aria-describedby={bodyId}
         tabIndex={-1}
         onKeyDown={onKeyDown}
-        className="flex max-h-full w-full max-w-xl flex-col gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-lg focus:outline-none"
+        className="flex max-h-full w-full max-w-xl flex-col gap-3 rounded-xl bg-background p-5 text-foreground shadow-lg focus:outline-none"
       >
         <h2 id={titleId} className="text-base font-semibold">
           Mark ready
@@ -151,7 +154,7 @@ function MarkReadyDialog({
             <p
               role="alert"
               data-mark-ready="refusal"
-              className="break-words rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+              className="break-words rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad"
             >
               {refusal}
             </p>
@@ -181,9 +184,12 @@ function MarkReadyDialog({
 export function MarkReady({
   repoPath,
   item,
+  big = false,
 }: {
   repoPath: string;
   item: TaskItem;
+  /** The main button at the top of Now. */
+  big?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -199,8 +205,8 @@ export function MarkReady({
     <>
       <Button
         ref={button}
-        variant="outline"
-        size="sm"
+        variant={big ? "default" : "outline"}
+        size={big ? "lg" : "sm"}
         className="shrink-0"
         onClick={() => setOpen(true)}
       >

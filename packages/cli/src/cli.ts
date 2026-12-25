@@ -6,6 +6,7 @@ import { type CheckCardFlags, runCheckCard } from "./commands/check-card.js";
 import { type FastFlags, runFast } from "./commands/fast.js";
 import { hookMessage, realNotifier } from "./commands/notify.js";
 import { type StatusFlags, runStatus } from "./commands/status.js";
+import { runClean } from "./commands/clean.js";
 import { type ReleaseFlags, runReleaseCommand } from "./commands/release.js";
 import { type ReviewFlags, runReview } from "./commands/review.js";
 import { type RunFlags, runRun } from "./commands/run.js";
@@ -18,6 +19,15 @@ async function notifyingEnv(path: string) {
   return env;
 }
 
+function pidExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 async function readStdin(): Promise<string> {
   if (process.stdin.isTTY) return "";
   const chunks: Buffer[] = [];
@@ -25,12 +35,25 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+function addCleanCommand(program: Command): void {
+  program
+    .command("clean")
+    .description(
+      "List the branches and worktrees merged work left behind, here and on origin, and what stays and why (dry run unless --go)",
+    )
+    .argument("[path]", "path to the repo", ".")
+    .option("--go", "delete the ones listed as merged")
+    .action(async (path: string, flags: { go?: boolean }) => {
+      process.exitCode = await runClean(path, flags, createRealRunEnv());
+    });
+}
+
 export function buildProgram(): Command {
   const program = new Command();
 
   program
     .name("rachetari")
-    .description("AI review of a branch or a pull request, as advice");
+    .description("Builds approved cards and shows how they stand");
 
   program
     .command("review")
@@ -142,8 +165,11 @@ export function buildProgram(): Command {
         out: (t) => process.stdout.write(t),
         wait: (ms) => new Promise((r) => setTimeout(r, ms)),
         now: () => Date.now(),
+        alive: pidExists,
       });
     });
+
+  addCleanCommand(program);
 
   program
     .command("notify")

@@ -1,11 +1,9 @@
 import { join, resolve } from "node:path";
 
-import { parseCard, validateCard } from "@arynbht/rachetari-card";
 import {
-  agentEnvProblems,
-  mergedOnBase,
   cardPackageValidator,
   type CardRunInput,
+  describeChecks,
   type GitRunner,
   type LoopCard,
   mayRepush,
@@ -29,14 +27,20 @@ import {
   type StateStore,
 } from "@arynbht/rachetari-runner";
 import type { Notifier } from "./notify.js";
-import { roleFileProblems } from "./role-files.js";
+import { type CleanEnv, sweepMergedCards } from "./clean.js";
+import { missingRoles, roleFileProblems } from "./role-files.js";
+import { takeOver } from "./take-over.js";
 import {
   answerLines,
   nothingToRun,
   readSavedRun,
   type SavedRun,
+  skippedLines,
 } from "./run-answers.js";
-import { cardBudget, chosenRoles, isBranchName, oneOf } from "./run-config.js";
+import { discover, pickNamed, whyNot } from "./pick-cards.js";
+import { Refusal } from "./refusal.js";
+import { missingChecks } from "./missing-checks.js";
+import { isBranchName, loadConfig } from "./run-config.js";
 
 export interface RunFlags {
   resume?: boolean;
@@ -80,6 +84,8 @@ export interface RunEnv {
   procs?: ProcessTable;
   /** Tells the owner when a card holds or asks, and when the run ends (refit 4.20). */
   notifier?: Pick<Notifier, "event" | "flush">;
+  /** Every pull request of the repo, for the sweep of merged cards; without it, no sweep. */
+  listPulls?: CleanEnv["listPulls"];
   /** Test seams, passed through to the loop. */
   seams?: Pick<
     LoopDeps,
@@ -87,7 +93,6 @@ export interface RunEnv {
   >;
 }
 
-const MIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const OK_STOPS = new Set(["complete", "card-cap", "time-cap", "review-budget"]);
 /**
  * Preflight failures that are the same for every card: nothing could run. Anything else
@@ -105,9 +110,13 @@ interface Plan {
   skipped: Array<{ file: string; reason: string }>;
   /** A resume's cards held on a builder's question: answered since, or still waiting. */
   answered: SavedRun["answered"];
+  /** A resume's cards tried again: held before they started, or not delivered. */
+  again: SavedRun["again"];
   waiting: SavedRun["waiting"];
   preflight: Array<{ cardId: string; report: PreflightReport }>;
   permissions: Record<"builder" | "reviewer", string[]>;
+  /** What each check runs, one per line. */
+  checks: string;
   /** Roles without their current file, and the fix; empty when all is well. */
   roleFiles: string[];
   limits: { maxCards?: number; maxMinutes?: number };
@@ -124,91 +133,22 @@ function positive(name: string, v: string | undefined): number | undefined {
   return Number(v);
 }
 
-async function loadConfig(
-  env: RunEnv,
-  path: string,
-): Promise<CardRunInput["config"]> {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(await env.fs.readText(path));
-  } catch (e) {
-    throw new Error(`cannot read ${path}: ${(e as Error).message}`);
-  }
-  const j = raw as Record<string, unknown> | null;
-  if (
-    !j ||
-    typeof j !== "object" ||
-    typeof j.riskPaths !== "object" ||
-    !j.riskPaths
-  )
-    throw new Error(`${path} has no riskPaths`);
-  const models = j.models as { roles?: Record<string, unknown> } | undefined;
-  const integration = j.integration;
-  if (integration !== undefined && !isBranchName(integration))
-    throw new Error(
-      `${path}: integration must be a branch name, such as "develop" or "main"`,
-    );
-  const envProblems = agentEnvProblems(j.agentEnv);
-  if (envProblems.length > 0)
-    throw new Error(`${path}: ${envProblems.join("; ")}`);
-  return {
-    riskPaths: j.riskPaths as Record<string, string[]>,
-    ...(typeof integration === "string" ? { integration } : {}),
-    ...(j.agentEnv !== undefined
-      ? { agentEnv: { pass: (j.agentEnv as { pass: string[] }).pass } }
-      : {}),
-    ...(models && typeof models === "object" && models.roles
-      ? { models: { roles: chosenRoles(models.roles, j.userOwned) as never } }
-      : {}),
-    ...cardBudget(path, j.budget),
-    ...(j.commands && typeof j.commands === "object"
-      ? { commands: j.commands as never }
-      : {}),
-    ...(j.agentPermissions && typeof j.agentPermissions === "object"
-      ? { agentPermissions: j.agentPermissions as never }
-      : {}),
-    ...oneOf(path, j, "deliver", ["merge", "pr"] as const),
-    ...oneOf(path, j, "review", ["end", "per-card"] as const),
-  };
-}
-
-/** The cards in `cards/` (not the template, not `done/`), with what the card package says. */
-async function discover(
-  env: RunEnv,
-  repo: string,
-): Promise<{
-  all: Array<{
-    file: string;
-    card: LoopCard;
-    ok: boolean;
-    approved: boolean;
-    problem?: string;
-  }>;
-}> {
-  const names = (await env.fs.listDir(join(repo, "cards")))
-    .filter((n) => n.endsWith(".md") && n.toUpperCase() !== "TEMPLATE.MD")
-    .sort();
-  const all = [];
-  for (const file of names) {
-    const text = await env.fs.readText(join(repo, "cards", file));
-    const r = validateCard(parseCard(text));
-    const cardId = r.card.id ?? file.replace(/\.md$/, "");
-    all.push({
-      file,
-      ok: r.ok && MIN_ID.test(cardId),
-      approved: r.approved,
-      ...(r.ok ? {} : { problem: r.errors[0]?.message ?? "invalid" }),
-      card: {
-        cardId,
-        cardPath: `cards/${file}`,
-        cardText: text,
-        filesInScope: r.card.filesInScope.map((f) => f.replaceAll("\\", "/")),
-        ...(r.card.dependsOn.length ? { dependsOn: r.card.dependsOn } : {}),
-        gate: r.card.risk === "low" ? ("low" as const) : ("needs-you" as const),
-      },
-    });
-  }
-  return { all };
+/** What stands in the way, said once with its cards, or that nothing does. */
+function preflightLines(preflight: Plan["preflight"]): string[] {
+  const failed = new Map<string, string[]>();
+  for (const { cardId, report } of preflight)
+    for (const r of report.results)
+      if (r.status === "fail") {
+        const what = `${r.id}: ${r.reason}`;
+        failed.set(what, [...(failed.get(what) ?? []), cardId]);
+      }
+  if (failed.size === 0) return ["preflight: every card can start"];
+  const who = (ids: string[]) =>
+    ids.length === preflight.length ? "every card" : ids.join(", ");
+  return [
+    "preflight, fix these first:",
+    ...[...failed].map(([what, ids]) => `  ${who(ids)}  ${what}`),
+  ];
 }
 
 function renderPlan(p: Plan, go: boolean, failed: boolean): string {
@@ -227,15 +167,13 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     ),
   ];
   if (p.skipped.length)
-    l.push("skipped:", ...p.skipped.map((s) => `  ${s.file}: ${s.reason}`));
+    l.push("skipped:", ...skippedLines(p.skipped).map((s) => `  ${s}`));
   l.push(...answerLines(p));
-  l.push("preflight:");
-  for (const { cardId, report } of p.preflight)
-    for (const r of report.results)
-      l.push(`  ${cardId}  ${r.status.padEnd(4)}  ${r.id}: ${r.reason}`);
-  l.push("agent permission flags:");
-  for (const role of ["builder", "reviewer"] as const)
-    l.push(`  ${role}: ${p.permissions[role].join(" ")}`);
+  l.push(...preflightLines(p.preflight));
+  l.push("checks, for every card:", p.checks);
+  l.push(
+    `agents: ${p.permissions.builder.slice(0, 2).join(" ")} (every tool rule: --json)`,
+  );
   if (p.roleFiles.length)
     l.push("role files:", ...p.roleFiles.map((x) => `  ${x}`));
   if (failed) l.push("preflight failed: refusing to run.");
@@ -277,14 +215,35 @@ export function eventLine(e: RunEvent): string {
   }
 }
 
-/** A refusal or bad input: the message goes to stderr, the code is the exit code. */
-class Refusal extends Error {
-  constructor(
-    message: string,
-    readonly code = 1,
-  ) {
-    super(message);
+/** The config with each role's flags; refused when it is wrong or its checks can't run. */
+async function usableConfig(
+  env: RunEnv,
+  repo: string,
+  path: string,
+): Promise<{
+  config: CardRunInput["config"];
+  permissions: Plan["permissions"];
+}> {
+  let loaded;
+  try {
+    const config = await loadConfig(env.fs, path);
+    const flagsFor = (role: "builder" | "reviewer"): string[] =>
+      permissionArgs(
+        resolvePermissions(role, config.agentPermissions, config.commands),
+      );
+    loaded = {
+      config,
+      permissions: {
+        builder: flagsFor("builder"),
+        reviewer: flagsFor("reviewer"),
+      },
+    };
+  } catch (e) {
+    throw new Refusal((e as Error).message);
   }
+  const missing = await missingChecks(env.fs, repo, loaded.config.commands);
+  if (missing) throw new Refusal(missing);
+  return loaded;
 }
 
 /** The limits, and a `--base` that is at least a branch name. */
@@ -328,25 +287,6 @@ async function resolveBase(
   return base;
 }
 
-/** The explicit `--cards` ids, in order. */
-function pickNamed(
-  all: Awaited<ReturnType<typeof discover>>["all"],
-  list: string,
-): LoopCard[] {
-  const out: LoopCard[] = [];
-  for (const id of list.split(",").map((s) => s.trim())) {
-    if (!id) continue;
-    const hit = all.find((c) => c.card.cardId === id);
-    if (!hit) throw new Refusal(`--cards: no card "${id}" in cards/`);
-    if (!hit.ok)
-      throw new Refusal(
-        `--cards: ${id} is not valid: ${hit.problem ?? "bad id"}`,
-      );
-    out.push(hit.card);
-  }
-  return out;
-}
-
 /** The cards to run: the saved run's unfinished ones, `--cards`, or every approved card. */
 async function selectCards(
   env: RunEnv,
@@ -367,26 +307,20 @@ async function selectCards(
         ".rachetari/run.json says a run is still going or crashed: use --resume (or delete the file)",
       );
     const { all } = flags.fastCard ? { all: [] } : await discover(env, repo);
+    // Finished pull requests are only known to origin; offline, what is known here counts.
+    if (flags.go && !flags.fastCard)
+      await env.git.run(["fetch", "--prune", "origin"], repo);
+    const at = { git: env.git, repo, base };
     if (flags.fastCard) cards = [flags.fastCard];
-    else if (flags.cards) cards = pickNamed(all, flags.cards);
+    else if (flags.cards) cards = await pickNamed(at, all, flags.cards);
     else
       for (const c of all) {
-        if (!c.ok)
-          skipped.push({
-            file: c.file,
-            reason: `not valid: ${c.problem ?? "bad id"}`,
-          });
-        else if (!c.approved)
-          skipped.push({
-            file: c.file,
-            reason: "not approved (Status is not ready)",
-          });
-        else if (await mergedOnBase(env.git, repo, base, c.card.cardId))
-          skipped.push({ file: c.file, reason: `already merged into ${base}` });
+        const reason = await whyNot(at, c);
+        if (reason) skipped.push({ file: c.file, reason });
         else cards.push(c.card);
       }
   }
-  if (cards.length === 0) throw new Refusal(nothingToRun(waiting));
+  if (cards.length === 0) throw new Refusal(nothingToRun(waiting, skipped));
   return { cards, skipped };
 }
 
@@ -413,10 +347,13 @@ async function execute(
     resumeState: RunState | undefined;
   },
 ): Promise<number> {
+  const over = await takeOver(env, loop.input.repoPath);
+  if (!over.ok) throw new Refusal(over.reason);
+  const { tracked } = over;
   const deps: LoopDeps = {
     pipeline: {
       git: env.git,
-      proc: env.proc,
+      proc: tracked.record(env.proc),
       fs: env.fs,
       now: env.now,
       prs: env.prs,
@@ -431,6 +368,7 @@ async function execute(
     },
     ...env.seams,
   };
+  await sweepMergedCards(env, loop.input);
   let summary: RunSummary;
   try {
     summary = loop.resumeState
@@ -442,6 +380,7 @@ async function execute(
       2,
     );
   }
+  await tracked.end();
   await env.notifier?.flush();
   env.out(summaryText(summary, flags.json));
   return OK_STOPS.has(summary.stopReason) ? 0 : 2;
@@ -467,19 +406,11 @@ export async function runRun(
   try {
     const { limits } = checkFlags(flags);
     const rachetariJsonPath = join(repo, "rachetari.json");
-    let config: CardRunInput["config"];
-    let permissions: Plan["permissions"];
-    try {
-      config = await loadConfig(env, rachetariJsonPath);
-      const flagsFor = (role: "builder" | "reviewer"): string[] =>
-        permissionArgs(resolvePermissions(role, config.agentPermissions));
-      permissions = {
-        builder: flagsFor("builder"),
-        reviewer: flagsFor("reviewer"),
-      };
-    } catch (e) {
-      throw new Refusal((e as Error).message);
-    }
+    const { config, permissions } = await usableConfig(
+      env,
+      repo,
+      rachetariJsonPath,
+    );
     const integration = config.integration ?? "develop";
     const base = await resolveBase(env, repo, flags, integration);
     const saved = await readSavedRun(env.store, repo, !!flags.resume);
@@ -518,9 +449,11 @@ export async function runRun(
       cards,
       skipped,
       answered: saved.answered,
+      again: saved.again,
       waiting: saved.waiting,
       preflight: results,
       permissions,
+      checks: describeChecks(env.platform, config.commands, base),
       roleFiles: await roleFileProblems(env.fs, repo),
       limits,
       mode: {
@@ -535,6 +468,9 @@ export async function runRun(
     );
     if (failed) return 1;
     if (!flags.go) return 0;
+    const noRole = await missingRoles(env.fs, repo);
+    if (noRole.length > 0)
+      throw new Refusal(`no role file for the ${noRole.join(" and ")}`);
     return await execute(env, flags, {
       preflightDeps,
       resumeState: flags.resume ? saved.state : undefined,

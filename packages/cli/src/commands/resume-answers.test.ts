@@ -58,7 +58,15 @@ async function world(builders: Builder[], cards: Record<string, string> = {}) {
     git(repo, "config", k, v);
   await writeFile(
     join(repo, "rachetari.json"),
-    JSON.stringify({ version: 1, riskPaths: {} }),
+    JSON.stringify({
+      version: 1,
+      riskPaths: {},
+      commands: {
+        lint: ["pnpm", "lint"],
+        typecheck: ["pnpm", "typecheck"],
+        tests: ["pnpm", "test"],
+      },
+    }),
   );
   await writeFile(join(repo, ".gitignore"), ".rachetari/\n");
   mkdirSync(join(repo, ".claude", "agents"), { recursive: true });

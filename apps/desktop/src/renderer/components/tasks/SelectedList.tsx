@@ -1,6 +1,10 @@
 import { type KeyboardEvent, type ReactNode, useRef } from "react";
 
+import { itemTone, TINT } from "@/lib/tones";
+
 import type { TaskColumn, TaskItem } from "../../../shared/ipc";
+import { SHOWN_ROW } from "../now/NowBoard";
+import { RunStepLabel } from "../RunPanel";
 import {
   day,
   DONE_SHOWN,
@@ -23,6 +27,7 @@ function ListRow({
   onSelect: (key: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }) {
+  const tone = itemTone(item);
   const landed = item.source === "done" ? day(item.updated) : null;
   return (
     <button
@@ -32,10 +37,13 @@ function ListRow({
       onClick={() => onSelect(item.key)}
       onKeyDown={onKeyDown}
       aria-current={current ? "true" : undefined}
-      className={`grid w-full grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 rounded-md border px-2 py-1.5 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+      data-tone={current ? tone : undefined}
+      className={`grid w-full grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 rounded-md px-2.5 py-1.5 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
         current
-          ? "border-sky-500/70 bg-accent/60"
-          : "border-transparent hover:bg-accent/30"
+          ? SHOWN_ROW[tone]
+          : item.unreadable
+            ? "bg-bad-tint hover:bg-bad-tint/70"
+            : TINT[tone]
       }`}
     >
       <span className="font-mono text-muted-foreground">{item.id}</span>{" "}
@@ -43,9 +51,10 @@ function ListRow({
         {item.title}
       </span>{" "}
       <span className="col-start-2 flex flex-wrap gap-x-2 text-muted-foreground">
-        <span className={item.unreadable ? "text-rose-300" : undefined}>
+        <span className={item.unreadable ? "text-bad" : undefined}>
           {item.status}
         </span>{" "}
+        {item.run && item.column !== "done" && <RunStepLabel run={item.run} />}{" "}
         {item.heldBy && <span>held by {item.heldBy}</span>}{" "}
         {landed && <span>{landed}</span>}{" "}
         {item.pr && <span>PR #{item.pr}</span>} <NeedLabels item={item} />
@@ -160,7 +169,7 @@ export function SelectedList({
     <section
       ref={ref}
       aria-labelledby="tasks-cards"
-      className="min-h-0 space-y-3 overflow-y-auto rounded-lg border border-border/60 bg-background/40 p-2"
+      className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-y-auto p-1"
       style={height === null ? undefined : { height }}
     >
       <h3 id="tasks-cards" className="sr-only">
@@ -176,7 +185,7 @@ export function SelectedList({
             {g.aside}
           </div>
           {g.rows.length > 0 && (
-            <ul className="space-y-0.5">
+            <ul className="space-y-1">
               {g.rows.map((t) => (
                 <li key={t.key}>
                   <ListRow

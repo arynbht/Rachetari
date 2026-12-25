@@ -1,4 +1,4 @@
-// Home, the sidebar's badges and the OS notifications, on a kit-shaped repo.
+// The list of repos, what waits in each and the OS notifications, on a kit-shaped repo.
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -43,11 +43,11 @@ test("Home shows each repo's live cards, what needs you, its stage and last nigh
   if (dir) await page.screenshot({ path: join(dir, "home.png") });
   expect(await runAxe(page)).toEqual([]);
 
-  await card.getByRole("button", { name: "Open kit-repo" }).click();
+  await card.getByRole("button", { name: /^kit-repo/ }).click();
   await expect(page.getByRole("heading", { name: "Now" })).toBeVisible();
 });
 
-test("the sidebar counts what waits, and a new item raises a notification that opens it", async () => {
+test("the list of repos counts what waits, and a new item raises a notification that opens it", async () => {
   const { page } = launched;
   const repoButton = page.getByRole("button", { name: /^kit-repo/ });
   await expect(repoButton).toContainText("4 waiting on you");
@@ -83,5 +83,9 @@ test("the sidebar counts what waits, and a new item raises a notification that o
       globalThis as unknown as { rachetariE2E: { click: (i: number) => void } }
     ).rachetariE2E.click(0),
   );
-  await expect(page.locator("#now-item-T-0013")).toBeFocused();
+  const top = page.getByRole("region", { name: "The card on show" });
+  await expect(top.getByText(/^T-0013 From the laptop/)).toBeVisible();
+  await expect(
+    top.getByRole("heading", { name: "Ready for you to approve." }),
+  ).toBeFocused();
 });

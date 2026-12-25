@@ -14,7 +14,7 @@ test.beforeEach(async () => {
   fx = kitFixture();
   launched = await launchApp({ repos: [{ path: fx.repo, name: "kit-repo" }] });
   await launched.page.getByRole("button", { name: /^kit-repo/ }).click();
-  await launched.page.getByRole("tab", { name: "Checklist" }).click();
+  await launched.page.getByRole("tab", { name: "Health" }).click();
 });
 
 test.afterEach(async () => {

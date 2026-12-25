@@ -85,6 +85,18 @@ export function machineJsonPath(deps: PreflightDeps): string {
   );
 }
 
+/**
+ * A machine nobody has measured (`machine.json` is an opt-in of /setup): one card at a
+ * time, while the CPU is under the limit. An agent's share of it isn't guessed, since a
+ * wrong guess would hold cards. RAM is measured either way.
+ */
+const UNMEASURED: MachineJson = {
+  version: 1,
+  slots: 1,
+  limitPercent: 80,
+  agent: { cpuPercent: 0, ramGb: 3 },
+};
+
 /** No card starts under this much free RAM (`.claude/rules/memory-limits.md`). */
 export const RAM_FLOOR_GB = 2;
 
@@ -100,9 +112,8 @@ export async function checkSlots(
 ): Promise<CheckResult> {
   const id = "slots";
   const path = pathOverride ?? machineJsonPath(deps);
-  const machine = await readJson<MachineJson>(deps, path);
-  if (machine === undefined)
-    return fail(id, `${path} is missing; run the baseline first`);
+  const measured = await readJson<MachineJson>(deps, path);
+  const machine = measured === undefined ? UNMEASURED : measured;
   if (machine === null || typeof machine.slots !== "number")
     return fail(id, `${path} is unreadable`);
   if (machine.version > 1)
@@ -133,7 +144,7 @@ export async function checkSlots(
     );
   return pass(
     id,
-    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free`,
+    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free${measured === undefined ? "; this machine isn't measured, so one card at a time" : ""}`,
   );
 }
 
@@ -202,7 +213,7 @@ async function missingSkills(
 }
 
 /**
- * The card is valid, approved, touches no risk path, and every skill it names exists
+ * The card is valid, approved, touches no risk path but migrations, and every skill it names exists
  * (trial F25: builders told to read skills that weren't there said nothing). The repo
  * is the folder that holds rachetari.json.
  */
@@ -220,7 +231,8 @@ export async function checkCard(
   if (!cfg || !cfg.riskPaths)
     return fail(id, `cannot read risk paths from ${rachetariJsonPath}`);
   for (const [group, globs] of Object.entries(cfg.riskPaths)) {
-    if (globs.length === 0) continue;
+    // A named migration is approved with the card (CLAUDE.md rule 4) and ends as a PR.
+    if (group === "migrations" || globs.length === 0) continue;
     const isRisk = picomatch(globs, { dot: true });
     const hit = v.filesInScope.find((f) => isRisk(f));
     if (hit)

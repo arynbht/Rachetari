@@ -1,5 +1,6 @@
-// The file source: the only code in the shell that reads a repo. It reads the
-// kit's files — CARD.md on card/* branches, BACKLOG.md, cards/done/, nights/,
+// The file source: with card-files.ts and run.ts beside it, the only code in
+// the shell that reads a repo. It reads the kit's files — CARD.md or
+// cards/T-NNNN.md on card/* branches, BACKLOG.md, cards/, nights/,
 // skills/INDEX.md and floorplan/ — through git, and never writes to the repo.
 // Its one write is fetchRepo, which only updates remote-tracking refs, so the
 // other machine's branches appear; nothing here runs it on a timer.
@@ -7,7 +8,15 @@ import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DisplayBranch } from "../../shared/ipc";
-import { defaultBranch, displayBranch, git, orNone, show } from "./git-run";
+import { type CardFile, cardPath, readCardFiles } from "./card-files";
+import {
+  defaultBranch,
+  displayBranch,
+  git,
+  isAncestor,
+  orNone,
+  show,
+} from "./git-run";
 import {
   type Backlog,
   type Card,
@@ -31,10 +40,15 @@ async function shown(
 }
 
 export interface LiveCard {
-  /** The branch the card lives on, e.g. card/T-0012. */
+  /** The branch the card lives on, or will be built on, e.g. card/T-0012. */
   branch: string;
-  /** Where it was read: the working tree, a local branch, or only the remote. */
-  where: "checked-out" | "local" | "remote";
+  /**
+   * Where it was read: the working tree, a local branch, only the remote, or
+   * (planned: it has no branch yet) cards/ on the display branch.
+   */
+  where: "checked-out" | "local" | "remote" | "planned";
+  /** The file a v2 card is in, e.g. cards/T-0054.md; unset for a CARD.md. */
+  file?: string;
   card: Card | null;
   /** Set when no CARD.md has ever been committed on the branch: it is being drafted. */
   drafting?: true;
@@ -78,17 +92,26 @@ async function doneRefs(
   return ref === base ? [ref] : [ref, base];
 }
 
-/** A card/* branch as listed, with its CARD.md's text and the card it parses to. */
+const idIn = (branch: string) => /T-\d{4,}/.exec(branch)?.[0];
+
+/**
+ * A card/* branch as listed, with its card file's text and the card it parses
+ * to: its CARD.md, or the cards/T-NNNN.md a planned card has (`file`).
+ */
 interface CardBranch {
   branch: string;
   ref: string;
   at: string;
   where: LiveCard["where"];
+  file?: string;
   text: string | null;
   card: Card | null;
 }
 
-/** Every card/* branch and its CARD.md (from the working tree when checked out). */
+/**
+ * Every card/* branch and its card: CARD.md (from the working tree when checked
+ * out), unless that isn't this branch's card and cards/ has the one that is.
+ */
 async function readCardBranches(repo: string): Promise<CardBranch[]> {
   const current = (
     await git(repo, ["rev-parse", "--abbrev-ref", "HEAD"])
@@ -137,34 +160,34 @@ async function readCardBranches(repo: string): Promise<CardBranch[]> {
     const text = checkedOut
       ? await readFile(join(repo, "CARD.md"), "utf8").catch(() => null)
       : await show(repo, ref, "CARD.md");
-    branches.push({
+    const found = {
       branch,
       ref,
       at,
-      where: checkedOut ? "checked-out" : where,
+      where: checkedOut ? ("checked-out" as const) : where,
       text,
       card: text === null ? null : parseCard(text),
-    });
+    };
+    const id = idIn(branch);
+    const file = id && found.card?.id !== id ? cardPath(id) : null;
+    const planned = file ? await show(repo, ref, file) : null;
+    branches.push(
+      file && planned !== null
+        ? { ...found, file, text: planned, card: parseCard(planned) }
+        : found,
+    );
   }
   return branches;
 }
 
-/**
- * Every live card: CARD.md in the working tree and on each card/* branch. A
- * branch with no readable CARD.md is, in this order: done (its id is in
- * cards/done/ on the display or default branch), and then not a live card at
- * all; drafting (no CARD.md has ever been committed on it); or broken.
- */
-export async function readLiveCards(
+/** Whether a card branch's id is in cards/done/, which is read at most once. */
+function doneLookup(
   repo: string,
   display?: DisplayBranch | null,
-): Promise<LiveCard[]> {
-  const branches = await readCardBranches(repo);
-
-  // The done ids are read once per read, and only when a branch needs them.
+): (branch: string) => Promise<boolean> {
   let doneIds: Promise<Set<string>> | null = null;
-  const isDone = async (branch: string): Promise<boolean> => {
-    const id = /T-\d{4,}/.exec(branch)?.[0];
+  return async (branch) => {
+    const id = idIn(branch);
     if (!id) return false;
     doneIds ??= doneRefs(repo, display)
       .then((refs) => Promise.all(refs.map((r) => doneNames(repo, r))))
@@ -173,30 +196,98 @@ export async function readLiveCards(
       );
     return (await doneIds).has(id);
   };
+}
+
+/** A planned card as a live one, on its branch or (planned) on none yet. */
+function plannedCard(
+  at: Pick<LiveCard, "branch" | "where" | "lastCommitAt">,
+  file: string,
+  card: Card | null,
+): LiveCard {
+  return {
+    ...at,
+    file,
+    card,
+    ...(card
+      ? {}
+      : {
+          error: `unreadable: ${file} doesn't parse: it has no \`# T-NNNN · title\` and \`status:\` line`,
+        }),
+  };
+}
+
+/** A branch with no card at all: being drafted, or broken. */
+async function cardlessBranch(
+  repo: string,
+  { branch, ref, at, where, text }: CardBranch,
+): Promise<LiveCard> {
+  const live = { branch, where, card: null, lastCommitAt: at || null };
+  const committed = (
+    await git(repo, ["log", "-1", "--format=%H", ref, "--", "CARD.md"]).catch(
+      orNone(""),
+    )
+  ).trim();
+  return committed
+    ? {
+        ...live,
+        error:
+          text === null
+            ? "unreadable: CARD.md was removed from this branch, but the card isn't in cards/done/"
+            : "unreadable: CARD.md doesn't parse: it has no `# T-NNNN · title` and `Status:` line",
+      }
+    : { ...live, drafting: true };
+}
+
+/**
+ * Every live card: the card on each card/* branch (CARD.md, or a planned
+ * card's cards/T-NNNN.md), then the planned cards on the display branch that
+ * have no branch yet. A planned card that has landed is not live, and nor is
+ * the branch it left behind. A branch with no card at all is, in this order:
+ * done (its id is in cards/done/ on the display or default branch), and then
+ * not a live card at all; drafting (no CARD.md has ever been committed on it);
+ * or broken.
+ */
+export async function readLiveCards(
+  repo: string,
+  display?: DisplayBranch | null,
+  files?: Map<string, CardFile>,
+): Promise<LiveCard[]> {
+  const { ref: shownRef } = await shown(repo, display);
+  const [branches, planned] = await Promise.all([
+    readCardBranches(repo),
+    files ?? readCardFiles(repo, shownRef),
+  ]);
+  const isDone = doneLookup(repo, display);
+  // A branch cut again after its card merged has commits the merge hasn't.
+  const isLeftBehind = async ({ landed }: CardFile, ref: string) =>
+    landed?.by === "status" ||
+    (landed !== null && (await isAncestor(repo, ref, shownRef)));
 
   const cards: LiveCard[] = [];
-  for (const { branch, ref, at, where, text, card } of branches) {
-    const live = { branch, where, card, lastCommitAt: at || null };
-    if (card) {
-      cards.push(live);
+  for (const b of branches) {
+    const live = {
+      branch: b.branch,
+      where: b.where,
+      lastCommitAt: b.at || null,
+    };
+    if (b.card && !b.file) {
+      cards.push({ ...live, card: b.card });
       continue;
     }
-    if (await isDone(branch)) continue;
-    const committed = (
-      await git(repo, ["log", "-1", "--format=%H", ref, "--", "CARD.md"]).catch(
-        orNone(""),
-      )
-    ).trim();
+    const plan = planned.get(idIn(b.branch) ?? "");
+    if (plan && (await isLeftBehind(plan, b.ref))) continue;
+    if (b.file) cards.push(plannedCard(live, b.file, b.card));
+    else if (plan) cards.push(plannedCard(live, plan.path, plan.card));
+    else if (!(await isDone(b.branch)))
+      cards.push(await cardlessBranch(repo, b));
+  }
+
+  const onBranch = new Set(cards.map((c) => c.card?.id ?? idIn(c.branch)));
+  for (const { id, path, card, at, landed } of planned.values()) {
+    const branch = `card/${id}`;
+    if (landed || onBranch.has(id) || (await isDone(branch))) continue;
     cards.push(
-      committed
-        ? {
-            ...live,
-            error:
-              text === null
-                ? "unreadable: CARD.md was removed from this branch, but the card isn't in cards/done/"
-                : "unreadable: CARD.md doesn't parse: it has no `# T-NNNN · title` and `Status:` line",
-          }
-        : { ...live, drafting: true },
+      plannedCard({ branch, where: "planned", lastCommitAt: at }, path, card),
     );
   }
   return cards.sort((a, b) => a.branch.localeCompare(b.branch));
@@ -233,14 +324,35 @@ export interface DoneCard {
   path: string;
 }
 
+/** The planned cards that have landed, as finished cards. */
+const landedCards = (planned: Map<string, CardFile>): DoneCard[] =>
+  [...planned.values()].flatMap(({ id, path, card, landed }) =>
+    landed
+      ? [
+          {
+            id,
+            title: card?.title ?? "(unreadable)",
+            status: landed.by === "merge" ? "merged" : "done",
+            pr: landed.pr,
+            closedAt: landed.at,
+            path,
+          },
+        ]
+      : [],
+  );
+
 /**
- * The finished cards in cards/done/ on the display branch and the default
- * branch, newest first. A file on both is read from the display branch.
+ * The finished cards, newest first: in cards/done/ on the display branch and
+ * the default branch (a file on both is read from the display branch), and the
+ * planned cards in cards/ that have landed.
  */
 export async function readDoneCards(
   repo: string,
   display?: DisplayBranch | null,
+  files?: Map<string, CardFile>,
 ): Promise<DoneCard[]> {
+  const planned =
+    files ?? (await readCardFiles(repo, (await shown(repo, display)).ref));
   const seen = new Set<string>();
   const done: DoneCard[] = [];
   for (const ref of await doneRefs(repo, display))
@@ -265,6 +377,8 @@ export async function readDoneCards(
         path,
       });
     }
+  const ids = new Set(done.map((d) => d.id));
+  done.push(...landedCards(planned).filter((d) => !ids.has(d.id)));
   return done.sort((a, b) => b.id.localeCompare(a.id));
 }
 

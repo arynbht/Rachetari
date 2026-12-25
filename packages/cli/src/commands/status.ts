@@ -1,4 +1,5 @@
 import {
+  parseRunProcs,
   parseRunState,
   type RunEvent,
   type RunState,
@@ -16,6 +17,8 @@ export interface StatusEnv {
   readText(path: string): Promise<string | undefined>;
   out(text: string): void;
   wait(ms: number): Promise<void>;
+  /** Is there a process with this pid? */
+  alive(pid: number): boolean;
 }
 
 type Logged = RunEvent & { t?: string };
@@ -49,15 +52,21 @@ function outcomeText(c: RunState["cards"][number]): string {
 /**
  * One line per card of the current or last run (refit 4.20): id, where it is, the PR or
  * merge, cost, and its last event, from `.rachetari/run.json` and `events.ndjson`.
+ * `crashed` is the pid of its runner when that is gone without ending the run.
  */
 export function statusText(
   state: RunState | undefined,
   eventsText: string | undefined,
   now: number,
+  crashed?: number,
 ): string {
   if (!state) return "no run yet (.rachetari/run.json is missing)\n";
   const mins = Math.max(0, Math.round((now - state.startedAt) / 60_000));
-  const head = `run ${state.runId}: ${state.status}${state.stopReason ? ` (${state.stopReason})` : ""}, started ${mins} min ago, ${state.usage.cards} delivered, ${state.usage.reviewableLines} lines`;
+  const status =
+    crashed === undefined
+      ? state.status
+      : `crashed (its runner, pid ${crashed}, is gone; pick it up with rachetari run --resume --go)`;
+  const head = `run ${state.runId}: ${status}${state.stopReason ? ` (${state.stopReason})` : ""}, started ${mins} min ago, ${state.usage.cards} delivered, ${state.usage.reviewableLines} lines`;
   const last = lastEvents(eventsText, state.runId);
   const rows = state.cards.map((c) => {
     const id = c.card.cardId;
@@ -82,19 +91,27 @@ export async function runStatus(
   const read = async () => {
     const state = parseRunState(await env.readText(join(dir, "run.json")));
     const events = await env.readText(join(dir, "events.ndjson"));
-    return { state, events };
+    const runner = parseRunProcs(
+      await env.readText(join(dir, "run-procs.json")),
+    )?.runner;
+    const crashed =
+      state?.status === "running" && runner && !env.alive(runner.pid)
+        ? runner.pid
+        : undefined;
+    return { state, events, crashed };
   };
   let shown = "";
   for (;;) {
-    const { state, events } = await read();
+    const { state, events, crashed } = await read();
     const text = flags.json
-      ? `${JSON.stringify(state ?? null, null, 2)}\n`
-      : statusText(state, events, env.now());
+      ? `${JSON.stringify(state ? { ...state, ...(crashed === undefined ? {} : { crashed: true }) } : null, null, 2)}\n`
+      : statusText(state, events, env.now(), crashed);
     if (text !== shown) {
       env.out(flags.watch && shown ? `\n${text}` : text);
       shown = text;
     }
-    if (!flags.watch || !state || state.status !== "running") return 0;
+    const going = state?.status === "running" && crashed === undefined;
+    if (!flags.watch || !going) return 0;
     await env.wait(2_000);
   }
 }

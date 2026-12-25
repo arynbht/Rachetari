@@ -21,7 +21,7 @@ export function DisplayBranchLine({
       <ShellStatus>showing {display.name}</ShellStatus>
       <CiLine />
       {display.diverged && (
-        <p className="mt-1 flex items-center gap-1.5 text-xs text-amber-400">
+        <p className="mt-1 flex items-center gap-1.5 text-xs text-need">
           <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />
           Local develop and origin/develop have diverged: showing this
           machine&apos;s develop.

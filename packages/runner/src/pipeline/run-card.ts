@@ -29,8 +29,11 @@ import {
   sizedReviewer,
 } from "./fast-lane.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
+import { diffBase } from "./diff-base.js";
+import { markCardDone } from "./mark-done.js";
 import { describeFinding, prBody } from "./pr-body.js";
 import { diffHold, stoppedLine } from "./diff-hold.js";
+import { takeScreenshots } from "./screenshots.js";
 import { answersBrief, openWorktree } from "./answered.js";
 import { assertNotProtected, attachedWorktree } from "./worktree.js";
 import { userChanges } from "../preflight/checks.js";
@@ -207,6 +210,8 @@ function openSession(
     endedAt: deps.now(),
   });
 
+  const pictured = (r: CardRunResult) => takeScreenshots(deps, input, cwd, r);
+
   const cap = input.config.budget?.cardUsd;
   const spentUsd = () =>
     (input.spentUsd ?? 0) + agents.reduce((sum, a) => sum + a.costUsd, 0);
@@ -234,6 +239,7 @@ function openSession(
       ...(input.config.agentPermissions
         ? { permissions: input.config.agentPermissions }
         : {}),
+      commands: input.config.commands,
       now: deps.now,
       proc: deps.proc,
     });
@@ -289,8 +295,8 @@ function openSession(
   const head = async (): Promise<string> =>
     (await deps.git.run(["rev-parse", "HEAD"], cwd)).stdout.trim();
   const checkLines = describeChecks(platform, input.config.commands, base);
-  const brief = (extra = "") =>
-    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${base}\nChecks the runner runs after you:\n${checkLines}${answersBrief(input.answers)}${extra}`;
+  const brief = (extra = "", against = base) =>
+    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${against}\nChecks the runner runs after you:\n${checkLines}${answersBrief(input.answers)}${extra}`;
 
   const fixRound = async (
     kind: FixRoundKind,
@@ -317,9 +323,9 @@ function openSession(
   };
 
   const build = async (): Promise<BuildResult> => {
-    const done = (o: Outcome): BuildResult => ({
+    const done = async (o: Outcome): Promise<BuildResult> => ({
       stage: "done",
-      result: finish(o),
+      result: await pictured(finish(o)),
     });
     const b = await agent("builder", brief());
     const stop = agentStop(b);
@@ -343,7 +349,8 @@ function openSession(
 
   let gate = input.gate;
   const judge = async (): Promise<{ sha: string } | { outcome: Outcome }> => {
-    const size = await diffSize(deps.git, cwd, base, input.cardPath);
+    const against = await diffBase(deps.git, cwd, base);
+    const size = await diffSize(deps.git, cwd, against, input.cardPath);
     const fastGate = fastLaneGate({ fast: input.fast, gate }, size);
     gate = fastGate.gate;
     if (fastGate.note) notes.push(fastGate.note);
@@ -352,7 +359,7 @@ function openSession(
       const sha = await head();
       const r = await agent(
         "reviewer",
-        brief(`\nCommit to review: ${sha}`),
+        brief(`\nCommit to review: ${sha}`, against),
         sized,
       );
       const stop = agentStop(r);
@@ -416,6 +423,7 @@ function openSession(
           .filter(Boolean)
           .join("\n"),
       );
+    const about = await markCardDone(deps, input, cwd);
     if (
       gate === "needs-you" ||
       input.deliver === "pr" ||
@@ -426,7 +434,7 @@ function openSession(
         cwd,
         branch,
         base,
-        title: `card ${input.cardId}`,
+        title: `card ${input.cardId}${about ? `: ${about}` : ""}`,
         body: prBody(
           { cardPath: input.cardPath, gate, base },
           reviewedSha,
@@ -442,11 +450,13 @@ function openSession(
     cardId: input.cardId,
     async judgeAndDeliver() {
       const j = await judge();
-      if ("outcome" in j) return finish(j.outcome);
-      return { ...finish(await deliver(j.sha)), reviewedSha: j.sha };
+      if ("outcome" in j) return pictured(finish(j.outcome));
+      const r = await pictured(finish(await deliver(j.sha)));
+      return { ...r, reviewedSha: j.sha };
     },
     async deliver(reviewedSha) {
-      return { ...finish(await deliver(reviewedSha)), reviewedSha };
+      const r = await pictured(finish(await deliver(reviewedSha)));
+      return { ...r, reviewedSha };
     },
   };
   return { build, session };

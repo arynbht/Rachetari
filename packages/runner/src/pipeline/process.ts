@@ -50,14 +50,19 @@ export function cmdExePlan(bin: string, args: string[]): SpawnPlan {
   };
 }
 
-/** Pure: how to spawn `bin args`. Non-Windows and real executables pass through unchanged. */
+/**
+ * Pure: how to spawn `bin args`. Real executables pass through unchanged. `npm` and
+ * `npm.cmd` both work everywhere, so one rachetari.json does for every machine.
+ */
 export function planSpawn(
-  bin: string,
+  named: string,
   args: string[],
   platform: string,
   execPath: string,
   exists: (p: string) => boolean,
 ): SpawnPlan {
+  const tool = /^(npm|npx|pnpm|yarn|corepack)(?:\.cmd)?$/i.exec(named)?.[1];
+  const bin = tool ? tool + (platform === "win32" ? ".cmd" : "") : named;
   if (platform !== "win32" || !isCmdScript(bin)) {
     return { bin, args, verbatim: false };
   }

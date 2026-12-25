@@ -29,6 +29,8 @@ export interface Card {
    * "needs you" or "low"), or null when that line has none.
    */
   gate: string | null;
+  /** The cards that must land first (`depends_on:`); a v1 card has none. */
+  dependsOn: string[];
   why: string;
   criteria: Criterion[];
   filesInScope: string[];
@@ -187,6 +189,13 @@ function evidenceOf(done: string): string {
   return e && e.trim() !== "<commands and results>" ? e : "";
 }
 
+/** The evidence of "Done"; a v2 card's builder pastes it with or without a fence. */
+function evidenceIn(done: string, v2: boolean): string {
+  if (!v2) return evidenceOf(done);
+  const e = /^### Evidence\n([\s\S]*)$/m.exec(done)?.[1]?.trim() ?? "";
+  return /^```[^\n]*\n[\s\S]*\n```$/.test(e) ? evidenceOf(done) : e;
+}
+
 /**
  * A v2 card's frontmatter (`/plan` writes it: `---`, `key: value` lines, `---`) and the
  * text after it. A v1 card has none: its fields are lines under the title.
@@ -205,6 +214,9 @@ function splitFrontmatter(text: string): {
   return { fields, body: text.slice(m[0].length) };
 }
 
+const cardIds = (list: string | undefined): string[] =>
+  list?.match(/T-\d{4,}/g) ?? [];
+
 /**
  * Parse a card, v1 (`# T-NNNN · title`, then `Status:` and the other lines) or v2
  * (frontmatter, then the title); null when it is neither.
@@ -219,6 +231,10 @@ export function parseCard(text: string): Card | null {
   const createdLine = /^Created:.*$/m.exec(body)?.[0] ?? "";
   const done = s.get("Done")?.join("\n") ?? "";
   const pr = /Draft PR opened: #(\d+)/.exec(done)?.[1];
+  const v2 = fm.status !== undefined;
+  // /plan writes `- none` in a section with nothing to say.
+  const listed = (name: string) =>
+    bullets(s.get(name)).filter((l) => !v2 || l !== "none");
 
   return {
     id: header[1],
@@ -228,18 +244,19 @@ export function parseCard(text: string): Card | null {
     created: fm.created ?? field(body, "Created"),
     source: fm.source ?? field(body, "Source"),
     gate: fm.risk ?? field(createdLine, "Gate"),
+    dependsOn: cardIds(fm.depends_on),
     why: prose(s.get("Why")),
     criteria: (s.get("Acceptance criteria") ?? [])
       .map(criterionOf)
       .filter((c): c is Criterion => c !== null),
-    filesInScope: bullets(s.get("Files in scope")),
-    outOfScope: bullets(s.get("Out of scope")),
-    constraints: bullets(s.get("Constraints")),
-    skills: bullets(s.get("Skills")),
+    filesInScope: listed("Files in scope"),
+    outOfScope: listed("Out of scope"),
+    constraints: listed("Constraints"),
+    skills: listed("Skills"),
     nextStep: prose(s.get("Next step")),
-    decisions: bullets(s.get("Decisions")),
+    decisions: listed("Decisions"),
     questions: questionsOf(s.get("Questions for me") ?? []),
-    evidence: evidenceOf(done),
+    evidence: evidenceIn(done, v2),
     pr: pr ? Number(pr) : null,
   };
 }

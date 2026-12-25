@@ -39,7 +39,7 @@ const UNCHECKED =
 
 describe("nowHealth's sections", () => {
   it("picks the section with the most gaps from the fixture CHECKLIST.md: testing, 2 failing, 1 unchecked", () => {
-    expect(healthOn(CHECKLIST).sections).toEqual({
+    expect(healthOn(CHECKLIST).sections).toMatchObject({
       worst: { name: "testing", fail: 2, unchecked: 1 },
     });
   });
@@ -72,7 +72,31 @@ describe("nowHealth's sections", () => {
       legal: ["- n/a: nobody's data is held"],
       ux: [],
     });
-    expect(healthOn(clear).sections).toEqual({ worst: null });
+    expect(healthOn(clear).sections).toMatchObject({ worst: null });
+  });
+
+  it("keeps all fifteen sections, the clear and the n/a ones too, most gaps first", () => {
+    const all = healthOn(CHECKLIST).sections?.all ?? [];
+    expect(all).toHaveLength(15);
+    expect(all[0]).toMatchObject({ name: "testing", fail: 2, unchecked: 1 });
+    expect(all.map((s) => s.name).sort()).toEqual([
+      "accessibility",
+      "cicd",
+      "cloud",
+      "data",
+      "development",
+      "documentation",
+      "hygiene",
+      "legal",
+      "observability",
+      "performance",
+      "product",
+      "quality",
+      "security",
+      "testing",
+      "ux",
+    ]);
+    expect(all.find((s) => s.name === "legal")?.na).toEqual(expect.any(String));
   });
 
   it("has no sections on a BACKLOG.md checklist", () => {

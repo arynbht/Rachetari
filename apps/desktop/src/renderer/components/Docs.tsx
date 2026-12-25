@@ -40,7 +40,7 @@ export function Docs({ repoPath }: { repoPath: string }) {
 
   if (error && !docs) {
     return (
-      <p className="text-sm text-rose-400" role="alert">
+      <p className="text-sm text-bad" role="alert">
         {error}
       </p>
     );
@@ -77,7 +77,7 @@ export function Docs({ repoPath }: { repoPath: string }) {
       </nav>
       <div className="min-w-0 flex-1">
         {error && (
-          <p className="mb-2 text-sm text-rose-400" role="alert">
+          <p className="mb-2 text-sm text-bad" role="alert">
             {error}
           </p>
         )}

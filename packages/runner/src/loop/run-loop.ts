@@ -190,7 +190,6 @@ export async function runLoop(
   };
 
   const recover = async (cs: CardState): Promise<Recovery> => {
-    if (cs.step === "pre-checked") return "judge";
     if (cs.step === "report" || cs.step === "cleanup") {
       if (cs.outcome?.kind === "merged" && !(await repush(cs, cs.outcome.sha)))
         return "hold";
@@ -212,6 +211,7 @@ export async function runLoop(
       await finishCard(cs);
       return "finished";
     }
+    if (cs.step === "pre-checked") return "judge";
     if (b.state === "unmerged") await dropWork(cs);
     delete cs.outcome;
     cs.status = "pending";

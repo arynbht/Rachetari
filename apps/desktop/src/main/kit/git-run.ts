@@ -198,7 +198,7 @@ async function commitOf(repo: string, ref: string): Promise<string | null> {
 }
 
 /** Whether commit `a` is `b` or an ancestor of it. */
-async function isAncestor(
+export async function isAncestor(
   repo: string,
   a: string,
   b: string,

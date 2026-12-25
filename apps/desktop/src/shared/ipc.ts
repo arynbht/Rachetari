@@ -5,6 +5,8 @@
 // (see preload) — never ipcRenderer, fs, git, or the network directly.
 import { z } from "zod";
 
+import { RunCard, RunView } from "./run";
+
 /** Allow-listed channel names. The preload exposes exactly these. */
 export const IpcChannel = {
   ReposList: "repos:list",
@@ -34,6 +36,16 @@ export const IpcChannel = {
   DocsRead: "docs:read",
   HistoryGet: "history:get",
   HistoryNight: "history:night",
+  /** The pictures the runner saved of one card. */
+  ShotsGet: "shots:get",
+  /** Write the owner's answer to a builder's question into the run's questions.md. */
+  RunAnswer: "run:answer",
+  /** What a run would do, from Rachetari's own dry run; starts nothing. */
+  RunPlan: "run:plan",
+  /** Start exactly the plan that was shown, or refuse and say why. */
+  RunStart: "run:start",
+  /** Stop the run this shell started in the repo. */
+  RunStop: "run:stop",
   MapGet: "map:get",
   /** Push channel (main → renderer): requests the map's session cancelled. */
   MapBlocked: "map:blocked",
@@ -153,6 +165,22 @@ export const NowHealth = z.object({
       worst: z
         .object({ name: z.string(), fail: z.number(), unchecked: z.number() })
         .nullable(),
+      /**
+       * Every section, the ones that don't apply too, most gaps first: Now
+       * keeps all of them in sight.
+       */
+      all: z
+        .array(
+          z.object({
+            name: z.string(),
+            pass: z.number(),
+            fail: z.number(),
+            unchecked: z.number(),
+            /** Why the whole section doesn't apply, or null. */
+            na: z.string().nullable(),
+          }),
+        )
+        .optional(),
     })
     .nullable()
     .optional(),
@@ -160,7 +188,15 @@ export const NowHealth = z.object({
 export type NowHealth = z.infer<typeof NowHealth>;
 
 export const NeedsYouItem = z.object({
-  kind: z.enum(["approve", "question", "held", "merge", "unreadable"]),
+  kind: z.enum([
+    "approve",
+    "question",
+    "held",
+    /** Held by the runner's current or last run. */
+    "run-held",
+    "merge",
+    "unreadable",
+  ]),
   /** The card's id (or the branch, for a card that can't be read). */
   id: z.string(),
   title: z.string(),
@@ -171,6 +207,8 @@ export const NeedsYouItem = z.object({
   todo: z.string(),
   /** When it started waiting, as far as the files say (ISO), or null. */
   at: z.string().nullable(),
+  /** The question has its answer, and the run has ended: it waits to be resumed. */
+  answered: z.boolean().optional(),
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
@@ -220,6 +258,8 @@ export const NowQuestionGroup = z.object({
   id: z.string(),
   title: z.string(),
   branch: z.string(),
+  /** The file a planned card is in; unset for a CARD.md. */
+  file: z.string().optional(),
   questions: z.array(NowQuestion),
 });
 export type NowQuestionGroup = z.infer<typeof NowQuestionGroup>;
@@ -228,7 +268,7 @@ export const NowState = z.object({
   repoPath: z.string(),
   ready: z.boolean(),
   error: z.string().nullable(),
-  /** Live cards on card/* branches, readable or not. */
+  /** Live cards, on card/* branches or planned in cards/, readable or not. */
   cardCount: z.number(),
   cards: z.array(NowCardLine),
   health: NowHealth,
@@ -236,6 +276,11 @@ export const NowState = z.object({
   /** Each live card's open questions, in card-id order. */
   questions: z.array(NowQuestionGroup),
   running: z.array(NowRunning),
+  /**
+   * The runner's current or last run, null when there's none. Optional in the
+   * type only: the engine always sets it.
+   */
+  run: RunView.nullable().optional(),
   recent: z.array(RecentEvent),
   /**
    * The branch it was read from, null before the first read. Optional in the
@@ -290,12 +335,22 @@ export const TaskItem = z.object({
   /** The card's Status as written, "unreadable", or "next up". */
   status: z.string(),
   heldBy: z.string().nullable(),
+  /** The branch it's on, or null: a planned card has none until it's built. */
   branch: z.string().nullable(),
+  /** The file a planned card is in, e.g. cards/T-0054.md, or null. */
+  file: z.string().nullable(),
+  /** The cards that must land before it, and whether each has. */
+  dependsOn: z.array(z.object({ id: z.string(), done: z.boolean() })),
+  /** Its line in the runner's current or last run, or null. */
+  run: RunCard.nullable(),
   /** The branch's last commit, or when the done card landed (ISO), or null. */
   updated: z.string().nullable(),
   pr: z.number().nullable(),
   unreadable: z.boolean(),
-  /** Where it was read: a card branch, cards/done/, or "Next up" in BACKLOG.md. */
+  /**
+   * Where it was read: a card branch or cards/ while it's live, cards/done/ or
+   * cards/ once it has landed, or "Next up" in BACKLOG.md.
+   */
   source: z.enum(["card", "done", "next-up"]),
   /**
    * What it waits on the owner for, from the same items as Now's Needs you
@@ -467,6 +522,37 @@ export const HistoryNight = z.object({
   markdown: z.string(),
 });
 export type HistoryNight = z.infer<typeof HistoryNight>;
+
+// Run answer — the owner's answer to a builder's question, saved in
+// .rachetari/questions.md on this machine for the next `rachetari run --resume`.
+export const RunAnswerRequest = z.object({
+  repoPath: z.string().min(1),
+  cardId: z.string().min(1),
+  /** The question as it was on show; refused if the builder asks another now. */
+  question: z.string(),
+  answer: z.object({ text: z.string().min(1), files: z.array(z.string()) }),
+});
+export type RunAnswerRequest = z.infer<typeof RunAnswerRequest>;
+export const RunAnswerResult = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), reason: z.string() }),
+]);
+export type RunAnswerResult = z.infer<typeof RunAnswerResult>;
+
+// Shots — the pictures the runner saved of a card on this machine, in
+// .rachetari/shots/<card>/, when rachetari.json turns them on. Read only.
+export const ShotsRequest = z.object({
+  repoPath: z.string().min(1),
+  cardId: z.string().regex(/^[A-Za-z0-9][\w.-]*$/),
+});
+export const Shot = z.object({
+  /** From the file's name: "new-screen.png" is "New screen". */
+  name: z.string(),
+  /** The picture itself, as a data: URL. */
+  src: z.string().startsWith("data:image/png;base64,"),
+});
+export type Shot = z.infer<typeof Shot>;
+export const ShotsView = z.array(Shot);
 
 // Map — the floorplan skill's static map (floorplan/index.html), shown in a
 // webview whose session cancels every request outside floorplan/.

@@ -91,7 +91,7 @@ const RECOMMENDED: Record<string, string> = {
   "stop-and-ask":
     "Read that part of the diff first. Approve only what the card asked for.",
   "builder-question":
-    "Fill in the Answer line below, then run `rachetari run --resume` for the plan, and add `--go` to start. The card carries on from its branch.",
+    "Fill in the Answer line below, then run `rachetari run --resume` for the plan, and add `--go` to start. The card carries on from its branch. If your answer lets it change more files, name them on a line of their own under the answer: `Allow files: src/a.ts, src/b.ts`.",
   "card-refused":
     "Keep the risk path for a manual session, unless you approve it for this card by name.",
 };

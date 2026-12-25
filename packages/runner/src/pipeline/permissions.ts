@@ -141,15 +141,44 @@ export function assertSafeMode(mode: string): string {
   return mode;
 }
 
+/** rachetari.json `commands`, as far as the rules need it (types.ts imports this file). */
+type Commands = Partial<
+  Record<"lint" | "typecheck" | "tests" | "e2e", readonly string[]>
+>;
+
+/** What an agent types: `npm`, not Windows' `npm.cmd`, which no rule would match. */
+export const shellForm = (argv: readonly string[]): string =>
+  argv.join(" ").replace(/^(\w+)\.cmd /, "$1 ");
+
+/** A word that can stand in a permission rule and means itself in a shell. */
+const PLAIN_WORD = /^[A-Za-z0-9@._/:=+-]+$/;
+
+/**
+ * Allow rules for the repo's own check commands (rachetari.json `commands`), which the
+ * brief tells agents to run: exactly those commands, not the tool behind them. One with
+ * a word a shell would read differently gets no rule.
+ */
+export function checkRules(commands: Commands | undefined): string[] {
+  const { lint = [], typecheck = [], tests = [], e2e = [] } = commands ?? {};
+  return [lint, typecheck, tests, e2e]
+    .filter((argv) => argv.length > 0 && argv.every((w) => PLAIN_WORD.test(w)))
+    .map((argv) => `Bash(${shellForm(argv)}:*)`);
+}
+
 /** The mode, allow list and deny list for one role. Pure. Throws on a bypass mode. */
 export function resolvePermissions(
   role: Role,
   config?: AgentPermissionsConfig,
+  commands?: Commands,
 ): ResolvedPermissions {
   const r = config?.[role];
   const base =
     role === "builder" ? BUILDER_ALLOWED_TOOLS : REVIEWER_ALLOWED_TOOLS;
-  let allowed = unique([...base, ...(r?.allowedTools ?? [])]);
+  let allowed = unique([
+    ...base,
+    ...checkRules(commands),
+    ...(r?.allowedTools ?? []),
+  ]);
   if (role === "reviewer")
     allowed = allowed.filter(
       (t) => !/^(Edit|Write|MultiEdit|NotebookEdit)\b/.test(t),

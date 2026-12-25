@@ -577,6 +577,24 @@ describe("resume re-pushes a local-only develop merge (4.9)", () => {
     expect(s.ran).toEqual(["b"]);
   });
 
+  it("pushes a low card that merged here but whose push failed, without judging it again", async () => {
+    const g = localOnly([
+      [(a) => a[0] === "log" && a.includes("--merges"), { stdout: "m1\n" }],
+    ]);
+    const s = setup({}, { git: g });
+    const st = state();
+    st.cards = [
+      { card: card("a"), status: "running", step: "pre-checked" },
+      st.cards[1]!,
+    ];
+    const sum = await resume(s.deps, input(["a", "b"]), st);
+    expect(g.calls.map((x) => x.args.join(" "))).toContain(
+      "push origin develop",
+    );
+    expect(sum.cards[0]?.outcome).toMatchObject({ kind: "merged" });
+    expect(s.ran).toEqual(["b"]);
+  });
+
   it("holds the run, pushes nothing and runs no card when origin/develop diverged", async () => {
     const g = localOnly([
       [(a) => a[0] === "merge-base" && a[2] === "origin/develop", { code: 1 }],

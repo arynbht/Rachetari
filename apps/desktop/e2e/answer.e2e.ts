@@ -1,6 +1,6 @@
-// Answering from the Questions panel: every action shows T-0054's diff first,
+// Answering from the top of Now: every action shows T-0054's diff first,
 // nothing is committed until confirm, a refusal shows its reason, and the
-// answered question leaves the panel.
+// answered question goes.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,30 +48,62 @@ test.afterEach(async () => {
   fx.remove();
 });
 
-const group = (page: LaunchedApp["page"]) =>
-  page
-    .getByRole("region", { name: "Questions", exact: true })
-    .getByRole("group", { name: "T-0020 · feat: answer from the panel" });
+/** The top of Now, with a card's questions on show. */
+async function bringUp(id: string) {
+  const { page } = launched;
+  await page
+    .getByRole("region", { name: /^Needs you/ })
+    .getByRole("button", { name: new RegExp(`^${id}`) })
+    .click();
+  return page.getByRole("region", { name: "The card on show" });
+}
 
-test("each question can be accepted or answered, each group accepted whole", async () => {
-  const g = group(launched.page);
+/** The second question, "Commit, or commit and push?". */
+async function second() {
+  const top = await bringUp("T-0020");
+  await top.getByRole("button", { name: "Next question" }).click();
+  return top;
+}
+
+test("each question can be accepted or answered, and all of a card's at once", async () => {
+  const top = await bringUp("T-0020");
   await expect(
-    g.getByRole("button", { name: /^Accept all recommended/ }),
+    top.getByRole("button", { name: /^Accept all recommended/ }),
   ).toBeVisible();
+  for (const n of [1, 2]) {
+    await expect(
+      top.getByRole("button", {
+        name: `Accept recommended for question ${n} on T-0020`,
+      }),
+    ).toBeVisible();
+    await expect(
+      top.getByRole("button", {
+        name: `Write an answer to question ${n} on T-0020`,
+      }),
+    ).toBeVisible();
+    await top.getByRole("button", { name: "Next question" }).click();
+  }
+});
+
+test("a typed answer is still there after looking at another card", async () => {
+  const top = await bringUp("T-0020");
+  await top.getByRole("button", { name: /^Write an answer/ }).click();
+  await top.getByLabel("Your answer to question 1 on T-0020").fill("src/x.ts");
+  await bringUp("T-0004");
   await expect(
-    g.getByRole("button", { name: /^Accept recommended/ }),
-  ).toHaveCount(2);
-  await expect(g.getByRole("button", { name: /^Answer/ })).toHaveCount(2);
-  await g.getByRole("button", { name: /^Answer question 1/ }).click();
-  await expect(
-    g.getByLabel("Your answer to question 1 on T-0020"),
+    top.getByRole("heading", { name: "Ready for you to approve." }),
   ).toBeVisible();
+  await bringUp("T-0020");
+  await expect(
+    top.getByLabel("Your answer to question 1 on T-0020"),
+  ).toHaveValue("src/x.ts");
 });
 
 test("cancelling the diff commits nothing", async () => {
   const { page } = launched;
   const before = git("rev-parse", "card/T-0020");
-  await group(page)
+  const top = await second();
+  await top
     .getByRole("button", { name: /^Accept recommended for question 2/ })
     .click();
   const dialog = page.getByRole("dialog");
@@ -84,11 +116,12 @@ test("cancelling the diff commits nothing", async () => {
   expect(git("rev-parse", "card/T-0020")).toBe(before);
 });
 
-test("confirming commits the answer and the question leaves the panel", async () => {
+test("confirming commits the answer and the next question comes up", async () => {
   const { page } = launched;
   const before = git("rev-parse", "card/T-0020");
   const mainTip = git("rev-parse", "main");
-  await group(page)
+  const top = await second();
+  await top
     .getByRole("button", { name: /^Accept recommended for question 2/ })
     .click();
   const dialog = page.getByRole("dialog");
@@ -103,14 +136,16 @@ test("confirming commits the answer and the question leaves the panel", async ()
   );
   await expect(page.getByText("Commit, or commit and push?")).toHaveCount(0);
   await expect(
-    group(page).getByText("Which file holds the answers?"),
+    top.getByRole("heading", { name: "Which file holds the answers?" }),
   ).toBeVisible();
 });
 
 test("a free-text answer shows its diff, then commits", async () => {
   const { page } = launched;
-  const g = group(page);
-  await g.getByRole("button", { name: /^Answer question 1/ }).click();
+  const g = await bringUp("T-0020");
+  await g
+    .getByRole("button", { name: /^Write an answer to question 1/ })
+    .click();
   await g.getByLabel("Your answer to question 1 on T-0020").fill("src/x.ts");
   await g.getByRole("button", { name: "Review answer" }).click();
   const dialog = page.getByRole("dialog");
@@ -123,16 +158,13 @@ test("a free-text answer shows its diff, then commits", async () => {
 });
 
 test("on a held card the answer controls are disabled and say who holds it", async () => {
-  const { page } = launched;
   // T-0005 is held by another machine.
   execFileSync("git", ["fetch", "-q"], { cwd: fx.repo });
   git("branch", "-f", "card/T-0005", "origin/card/T-0005");
-  const held = page
-    .getByRole("region", { name: "Questions", exact: true })
-    .getByRole("group", { name: "T-0005 · fix: the export rounds wrong" });
+  const held = await bringUp("T-0005");
   await expect(held.getByText("Held by laptop")).toBeVisible();
   await expect(
-    held.getByRole("button", { name: /^Answer question 1/ }),
+    held.getByRole("button", { name: /^Write an answer to question 1/ }),
   ).toBeDisabled();
 });
 
@@ -143,8 +175,10 @@ test("a refusal shows its reason and applies nothing", async () => {
   git("worktree", "add", "-q", wt, "card/T-0020");
   writeFileSync(join(wt, "scratch.txt"), "uncommitted");
   const before = git("rev-parse", "card/T-0020");
-  const g = group(page);
-  await g.getByRole("button", { name: /^Answer question 1/ }).click();
+  const g = await bringUp("T-0020");
+  await g
+    .getByRole("button", { name: /^Write an answer to question 1/ })
+    .click();
   await g.getByLabel("Your answer to question 1 on T-0020").fill("src/x.ts");
   await g.getByRole("button", { name: "Review answer" }).click();
   const dialog = page.getByRole("dialog");

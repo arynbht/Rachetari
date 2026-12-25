@@ -42,10 +42,10 @@ const fact = (repo: string, label: string) =>
 
 test("Home shows a moved repo's stage and its section with the most gaps", async () => {
   const { page } = launched;
-  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All repos" })).toBeVisible();
   await expect(fact("moved-repo", "Stage")).toHaveText("Foundation");
   await expect(fact("moved-repo", "Most gaps")).toHaveText(
-    "testing · 2 failing · 1 unchecked",
+    "Testing · 2 failing · 1 unchecked",
   );
   expect(await runAxe(page)).toEqual([]);
 

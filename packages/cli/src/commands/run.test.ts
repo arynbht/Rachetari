@@ -29,6 +29,10 @@ function setup(
   const files = new Map<string, string>(
     Object.entries({
       "/r/app/rachetari.json": JSON.stringify(o.rj ?? RJ),
+      "/r/app/package.json": JSON.stringify({
+        scripts: { lint: "eslint .", typecheck: "tsc" },
+        devDependencies: { vitest: "3" },
+      }),
       "/r/app/cards/T-0001.md": card("T-0001"),
       "/r/app/cards/T-0002.md": card("T-0002"),
       "/r/app/cards/T-0003.md": card("T-0003", "draft"),
@@ -142,8 +146,7 @@ describe("rachetari run, dry run", () => {
     expect(o).toContain("T-0003.md: not approved");
     expect(o).not.toContain("TEMPLATE");
     expect(o).toContain("--permission-mode acceptEdits");
-    expect(o).toContain("--disallowedTools");
-    expect(o).toContain("preflight:");
+    expect(o).toContain("preflight: every card can start");
     expect(t.ran).toEqual([]);
     expect(t.gitCalls.filter(changesSomething)).toEqual([]);
     expect(t.procCalls).toEqual([]);
@@ -172,6 +175,29 @@ describe("rachetari run, dry run", () => {
     t.mergedIds.add("T-0001");
     expect(await t.run()).toBe(0);
     expect(text(t.out)).toContain("T-0001.md: already merged into develop");
+  });
+  it("leaves out a card whose pull request is not merged yet, and refuses it by name", async () => {
+    const t = setup();
+    const git = t.env.git.run;
+    t.env.git.run = (a, c) =>
+      a.includes("refs/remotes/origin/card/T-0001")
+        ? Promise.resolve({ ...ok, stdout: "abc\n" })
+        : git(a, c);
+    expect(await t.run({ go: true })).toBe(0);
+    expect(t.ran.map((i) => i.cardId)).toEqual(["T-0002"]);
+    expect(text(t.out)).toContain(
+      "T-0001.md: card/T-0001 is on origin, waiting to be merged",
+    );
+    expect(await t.run({ cards: "T-0001" })).toBe(1);
+    expect(text(t.err)).toContain("Merge its pull request, or delete");
+  });
+  it("says why there is nothing to run", async () => {
+    const t = setup();
+    t.mergedIds.add("T-0001").add("T-0002");
+    expect(await t.run()).toBe(1);
+    expect(text(t.err)).toContain(
+      "no cards to run (T-0001.md: already merged into develop; T-0002.md: already merged",
+    );
   });
   it("--json prints the plan as one object", async () => {
     const t = setup();
@@ -205,6 +231,8 @@ describe("rachetari run, dry run", () => {
     expect(await t.run()).toBe(0);
     expect(text(t.out)).not.toContain("refusing to run");
     expect(text(t.out)).toContain("held or recovered by the run");
+    expect(text(t.out).match(/not approved$/gm)).toEqual(["not approved"]);
+    expect(text(t.out)).toContain("  every card  card: not approved");
   });
   it("rejects bad numbers and a missing rachetari.json", async () => {
     expect(await setup().run({ maxCards: "0" })).toBe(1);
@@ -214,6 +242,29 @@ describe("rachetari run, dry run", () => {
     expect(await t.run()).toBe(1);
     expect(text(t.err)).toContain("cannot read");
   });
+  it("shows what checks every card, and refuses checks that can't work here", async () => {
+    const shown = setup();
+    await runRun("/r/app", {}, shown.env);
+    expect(shown.out.join("")).toContain("lint: pnpm lint");
+
+    const npm = JSON.stringify({ scripts: { lint: "eslint ." } });
+    const s = setup({ files: { "/r/app/package.json": npm } });
+    expect(await runRun("/r/app", { go: true }, s.env)).toBe(1);
+    expect(s.err.join("")).toContain(
+      "no command for the typecheck, tests check",
+    );
+    expect(s.ran).toHaveLength(0);
+
+    const commands = { typecheck: [], tests: ["npm", "test"] };
+    const set = setup({
+      files: { "/r/app/package.json": npm },
+      rj: { ...RJ, commands },
+    });
+    expect(await runRun("/r/app", {}, set.env)).toBe(0);
+    expect(set.out.join("")).toContain("tests: npm test");
+    expect(set.out.join("")).toContain("typecheck: skipped");
+  });
+
   it("refuses a bypass permission mode in rachetari.json", async () => {
     const t = setup({
       rj: { ...RJ, agentPermissions: { mode: "bypassPermissions" } },
@@ -257,6 +308,15 @@ describe("rachetari run, role files (trial F35, F40)", () => {
     expect(lines).toEqual([
       "  reviewer: no role file, so its agent cannot start; copy ~/.claude/skills/setup/templates/agents/reviewer.md to .claude/agents/rachetari-reviewer.md and commit it",
     ]);
+  });
+  it("refuses to start when a role has no file at all (trial F46)", async () => {
+    const t = setup({
+      files: { "/r/app/.claude/agents/rachetari-builder.md": "role" },
+    });
+    t.env.fs.exists = (p) => Promise.resolve(t.files.has(norm(p)));
+    expect(await t.run({ go: true })).toBe(1);
+    expect(text(t.err)).toContain("no role file for the reviewer");
+    expect(t.ran).toEqual([]);
   });
   it("--json carries the same lines", async () => {
     const j = JSON.parse(await planWith([], { json: true })) as {
@@ -355,7 +415,10 @@ describe("rachetari run --go", () => {
     const t = setup({ preflightOk: false });
     expect(await t.run({ go: true })).toBe(1);
     expect(t.ran).toEqual([]);
-    expect(t.gitCalls.filter(changesSomething)).toEqual([]);
+    // To know which cards were merged on GitHub; it changes no branch of the owner's.
+    expect(t.gitCalls.filter(changesSomething)).toEqual([
+      "fetch --prune origin",
+    ]);
   });
   it.each(["main", "staging", "feature/x"])(
     "refuses base %s with nothing run when it is not a local branch",
@@ -492,6 +555,33 @@ describe("rachetari run --resume", () => {
     });
     expect(await t.run({ resume: true, go: true })).toBe(0);
     expect(t.ran.map((i) => i.cardId)).toEqual(["T-0002"]);
+  });
+  it("refuses while the runner it would resume is alive, and clears its own record at the end (F45)", async () => {
+    const PROCS = "/r/app/.rachetari/run-procs.json";
+    const t = setup({
+      files: {
+        "/r/app/.rachetari/run.json": state(["T-0002"]),
+        [PROCS]: JSON.stringify({
+          v: 1,
+          runner: { pid: 77, at: 0 },
+          children: [],
+        }),
+      },
+    });
+    let live = [{ pid: 77, ppid: 1, cmd: "node", startedAt: 0 }];
+    t.env.procs = {
+      processes: () => Promise.resolve(live),
+      listeners: () => Promise.resolve([]),
+      killTree: () => Promise.reject(new Error("nothing to stop")),
+    };
+    expect(await t.run({ resume: true, go: true })).toBe(1);
+    expect(text(t.err)).toContain("a run is already going here (pid 77)");
+    expect(t.ran).toEqual([]);
+
+    live = [{ pid: 1, ppid: 0, cmd: "init", startedAt: 0 }];
+    expect(await t.run({ resume: true, go: true })).toBe(0);
+    expect(t.ran.map((i) => i.cardId)).toEqual(["T-0002"]);
+    expect(JSON.parse(t.files.get(PROCS)!)).toEqual({ v: 1, children: [] });
   });
   it("dry run of a resume shows the plan and runs nothing", async () => {
     const t = setup({

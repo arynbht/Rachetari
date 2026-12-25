@@ -46,6 +46,11 @@ Notes from me: $ARGUMENTS
 - From the repo root run `node ${CLAUDE_SKILL_DIR}/rachetari-json.mjs`. Don't edit
   `rachetari.json` yourself but for the branch flow below; its options are in
   `${CLAUDE_SKILL_DIR}/rachetari-json.md`. Exit 1 lists problems; 2 wrote nothing: say why.
+  Its `check` lines are what the runner will run on every card. Where one differs from what
+  you ran in step 1, or nothing was found (another stack), run it again with
+  `--command lint="<command>"`, `typecheck=` or `tests=`; `off` for a check the repo
+  doesn't have. The run stops every card that fails them, so they must pass now: list any
+  that doesn't at the top of your report.
 - Branch flow: ask me "develop flow" (cards integrate into `develop`, then `staging` and
   `main`) or "trunk" (cards integrate into `main`, each as a PR I merge: the runner never
   merges into `main` itself). Skip the question when `rachetari.json`
@@ -65,7 +70,9 @@ answer, pick none. On a re-run, refresh the ones whose files are there without a
 
 Checklist and stage · Branches and rulesets (develop flow) · CI template · CD template ·
 Machine baseline · Fit files (`DESIGN.md`, `CONSTRAINTS.md`) · Floorplan map · Skills
-library (with `quality/deslop`, which `/done --sweep` runs) · Day and night folders.
+library (with `quality/deslop`, which `/done --sweep` runs) · Day and night folders ·
+Screenshots of each finished card (only when the repo has UI; say that it adds a minute or
+more to every card).
 
 Run the picked ones in the order of the "Opt-ins" section.
 
@@ -170,6 +177,22 @@ When `CONSTRAINTS.md` already exists without one of those headings, show me the 
 section appended to it as a diff and wait for my yes, as for `CLAUDE.md`. If nobody is
 there to answer, write what is missing to `CONSTRAINTS.kit.md` beside it and say so. Never
 change a section whose heading is already there.
+
+### Screenshots
+
+Off unless I pick it, because it takes time on every card. When a card merges, opens a PR
+or stops for me, the runner runs one command that saves pictures of the screens, and the
+shell shows them. They stay on this machine, in `.rachetari/shots/<card>/`.
+
+- Use the repo's own screenshot command when it has one that can write its `.png` files to
+  the folder named by `RACHETARI_SHOTS_DIR`. Otherwise, when the repo already has
+  Playwright, write a short `scripts/card-shots.mjs`: it starts the app on test data, opens
+  the main screens at the size the app is made for, and saves one named picture of each.
+  Without Playwright, leave this off and say what is missing. Never add a dependency for it.
+- Run it once with `RACHETARI_SHOTS_DIR` set to a temporary folder. Tell me how long it
+  took and show me the pictures before you turn it on.
+- Turn it on with `node ${CLAUDE_SKILL_DIR}/rachetari-json.mjs --screenshots "<command>"`,
+  and tell me that `--screenshots off` turns it off.
 
 ### Day and night folders
 
