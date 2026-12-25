@@ -3,7 +3,8 @@ Status: draft, written by /setup
 # Constraints
 
 What the code and config already do. Everything here is read from the repo as it stands
-(the skeleton from T-0001 and the kit from T-0002), not a wish list.
+(the skeleton from T-0001 and the kit from T-0002), not a wish list. The exceptions are
+"Structure" and "Slop" at the end: those say how new code should be written.
 
 ## Workspace and dependencies
 
@@ -38,6 +39,9 @@ What the code and config already do. Everything here is read from the repo as it
 - Prettier: 80 columns, double quotes, semicolons, trailing commas (`.prettierrc.json`).
 - ESLint: `@eslint/js` and `typescript-eslint` recommended; React rules for the desktop
   renderer.
+- Size limits (`eslint.config.js`, blank lines and comments not counted): 100 lines per
+  function, 500 per file (800 for tests), complexity 20. Older code over a limit is listed
+  there at its own size and can't grow.
 - LF line endings everywhere (`.gitattributes`, `.editorconfig`), two-space indent.
 - Kept exactly as written, never reformatted: `SCOPE.md`, `kit/**`, `docs/archive/**`
   (`.prettierignore`).
@@ -69,3 +73,39 @@ What the code and config already do. Everything here is read from the repo as it
   commit, and listed in `docs/archive/EXTRACTED.md`.
 - The kit files and `SCOPE.md` (exactly as the owner wrote them).
 - Package names and internal names such as `window.rachetari`.
+
+## Structure
+
+How code here is laid out. Defaults from the direction kit, for you to edit for this
+repo. The runner's builder follows this list, and its reviewer reports a miss as a note.
+
+- A function does one thing at one level of detail: a high-level function reads as a
+  short list of named steps, and the detail sits in the functions it calls.
+- Extract a function when its name makes the caller easier to read, never to get under a
+  size limit.
+- Code that changes together stays together. Split a file only when each part makes sense
+  on its own.
+- Files and folders are named for what they do in the product, not for the kind of code
+  they hold (`utils`, `helpers`, `misc`).
+- One name per idea, taken from the repo's glossary or the product's own words.
+- Add a type or interface when it names an idea or rules out a wrong state. Write the
+  plain function first; a pattern waits for a second real case.
+
+## Slop
+
+Defaults from the direction kit, for you to edit for this repo: delete a line that
+doesn't apply here and add any this repo needs. The `deslop` skill removes what this list
+names from a card's diff.
+
+- comments that restate the code, or narrate the change ("added", "now we", "fix")
+- try/catch that only logs, rethrows or swallows
+- null and type checks on values the types already guarantee
+- a helper, wrapper or abstraction used once, unless its name makes the caller clearer
+- unused exports, parameters, variables and branches; leftover debug logging
+- `any`, casts and suppressions used to quiet the type checker or linter
+- logic that duplicates an existing utility (search before writing)
+- fallbacks, flags and compatibility shims nobody asked for
+- renaming or reformatting lines the card didn't need to touch
+- a new dependency for something small
+- tests that assert the mock or the implementation, not the behaviour
+- docs, READMEs, banners and emoji nobody asked for

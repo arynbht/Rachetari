@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -12,7 +12,8 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 function repo(files: Record<string, string>): string {
-  const root = mkdtempSync(join(tmpdir(), "wt-"));
+  // On Windows tmpdir() can be a short name (RUNNER~1) that git reports in full.
+  const root = mkdtempSync(join(realpathSync.native(tmpdir()), "wt-"));
   dirs.push(root);
   const dir = join(root, "proj");
   mkdirSync(dir);

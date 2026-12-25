@@ -294,9 +294,9 @@ describe("local records (refit 4.19)", () => {
         .trim()
         .split("\n")
         .map((l) => JSON.parse(l) as { id?: string; type?: string });
-    const cards = parse(`${repo}/.rachetari/metrics/cards.ndjson`);
+    const cards = parse(join(repo, ".rachetari/metrics/cards.ndjson"));
     expect(cards.map((c) => c.id)).toEqual(["a", "b"]);
-    const events = parse(`${repo}/.rachetari/events.ndjson`);
+    const events = parse(join(repo, ".rachetari/events.ndjson"));
     expect(events.at(-1)?.type).toBe("run-stopped");
     expect(events.filter((e) => e.type === "merged")).toHaveLength(2);
   });

@@ -15,6 +15,8 @@ worktree, the branch, the base and the checks. The card is the whole job.
   another worktree, another branch, or anything under `~/.claude`.
 - Read the card in full first. Read the skills it names under "Skills", at the paths it
   gives, and no others.
+- Read `CONSTRAINTS.md` when the repo has one. Its "Structure" and "Slop" sections say how
+  code here is written.
 
 ## Building
 
