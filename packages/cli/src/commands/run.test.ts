@@ -506,6 +506,34 @@ describe("rachetari fast (the fast lane)", () => {
     expect(c.cardText).toContain("# T-0042 · fix the typo in the footer");
   });
 
+  it("cuts a long title between words and keeps the whole request as the criterion (trial F37)", () => {
+    const request =
+      "make the workout summary card show total volume in kilograms and round it to one decimal place";
+    const { cardText } = fastCard("T-0042", request, [], new Date(0));
+    const { criteria } = parseCard(cardText);
+    expect(cardText).toContain(
+      "# T-0042 · make the workout summary card show total volume in kilograms and round\n",
+    );
+    expect(criteria.map((c) => c.text)).toEqual([request]);
+  });
+  it("stays valid when the request names a tag, which a bare <...> criterion would not", () => {
+    const { cardText } = fastCard(
+      "T-0042",
+      "make the page heading on the settings screen for the workout plan use the <Header> component, not `<h1>`",
+      [],
+      new Date(0),
+    );
+    const r = validateCard(parseCard(cardText));
+    expect(r.errors).toEqual([]);
+    expect(r.card.criteria[0]?.text).toContain(
+      "use the `<Header>` component, not `<h1>`",
+    );
+  });
+  it("cuts a single word longer than the title limit", () => {
+    const { cardText } = fastCard("T-0042", "x".repeat(90), [], new Date(0));
+    expect(cardText).toContain(`# T-0042 · ${"x".repeat(72)}\n`);
+  });
+
   it("plans only the fast card, ignoring cards/, and runs it with --go", async () => {
     const t = setup();
     expect(
