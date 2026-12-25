@@ -1,6 +1,6 @@
 import { invokeAgent, DEFAULT_ROLE_MODELS } from "./agent.js";
 import { describeChecks, failureTail } from "./checks.js";
-import { createCardChecks } from "./card-checks.js";
+import { CHECKS_FOR, createCardChecks } from "./card-checks.js";
 import { mayRepush, REPUSH_BRANCH, syncDevelop } from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
 import { emitSafely } from "./emit.js";
@@ -280,15 +280,18 @@ function openSession(
   const head = async (): Promise<string> =>
     (await deps.git.run(["rev-parse", "HEAD"], cwd)).stdout.trim();
   const checkLines = describeChecks(platform, input.config.commands, base);
-  const brief = (extra = "", against = base) =>
-    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${against}\nChecks the runner runs after you:\n${checkLines}${answersBrief(input.answers)}${extra}`;
+  const brief = (role: Role, extra = "", against = base) =>
+    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${against}\n${CHECKS_FOR[role]}\n${checkLines}${answersBrief(input.answers)}${extra}`;
 
   const fixRound = async (
     kind: FixRoundKind,
     why: string,
   ): Promise<Outcome | undefined> => {
     fixRoundKinds.push(kind);
-    const fb = await agent("builder", brief(`\nFix round (${kind}): ${why}`));
+    const fb = await agent(
+      "builder",
+      brief("builder", `\nFix round (${kind}): ${why}`),
+    );
     const s = agentStop(fb);
     if (s) return s;
     const uncommitted = await commitLeftovers(
@@ -312,7 +315,7 @@ function openSession(
       stage: "done",
       result: await pictured(finish(o)),
     });
-    const b = await agent("builder", brief());
+    const b = await agent("builder", brief("builder"));
     const stop = agentStop(b);
     if (stop) return done(stop);
     const uncommitted = await commitLeftovers(
@@ -344,7 +347,7 @@ function openSession(
       const sha = await head();
       const r = await agent(
         "reviewer",
-        brief(`\nCommit to review: ${sha}`, against),
+        brief("reviewer", `\nCommit to review: ${sha}`, against),
         sized,
       );
       const stop = agentStop(r);

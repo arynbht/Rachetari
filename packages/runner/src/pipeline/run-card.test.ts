@@ -116,8 +116,12 @@ describe("runCard", () => {
     const s = scenario({});
     await s.run();
     const brief = s.specs.find((x) => x.bin === "claude")?.input ?? "";
-    expect(brief).toContain("Checks the runner runs after you:");
+    expect(brief).toContain("Checks the runner runs after you.");
     expect(brief).toMatch(/lint: pnpm(\.cmd)? lint/);
+    // The reviewer is told they passed, so it doesn't run them a third time.
+    expect(s.specs.find(isReviewer)?.input).toContain(
+      "The runner ran these on this commit and they passed.",
+    );
   });
 
   it("a failed check gets one fix round by a fresh builder with the failure tail", async () => {

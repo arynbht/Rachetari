@@ -2,7 +2,24 @@ import type { GitRunner } from "../preflight/types.js";
 import { runChecks, skippedChecks } from "./checks.js";
 import { diffBase } from "./diff-base.js";
 import { emitSafely } from "./emit.js";
-import type { CardRunInput, ChecksReport, PipelineDeps } from "./types.js";
+import type {
+  CardRunInput,
+  ChecksReport,
+  PipelineDeps,
+  Role,
+} from "./types.js";
+
+/**
+ * What the brief says above the list of checks. Each card's checks ran up to five times
+ * in the WorkStep trial, 26% of the run: the builder twice, the reviewer on a commit the
+ * runner had just passed, and the runner itself.
+ */
+export const CHECKS_FOR: Record<Role, string> = {
+  builder:
+    "Checks the runner runs after you. While you build, run only the tests of the files you change. Run these once, at the end; that run also counts for a criterion that asks for them or for all tests:",
+  reviewer:
+    "The runner ran these on this commit and they passed. Don't run them, or the whole test suite, again: a criterion that asks for them is met. When a criterion asks for something else too, such as a build, run only that part. Run a single test file when it settles a doubt about the code:",
+};
 
 const MINUTE = 60_000;
 

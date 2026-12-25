@@ -33,7 +33,11 @@ Day doc: $ARGUMENTS
    missing.
 2. Split the outcome into cards, "Must" first. Each card has at most 10 files, at most 5
    criteria and about 300 lines or fewer, and every criterion has a check that can be
-   run. Prefer a vertical slice (migration, schema, route, component and their tests in
+   run. The runner runs lint, typecheck and the tests on every card, so don't write a
+   criterion that only says they pass; name what they don't cover, such as a build. Before
+   you fix a card's files, search the tests for ones that record the output it changes
+   (snapshots, digests, golden files, exact counts) and put those in its files too: the
+   runner stops a card that needs a file you left out. Prefer a vertical slice (migration, schema, route, component and their tests in
    one card) to a chain of cards that each touch one layer. Take "What done means" and "What not to touch" into the criteria and "Out of
    scope". Use "Decisions already made" instead of asking about them again. With a map,
    keep each card inside one part where you can; a card that crosses parts depends on
