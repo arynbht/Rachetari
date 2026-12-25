@@ -111,7 +111,9 @@ test("Now follows the run, and says what a held card needs", async () => {
   await expect(
     top.getByRole("heading", { name: "Round half up or half even?" }),
   ).toBeVisible();
-  await expect(top.getByText(/\.rachetari\/questions\.md/)).toBeVisible();
+  await expect(
+    top.getByRole("button", { name: "Write an answer on T-0104" }),
+  ).toBeVisible();
   await shot("fixture-now");
   expect(await runAxe(page)).toEqual([]);
 

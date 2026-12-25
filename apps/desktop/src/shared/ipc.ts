@@ -38,6 +38,8 @@ export const IpcChannel = {
   HistoryNight: "history:night",
   /** The pictures the runner saved of one card. */
   ShotsGet: "shots:get",
+  /** Write the owner's answer to a builder's question into the run's questions.md. */
+  RunAnswer: "run:answer",
   MapGet: "map:get",
   /** Push channel (main → renderer): requests the map's session cancelled. */
   MapBlocked: "map:blocked",
@@ -199,6 +201,8 @@ export const NeedsYouItem = z.object({
   todo: z.string(),
   /** When it started waiting, as far as the files say (ISO), or null. */
   at: z.string().nullable(),
+  /** The question has its answer, and the run has ended: it waits to be resumed. */
+  answered: z.boolean().optional(),
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
@@ -512,6 +516,22 @@ export const HistoryNight = z.object({
   markdown: z.string(),
 });
 export type HistoryNight = z.infer<typeof HistoryNight>;
+
+// Run answer — the owner's answer to a builder's question, saved in
+// .rachetari/questions.md on this machine for the next `rachetari run --resume`.
+export const RunAnswerRequest = z.object({
+  repoPath: z.string().min(1),
+  cardId: z.string().min(1),
+  /** The question as it was on show; refused if the builder asks another now. */
+  question: z.string(),
+  answer: z.object({ text: z.string().min(1), files: z.array(z.string()) }),
+});
+export type RunAnswerRequest = z.infer<typeof RunAnswerRequest>;
+export const RunAnswerResult = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), reason: z.string() }),
+]);
+export type RunAnswerResult = z.infer<typeof RunAnswerResult>;
 
 // Shots — the pictures the runner saved of a card on this machine, in
 // .rachetari/shots/<card>/, when rachetari.json turns them on. Read only.

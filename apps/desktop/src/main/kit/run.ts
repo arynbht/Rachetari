@@ -5,6 +5,7 @@
 import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { parseRunState, readAnswers } from "@arynbht/rachetari-runner";
 import { z } from "zod";
 
 import type { RunCard, RunMoment, RunStep, RunView } from "../../shared/run";
@@ -303,6 +304,24 @@ function cardOf(
   };
 }
 
+/** The owner's answers in questions.md, by card; none when either file is unusable. */
+function answersOf(run: string, questions: string): Map<string, string> {
+  const state = parseRunState(run);
+  try {
+    return state ? readAnswers(questions, state) : new Map();
+  } catch {
+    return new Map();
+  }
+}
+
+/** A held builder's question that has its answer says so, until the run is resumed. */
+function withAnswer(card: RunCard, answers: Map<string, string>): RunCard {
+  const answer = answers.get(card.id);
+  return answer && card.held?.reason === "builder-question"
+    ? { ...card, answer, label: "Answered" }
+    : card;
+}
+
 /** The run the two files describe; null when run.json isn't one we know. */
 export function parseRun(run: unknown, ndjson: string): RunView | null {
   const file = RunFile.safeParse(run);
@@ -344,15 +363,20 @@ export async function readRun(
   last: RunView | null = null,
 ): Promise<RunView | null> {
   const dir = join(repo, ".rachetari");
-  let run: unknown;
+  let source: string;
   try {
-    run = json(await readFile(join(dir, "run.json"), "utf8"));
+    source = await readFile(join(dir, "run.json"), "utf8");
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "ENOENT" ? null : last;
   }
+  const run = json(source);
   if (run === undefined) return last;
-  return parseRun(
-    run,
-    await tailOf(join(dir, "events.ndjson")).catch(() => ""),
-  );
+  const [events, questions] = await Promise.all([
+    tailOf(join(dir, "events.ndjson")).catch(() => ""),
+    readFile(join(dir, "questions.md"), "utf8").catch(() => ""),
+  ]);
+  const view = parseRun(run, events);
+  if (!view || !questions) return view;
+  const answers = answersOf(source, questions);
+  return { ...view, cards: view.cards.map((c) => withAnswer(c, answers)) };
 }

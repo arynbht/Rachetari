@@ -41,6 +41,8 @@ import {
   SettingsSaveRequest,
   SettingsView,
   ShellStatus,
+  RunAnswerRequest,
+  RunAnswerResult,
   ShotsRequest,
   ShotsView,
   TaskDetail,
@@ -255,6 +257,17 @@ const api = {
         AnswerApplyRequest.parse({ repoPath, branch, answer, diff }),
       );
       return AnswerResult.parse(raw);
+    },
+  },
+
+  run: {
+    /** Save the answer to a builder's question for the next resume, or say why not. */
+    async answer(request: RunAnswerRequest) {
+      const raw: unknown = await ipcRenderer.invoke(
+        IpcChannel.RunAnswer,
+        RunAnswerRequest.parse(request),
+      );
+      return RunAnswerResult.parse(raw);
     },
   },
 

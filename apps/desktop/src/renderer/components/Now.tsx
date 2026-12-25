@@ -18,7 +18,8 @@ import { RunLine } from "./RunPanel";
 // Now: one card at the top, in the colour of what it needs, and every card on
 // the board under it. It opens on whatever waits on you first and says so when
 // nothing does. All of it is main's reading of the repo's kit files; the only
-// writes are an answer and an approval, each shown as a diff before it's made.
+// writes are an approval and an answer: one that's committed to a card is shown
+// as a diff first, and one to a builder goes into the run's own questions.md.
 
 const NUMBER = "No One Two Three Four Five Six Seven Eight Nine Ten".split(" ");
 const some = (n: number, verb: [one: string, many: string]) =>
@@ -83,10 +84,16 @@ function CopyQuestions({ groups }: { groups: NowQuestionGroup[] }) {
   );
 }
 
+type Picked = Pick<NowCard, "key" | "id">;
+
 /** The card at the top: the one picked, else the first that needs you. */
 function useShown(cards: NowCard[], first: NowCard | null) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const shown = cards.find((c) => c.key === picked) ?? first;
+  const [picked, setPicked] = useState<Picked | null>(null);
+  // By its id too: a card you answered moves to another column and stays up.
+  const shown =
+    cards.find((c) => c.key === picked?.key) ??
+    cards.find((c) => c.id === picked?.id) ??
+    first;
   return { shown, pick: setPicked };
 }
 
@@ -95,7 +102,7 @@ function useFocus(
   focus: { id: string; seq: number } | null,
   need: NowCard[],
   shown: NowCard | null,
-  pick: (key: string) => void,
+  pick: (card: Picked) => void,
 ) {
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef(0);
@@ -106,7 +113,7 @@ function useFocus(
     if (!card) return;
     done.current = focus.seq;
     wanted.current = card.key;
-    pick(card.key);
+    pick(card);
   }, [focus, need, pick]);
   // Once the card itself is drawn: a frame's wait can come before it, and the
   // focus then goes with the heading it replaces.
@@ -228,6 +235,8 @@ export function Now({
             now={now}
             {...askedOf(state, shown)}
             headingRef={heading}
+            runGoing={state.run?.status === "running"}
+            onStay={() => pick(shown)}
             more={
               <More
                 shown={shown}
@@ -255,7 +264,7 @@ export function Now({
               board={board}
               shownKey={shown?.key ?? null}
               now={now}
-              onShow={(card) => pick(card.key)}
+              onShow={pick}
               onOpenHistory={onOpenHistory}
               underNeed={<CopyQuestions groups={state?.questions ?? []} />}
               underRun={state?.run && <RunLine run={state.run} now={now} />}

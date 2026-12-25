@@ -39,6 +39,8 @@ export const RunCard = z.object({
   /** What its agents have cost so far, or null before the first one ends. */
   costUsd: z.number().nullable(),
   last: z.object({ at: z.string().nullable(), text: z.string() }).nullable(),
+  /** What the owner wrote after "Answer:" in questions.md, on a builder's question. */
+  answer: z.string().nullable().optional(),
   /** What has happened to it, oldest first. The reader always sets it. */
   story: z.array(RunMoment).optional(),
 });

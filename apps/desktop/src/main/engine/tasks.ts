@@ -69,6 +69,7 @@ function needLabel(item: NeedsYouItem, snapshot: KitSnapshot): string {
     case "approve":
       return "Needs your approval";
     case "question": {
+      if (item.answered) return "Answered: resume the run";
       if (runCardOf(snapshot, item.id)?.held) return "Builder's question";
       const card = snapshot.cards.find((c) => c.branch === item.branch)?.card;
       const open = card?.questions.filter((q) => q.open).length ?? 0;

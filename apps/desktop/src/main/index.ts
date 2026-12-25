@@ -66,6 +66,7 @@ import {
 import { readHistory, readNight } from "./engine/history";
 import { readHome } from "./engine/home";
 import { itemKey, NowHub } from "./engine/now";
+import { registerRunAnswer } from "./engine/run-answer";
 import { readShots } from "./engine/shots";
 import { taskDetail, tasksState } from "./engine/tasks";
 import { fetchRepo } from "./kit/source";
@@ -159,7 +160,10 @@ const noticeKey = (repoPath: string, key: string) => `${repoPath}\0${key}`;
 
 /** Tell the person, through the OS, that something new waits on them. */
 function notifyNeedsYou(repoPath: string, item: NeedsYouItem): void {
-  const title = `${item.id} needs you: ${NEEDS_YOU_ASK[item.kind]}`;
+  const ask = item.answered
+    ? "resume the run, its question is answered"
+    : NEEDS_YOU_ASK[item.kind];
+  const title = `${item.id} needs you: ${ask}`;
   if (isE2E) {
     e2eNotices.push({ repoPath, id: item.id, title });
     return;
@@ -428,7 +432,8 @@ async function registered(asked: string): Promise<string> {
   return registeredRepo(asked, await listRepos());
 }
 
-function registerShots(): void {
+function registerRunFiles(): void {
+  registerRunAnswer(ipcMain, registered);
   ipcMain.handle(IpcChannel.ShotsGet, async (_event, raw: unknown) => {
     const { repoPath: asked, cardId } = ShotsRequest.parse(raw);
     const repoPath = await registered(asked);
@@ -552,7 +557,7 @@ function registerIpcHandlers(): void {
     return readDoc(repoPath, path);
   });
 
-  registerShots();
+  registerRunFiles();
   ipcMain.handle(IpcChannel.MapGet, async (_event, raw: unknown) => {
     const { repoPath: asked } = MapGetRequest.parse(raw);
     const repoPath = await registered(asked);

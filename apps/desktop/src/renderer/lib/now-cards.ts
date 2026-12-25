@@ -98,7 +98,7 @@ export function boardOf(now: NowState, items: TaskItem[]): NowBoard {
       id: n.id,
       title: plainTitle(n.title),
       tone: "need",
-      note: NEED_NOTE[n.kind],
+      note: n.answered ? "Resume" : NEED_NOTE[n.kind],
       need: n,
       task,
       run: task?.run ?? null,

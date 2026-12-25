@@ -1,4 +1,7 @@
 // The runner's run.json and events.ndjson as the Now and Tasks tabs show them.
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { kitFixture, type KitFixture } from "../../../test/kit-fixture";
@@ -17,6 +20,7 @@ import {
   watchRepo,
 } from "../kit/watch";
 import { needsYouItems, nowState } from "./now";
+import { saveRunAnswer } from "./run-answer";
 import { taskItems } from "./tasks";
 
 const at = (min: number) =>
@@ -151,6 +155,39 @@ describe("a run in progress", { timeout: 30_000 }, () => {
       needs: [{ kind: "question", label: "Builder's question" }],
     });
     expect(item(s, "T-0203")).toMatchObject({ column: "blocked", needs: [] });
+  });
+
+  it("an answered question stops waiting on the owner until the run has ended", async () => {
+    const asked = [card("T-0201", held("builder-question", "Up or down?"))];
+    writeRun(fx.repo, { run: runJson(asked) });
+    const saved = await saveRunAnswer(fx.repo, {
+      cardId: "T-0201",
+      question: "Up or down?",
+      answer: { text: "Up.", files: [] },
+    });
+    expect(saved).toEqual({ ok: true });
+    const mine = (s: KitSnapshot) =>
+      needsYouItems(s).filter((n) => n.id === "T-0201");
+
+    const going = await kit(runJson(asked), null);
+    expect(mine(going)).toEqual([]);
+    expect(item(going, "T-0201")?.run).toMatchObject({
+      answer: "Up.",
+      label: "Answered",
+    });
+
+    const ended = await kit(runJson(asked, { status: "complete" }), null);
+    expect(mine(ended)).toMatchObject([
+      {
+        kind: "question",
+        answered: true,
+        todo: expect.stringContaining("rachetari run --resume --go"),
+      },
+    ]);
+    expect(item(ended, "T-0201")?.needs[0]?.label).toBe(
+      "Answered: resume the run",
+    );
+    rmSync(join(fx.repo, ".rachetari/questions.md"));
   });
 
   it("still shows the run once it has ended", async () => {

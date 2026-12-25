@@ -691,8 +691,11 @@ was running and nothing waited on the owner. The look is the owner's pick (D-26)
 - **7.2 The new Now.** One card at the top, the board under it, the checklist's areas
   always in sight; Home, Tasks and Checklist become All repos, Cards and Health. A card's
   saved pictures show beside it. Check: no contrast failure on any screen in either theme.
-- **7.3 Answer a builder's question.** Now writes it into `.rachetari/questions.md`, shown
-  as a diff first. Check: a question answered without a terminal.
+- **7.3 Answer a builder's question.** Now writes it into `.rachetari/questions.md`, with
+  any more files the card may change. "Yes" and "No" only fill the form in, and "Save
+  answer" writes it. There is no diff first: the form is all that's written, nothing is
+  committed, and it can be changed until the run is resumed. Check: a question answered
+  without a terminal.
 - **7.4 Start and resume a run.** The plan is shown first and a second click starts it.
   Check: a run finished without a terminal.
 - **Pause:** the owner uses it for a week, and that decides what comes next: watching files

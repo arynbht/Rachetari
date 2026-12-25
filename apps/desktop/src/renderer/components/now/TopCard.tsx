@@ -8,12 +8,14 @@ import { useTaskWhy } from "@/lib/use-task-why";
 
 import type { NowQuestionGroup } from "../../../shared/ipc";
 import type { RunCard, RunMoment } from "../../../shared/run";
+import { readRunAnswer } from "../../../shared/run-answer";
 import { AcceptAll, AnswerQuestion } from "../AnswerControls";
 import { CiBadge } from "../CiBadge";
 import { useCiState } from "../CiLine";
 import { Inline } from "../Inline";
 import { quietSince } from "../RunPanel";
 import { MarkReady } from "../tasks/MarkReady";
+import { AnswerRun } from "./AnswerRun";
 import { Frame } from "./Frame";
 import { Shots, useShots } from "./Shots";
 
@@ -28,6 +30,10 @@ export interface TopCardProps {
   group: NowQuestionGroup | null;
   heldBy: string | null;
   headingRef: Ref<HTMLHeadingElement>;
+  /** The run's cards can still move, so an answer waits for the next resume. */
+  runGoing: boolean;
+  /** Keeps this card up when saving its answer moves it to another column. */
+  onStay: () => void;
   /** "Back to ..." and "Open the card", for the end of the row of buttons. */
   more: ReactNode;
 }
@@ -196,12 +202,10 @@ function NeedCard(p: TopCardProps) {
   const ci = useCiState();
   const aside = useAside(repoPath, card, p.now);
   if (!need) return null;
-  const asks = need.kind === "question" && card.run?.held;
-  const said = asks ? headlineOf(need.why) : null;
   return (
     <Frame
       about={`${need.kind === "unreadable" ? card.id : `${card.id} ${card.title}`}${waiting(card, p.now)}`}
-      headline={said?.headline ?? NEED_HEADLINE[need.kind]}
+      headline={NEED_HEADLINE[need.kind]}
       headingRef={p.headingRef}
       aside={aside}
       actions={
@@ -223,9 +227,66 @@ function NeedCard(p: TopCardProps) {
         </>
       }
     >
-      <Text>{said ? said.rest : need.kind === "approve" ? why : need.why}</Text>
+      <Text>{need.kind === "approve" ? why : need.why}</Text>
       <Text>{need.todo}</Text>
       <CiBadge branch={need.branch} state={ci} />
+    </Frame>
+  );
+}
+
+/** A builder's question, from the run: with its answer once it has one. */
+function RunQuestionCard(p: TopCardProps & { question: string }) {
+  const { card, question } = p;
+  const aside = useAside(p.repoPath, card, p.now);
+  const answer = card.run?.answer ?? null;
+  const { headline } = headlineOf(question);
+  // The item's own words also say which cards wait behind this one.
+  const { rest } = headlineOf(card.need?.why ?? question);
+  const said = answer === null ? null : readRunAnswer(answer);
+  return (
+    <Frame
+      about={`${card.id} ${card.title}${said ? ", answered" : waiting(card, p.now)}`}
+      headline={headline}
+      headingRef={p.headingRef}
+      aside={aside}
+      actions={
+        <AnswerRun
+          repoPath={p.repoPath}
+          cardId={card.id}
+          question={question}
+          headline={headline}
+          answer={answer}
+          onSaved={p.onStay}
+        >
+          {p.more}
+        </AnswerRun>
+      }
+    >
+      <Text>{rest}</Text>
+      {said && (
+        <div role="status" className="space-y-2.5">
+          <p className="whitespace-pre-wrap">
+            <b className="font-semibold">Your answer:</b> {said.text}
+          </p>
+          {said.files.length > 0 && (
+            <p>
+              <b className="font-semibold">It may also change:</b>{" "}
+              <Inline text={said.files.map((f) => `\`${f}\``).join(", ")} />
+            </p>
+          )}
+          <p>
+            {p.runGoing
+              ? "The run is still going. This card carries on the next time you resume it."
+              : "This card carries on when you resume the run:"}
+            {!p.runGoing && (
+              <>
+                {" "}
+                <Inline text="`rachetari run --resume --go`" />
+              </>
+            )}
+          </p>
+        </div>
+      )}
     </Frame>
   );
 }
@@ -322,10 +383,12 @@ function QuietCard(p: TopCardProps) {
 
 export function TopCard(p: TopCardProps) {
   const { card, group } = p;
+  const held = card.run?.held;
+  if (held?.reason === "builder-question" && card.tone !== "ok")
+    return <RunQuestionCard {...p} question={held.detail} />;
   if (card.tone === "run") return <RunningCard {...p} />;
   if (card.tone !== "need") return <QuietCard {...p} />;
-  // A builder's question is in the run; any other is on the card itself.
-  if (card.need?.kind === "question" && !card.run?.held && group)
+  if (card.need?.kind === "question" && group)
     return <QuestionCard {...p} group={group} />;
   return <NeedCard {...p} />;
 }
