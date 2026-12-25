@@ -84,13 +84,7 @@ function addStrangerCommand(program: Command): void {
     });
 }
 
-export function buildProgram(): Command {
-  const program = new Command();
-
-  program
-    .name("rachetari")
-    .description("Builds approved cards and shows how they stand");
-
+function addReviewCommand(program: Command): void {
   program
     .command("review")
     .description(
@@ -118,6 +112,16 @@ export function buildProgram(): Command {
     .action(async (path: string, flags: ReviewFlags) => {
       process.exitCode = await runReview(path, flags);
     });
+}
+
+export function buildProgram(): Command {
+  const program = new Command();
+
+  program
+    .name("rachetari")
+    .description("Builds approved cards and shows how they stand");
+
+  addReviewCommand(program);
 
   program
     .command("release")
