@@ -26,17 +26,38 @@ export interface HostRules {
 
 const DATABASE =
   /^(libsql|postgres(ql)?|mysql|mariadb|mongodb(\+srv)?|rediss?):$/;
-const HOSTED = /\.(supabase\.co|turso\.io|firebaseio\.com)$/;
+const HOSTED = /\.(supabase\.co|turso\.io)$/;
+const REALTIME_DATABASE = /\.(firebaseio\.com|firebasedatabase\.app)$/;
+const FIREBASE_PROJECT = /FIREBASE_PROJECT_ID$/;
+
+const emulated = (env: NodeJS.ProcessEnv, name: string): boolean => {
+  const address = `http://${env[name]}`;
+  return (
+    !!env[name] &&
+    URL.canParse(address) &&
+    isPrivateHost(new URL(address).hostname)
+  );
+};
 
 /**
  * An app on localhost can still read and write a live database. The name of the first
- * variable that says so; a host without a dot is a container's name on this machine.
+ * variable that says so; a host without a dot is a container's name on this machine. A
+ * Firebase project is live unless an emulator stands in for it or its name starts with
+ * `demo-`, which Google keeps for projects that don't exist.
  */
 export function liveDatabase(env: NodeJS.ProcessEnv): string | undefined {
   return Object.keys(env).find((name) => {
     const value = env[name] ?? "";
+    if (FIREBASE_PROJECT.test(name))
+      return (
+        value !== "" &&
+        !value.startsWith("demo-") &&
+        !emulated(env, "FIRESTORE_EMULATOR_HOST")
+      );
     if (!URL.canParse(value)) return false;
     const { protocol, hostname } = new URL(value);
+    if (REALTIME_DATABASE.test(hostname))
+      return !emulated(env, "FIREBASE_DATABASE_EMULATOR_HOST");
     if (!DATABASE.test(protocol)) return HOSTED.test(hostname);
     return hostname.includes(".") && !isPrivateHost(hostname);
   });
@@ -52,10 +73,30 @@ export const hostRules = (
   liveDatabase: database,
 });
 
-export const mayTouch = (rules: HostRules, url: URL): boolean =>
-  isPrivateHost(url.hostname) ||
-  rules.owned.has(url.hostname) ||
-  rules.owned.has(url.host);
+/** Google serves every Firebase project from these hosts; the path says which one. */
+const PROJECT_IN_PATH = new Map([
+  ["firestore.googleapis.com", /^\/v1\/projects\/([^/]+)\//],
+  [
+    "firebasestorage.googleapis.com",
+    /^\/v0\/b\/([^/]+?)(?:\.appspot\.com|\.firebasestorage\.app)?\//,
+  ],
+]);
+
+/** The Firebase project (or a bucket with its own name) an address belongs to. */
+export function firebaseProject(url: URL): string | undefined {
+  const shapes = isPrivateHost(url.hostname)
+    ? [...PROJECT_IN_PATH.values()]
+    : [PROJECT_IN_PATH.get(url.hostname)];
+  return shapes.map((s) => s?.exec(url.pathname)?.[1]).find(Boolean);
+}
+
+/** On a host many projects share, owning means owning the project, never the host. */
+export function mayTouch(rules: HostRules, url: URL): boolean {
+  if (isPrivateHost(url.hostname)) return true;
+  if (PROJECT_IN_PATH.has(url.hostname))
+    return rules.owned.has(firebaseProject(url) ?? "");
+  return rules.owned.has(url.hostname) || rules.owned.has(url.host);
+}
 
 export const mayWrite = (rules: HostRules, url: URL): boolean =>
   rules.allowWrites
@@ -68,5 +109,7 @@ export const needsWrites = (rules: HostRules, url: URL): string =>
     ? `${rules.liveDatabase} points at a database that is not on this machine, and this could change what is in it; use a throwaway database, or add --allow-writes to let it.`
     : `it would change something on ${url.host}, a public address; add --allow-writes to let it.`;
 
-export const needsOwnership = (host: string): string =>
-  `${host} is not on this machine. If it is yours, add --i-own-this ${host}`;
+export function needsOwnership(url: URL): string {
+  const project = firebaseProject(url);
+  return `${project ? `The Firebase project ${project}` : url.host} is not on this machine. If it is yours, add --i-own-this ${project ?? url.host}`;
+}

@@ -1,7 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { findRoutes, findTables, type Route } from "./routes.js";
+import {
+  type FirebaseData,
+  findFirebaseData,
+  findRoutes,
+  findTables,
+  type Route,
+} from "./routes.js";
 
 interface Project {
   deps: ReadonlySet<string>;
@@ -11,6 +17,7 @@ interface Project {
   envNames: string[];
   routes: Route[];
   tables: string[];
+  firebase: FirebaseData;
 }
 
 function readProject(dir: string): Project {
@@ -46,6 +53,7 @@ function readProject(dir: string): Project {
     envNames,
     routes: findRoutes(dir),
     tables: findTables(dir),
+    firebase: findFirebaseData(dir),
   };
 }
 
@@ -67,22 +75,40 @@ const ADMIN = /(^|\/)admin/i;
 const SIGN_IN = /(log-?in|sign-?in)$/i;
 const SIGN_OUT = /(log-?out|sign-?out)$/i;
 const AI = /\/(ai|chat|generate|completion|complete|assistant)(\/|$)/i;
+const SIGN_UP = /(sign-?up|register)$/i;
+const CODES =
+  /(^|\/)((verify|confirm)[\w-]*|otp|2fa|mfa|totp|reset-password)$/i;
+const MESSAGES =
+  /(^|\/)((re)?send-[\w-]*(code|otp|link|e?mail|sms|text|invite)|request-[\w-]*(reset|code|link)|forgot[\w-]*|magic[\w-]*|password-reset|invite|contact)$/i;
 const PUBLIC_API = /\/(auth|health|status|public|og|cron)(\/|$)/i;
 
 const filled = (path: string): string =>
   path.replace(/\[+(?:\.\.\.)?(\w+)\]+/g, "<$1 of something account A owns>");
+
+const firebaseName = (p: Project, end: string): string | undefined =>
+  p.envNames.find((n) => n.endsWith(`FIREBASE_${end}`));
 
 const accountVars = (who: "A" | "B") => ({
   email: `$STRANGER_${who}_EMAIL`,
   password: `$STRANGER_${who}_PASSWORD`,
 });
 
-function signInOf(p: Project, who: "A" | "B"): object {
+/** Google's own sign-in, with the header its key may be limited to. */
+const firebaseSignIn = (key: string, url: string, vars: object) => ({
+  request:
+    "POST https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",
+  headers: { "x-goog-api-key": `$${key}`, referer: `${url}/` },
+  json: { ...vars, returnSecureToken: true },
+});
+
+function signInOf(p: Project, who: "A" | "B", url: string): object {
   const vars = accountVars(who);
   if (p.deps.has("better-auth"))
     return { request: "POST /api/auth/sign-in/email", json: vars };
   const api = p.routes.find((r) => r.kind === "api" && SIGN_IN.test(r.path));
   if (api) return { request: `POST ${api.path}`, json: vars };
+  const key = firebaseName(p, "API_KEY");
+  if (key) return firebaseSignIn(key, url, vars);
   const page = p.routes.find((r) => r.kind === "page" && SIGN_IN.test(r.path));
   return {
     page: page?.path ?? "/login",
@@ -149,6 +175,85 @@ function supabaseOf(p: Project): object {
   };
 }
 
+function firebaseOf(p: Project): object {
+  const id = firebaseName(p, "PROJECT_ID");
+  if (!id) return {};
+  const databaseURL = firebaseName(p, "DATABASE_URL");
+  const bucket = firebaseName(p, "STORAGE_BUCKET");
+  return {
+    "// firebase":
+      "Firestore collections, parts of the Realtime Database and storage buckets are read as anyone can. List the ones meant for everyone under publicCollections, publicPaths and publicBuckets. The emulator is read instead when its own variable is set, such as FIRESTORE_EMULATOR_HOST.",
+    firebase: {
+      projectId: `$${id}`,
+      collections: p.firebase.collections,
+      publicCollections: [],
+      ...(databaseURL
+        ? {
+            databaseURL: `$${databaseURL}`,
+            paths: p.firebase.paths,
+            publicPaths: [],
+          }
+        : {}),
+      buckets: bucket ? [`$${bucket}`] : [],
+      publicBuckets: [],
+    },
+  };
+}
+
+/** Read straight from Firestore, where an app without a server of its own keeps things. */
+const firestoreRecord = (p: Project): { read: string }[] =>
+  p.firebase.collections.slice(0, 1).map((name) => ({
+    read: `https://firestore.googleapis.com/v1/projects/<project id>/databases/(default)/documents/${name}/<id of something account A owns>`,
+  }));
+
+function limitsOf(p: Project): object {
+  const api = (shape: RegExp) =>
+    p.routes
+      .filter((r) => r.kind === "api" && shape.test(r.path))
+      .map((r) => `POST ${filled(r.path)}`);
+  const codes = api(CODES);
+  const messages = api(MESSAGES);
+  const signUp = p.deps.has("better-auth")
+    ? "POST /api/auth/sign-up/email"
+    : api(SIGN_UP)[0];
+  return {
+    ...(codes.length > 0
+      ? {
+          "// codes":
+            'Sent 30 made-up codes; what you write as the code only shows its length and signs. Add "askFirst", the request that sends a code to an address of yours: without it a missing limit stays unproven.',
+          codes: codes.map((request) => ({
+            request,
+            json: { email: "$STRANGER_A_EMAIL", code: "123456" },
+          })),
+        }
+      : {}),
+    ...(signUp
+      ? {
+          "// signUp":
+            "Sent up to 10 times, and leaves up to 10 accounts behind. $UNIQUE is a new word each time; after a plus the mail still comes to you.",
+          signUp: {
+            request: signUp,
+            json: {
+              name: "Stranger test",
+              email: "<you>+$UNIQUE@<your mail domain>",
+              password: "$STRANGER_A_PASSWORD",
+            },
+          },
+        }
+      : {}),
+    ...(messages.length > 0
+      ? {
+          "// messages":
+            "Each is sent up to 10 times, and every one can be a real email or text that you pay for. Only write an address or number of your own.",
+          messages: messages.map((request) => ({
+            request,
+            json: { email: "<an address of your own>" },
+          })),
+        }
+      : {}),
+  };
+}
+
 function aiOf(p: Project): object {
   const ai = p.routes.find((r) => r.kind === "api" && AI.test(r.path));
   return ai
@@ -164,12 +269,22 @@ function aiOf(p: Project): object {
 export function exampleConfig(dir: string, url?: string): string {
   const p = readProject(dir);
   const start = startOf(p);
+  const base = url ?? `http://localhost:${start?.port ?? 3000}`;
   const of = (kind: Route["kind"], keep: (r: Route) => boolean) =>
     p.routes.filter((r) => r.kind === kind && keep(r)).map((r) => r.path);
   const special = (r: Route) =>
-    [WEBHOOK, ADMIN, SIGN_IN, SIGN_OUT, AI, PUBLIC_API].some((s) =>
-      s.test(r.path),
-    );
+    [
+      WEBHOOK,
+      ADMIN,
+      SIGN_IN,
+      SIGN_OUT,
+      SIGN_UP,
+      CODES,
+      MESSAGES,
+      AI,
+      PUBLIC_API,
+    ].some((s) => s.test(r.path));
+  const inFirestore = firestoreRecord(p);
   const records = of("api", (r) => changing(r) && !special(r)).map(filled);
   const pages = of("page", (r) => !changing(r)).slice(0, 12);
   const admin = p.routes
@@ -178,36 +293,41 @@ export function exampleConfig(dir: string, url?: string): string {
   const example = {
     "// how to fill this in":
       'Replace every <...>, or delete the part: what is missing is reported as "not tried". Lines starting with // are notes. Never write a password or key here, only the NAME of an environment variable, like "$STRANGER_A_PASSWORD"; names are also looked up in .env.local and .env.',
-    url: url ?? `http://localhost:${start?.port ?? 3000}`,
+    url: base,
     ...(start ? { start: { command: start.command, ready: "/" } } : {}),
     "// accounts":
       "Two ordinary test accounts, made for this and not admins. A owns the records below; B tries to get at them.",
     accounts: {
-      a: { signIn: signInOf(p, "A") },
-      b: { signIn: signInOf(p, "B") },
+      a: { signIn: signInOf(p, "A", base) },
+      b: { signIn: signInOf(p, "B", base) },
     },
     signOut: { request: signOutOf(p) },
     "// private": "Addresses that only answer someone who signed in.",
     private: of("api", (r) => !changing(r) && !special(r)).slice(0, 12),
     "// records":
       'Addresses of something account A owns. "change" is tried by account B and by nobody, and really changes the record if the app lets it: use a test record.',
-    records: (records.length > 0
-      ? records.slice(0, 8)
-      : ["<the address of something account A owns, such as /api/notes/12>"]
-    ).map((read, i) =>
-      i > 0
-        ? { read }
-        : {
-            read,
-            change: {
-              request: `PATCH ${read}`,
-              json: { "<a text field>": "$UNIQUE" },
+    records: [
+      ...(records.length > 0 || inFirestore.length > 0
+        ? records.slice(0, 8)
+        : ["<the address of something account A owns, such as /api/notes/12>"]
+      ).map((read, i) =>
+        i > 0
+          ? { read }
+          : {
+              read,
+              change: {
+                request: `PATCH ${read}`,
+                json: { "<a text field>": "$UNIQUE" },
+              },
             },
-          },
-    ),
+      ),
+      ...inFirestore,
+    ],
     ...(admin.length > 0 ? { admin } : {}),
     ...paymentsOf(p),
     ...supabaseOf(p),
+    ...firebaseOf(p),
+    ...limitsOf(p),
     ...aiOf(p),
     "// pages":
       'Walked with the Tab key alone. For a page that needs signing in, write { "page": "/notes", "as": "a" }.',

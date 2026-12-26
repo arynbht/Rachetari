@@ -28,6 +28,13 @@ export function isRefusal(asked: URL, a: Answer): boolean {
   return isOk(a) || SIGN_IN_PATH.test(a.url.pathname);
 }
 
+/** Told to sign in first, by its status or by being sent to the sign-in page. */
+export const mustSignIn = (a: Answer): boolean =>
+  [401, 403].includes(a.status) ||
+  (a.status >= 300 &&
+    a.status < 400 &&
+    SIGN_IN_PATH.test(a.headers.get("location") ?? ""));
+
 const MIN_WORD = 3;
 
 function jsonLeaves(value: unknown, into: Set<string>): void {

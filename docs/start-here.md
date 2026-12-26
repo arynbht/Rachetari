@@ -101,11 +101,16 @@ could not try.
 - **On staging**, name the address yourself: `--url https://staging.example.com --i-own-this
 staging.example.com`. Changes, fake payments and many tries in a row stay off there until
   you add `--allow-writes`, nor on localhost when the app's settings point at a
-  database elsewhere. A Supabase database needs its own `--i-own-this`.
+  database elsewhere. A Supabase database needs its own `--i-own-this`, and so does a
+  Firebase project, by its id: `--i-own-this my-project`. The Realtime Database and Google's
+  sign-in are at addresses of their own; the report names the one to add.
 - **What it leaves behind**: A's record really is changed (use a test one), a test order may
   end up paid (make a new unpaid one each time), and A's sign-in may be locked for a few
-  minutes after thirty wrong passwords. It never deletes anything.
-- **What it costs**: with an `ai` address and no limit on it, up to thirty answers.
+  minutes after thirty wrong passwords or codes. With `signUp` filled in, up to ten new
+  accounts stay behind. It never deletes anything.
+- **What it costs**: with an `ai` address and no limit on it, up to thirty answers. Each
+  address under `messages` can send up to ten real emails or texts, `askFirst` sends one,
+  and each sign-up may send one too. They only go to the addresses you write in the file.
 - **The keyboard part** uses the Chrome, Edge or Playwright browser already on the machine,
   and your project's own `axe-core` when it has one.
 - It is a first look, not a full security test. The ids it prints are explained in

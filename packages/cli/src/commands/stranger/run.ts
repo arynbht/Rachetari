@@ -11,7 +11,13 @@ import { debugPages, errorPages } from "./checks/debug.js";
 import { keyboardChecks } from "./checks/keyboard.js";
 import { openFiles } from "./checks/open-files.js";
 import { fakePayment, repeatedPayment } from "./checks/payment.js";
-import { manyPasswords, spendMoney } from "./checks/rate.js";
+import {
+  manyCodes,
+  manyMessages,
+  manyPasswords,
+  manySignUps,
+  spendMoney,
+} from "./checks/rate.js";
 import { browserSecrets, sourceMaps } from "./checks/served-scripts.js";
 import { signedOutSession, signInCookie } from "./checks/sign-in.js";
 import { headers, transport } from "./checks/transport.js";
@@ -19,8 +25,8 @@ import { type Context, type ContextInput, createContext } from "./context.js";
 import { type Finding, notTried, settle } from "./outcome.js";
 
 /**
- * In this order on purpose: signing out ends account A's session, and the bursts at the
- * end can lock the sign-in for a while.
+ * In this order on purpose: signing out ends account A's session, which sending an invite
+ * needs, and the bursts at the end can lock the sign-in for a while.
  */
 export const checksFor = (project: string): Check[] => [
   otherPeoplesRecords,
@@ -44,7 +50,10 @@ export const checksFor = (project: string): Check[] => [
   headers,
   ...keyboardChecks(project),
   spendMoney,
+  manyMessages,
   signedOutSession,
+  manySignUps,
+  manyCodes,
   manyPasswords,
 ];
 

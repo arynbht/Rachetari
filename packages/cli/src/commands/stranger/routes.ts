@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 /** An address the project answers, read from its files. `[id]` marks a changing part. */
@@ -103,4 +103,50 @@ export function findTables(project: string): string[] {
   const created =
     /create table\s+(?:if not exists\s+)?(?:"?public"?\.)?"?(\w+)"?\s*\(/gi;
   return [...new Set([...sql.matchAll(created)].map((m) => m[1] ?? ""))];
+}
+
+/** Collections named at the top of the project's `firestore.rules`, not inside another. */
+function findCollections(rules: string): string[] {
+  const shape = rules.replace(/\/\/.*$/gm, "").replace(/\{[\w=*]+\}/g, "");
+  const found = new Set<string>();
+  let depth = 0;
+  for (const [token, name] of shape.matchAll(
+    /match\s+\/(\w+)\/\s*(?=\{)|[{}]/g,
+  )) {
+    if (token === "{") depth += 1;
+    else if (token === "}") depth -= 1;
+    else if (name && depth === 2) found.add(name);
+  }
+  return [...found];
+}
+
+/** The parts named at the top of `database.rules.json`; `.read` and `$id` are not parts. */
+function findPaths(rules: string): string[] {
+  try {
+    const { rules: top = {} } = JSON.parse(
+      rules.replace(/^\s*\/\/.*$/gm, ""),
+    ) as { rules?: object };
+    return Object.keys(top)
+      .filter((k) => !/^[.$]/.test(k))
+      .map((k) => `/${k}`);
+  } catch {
+    return [];
+  }
+}
+
+export interface FirebaseData {
+  collections: string[];
+  paths: string[];
+}
+
+/** What the project's own Firebase rules name, as its SQL names Supabase's tables. */
+export function findFirebaseData(project: string): FirebaseData {
+  const read = (name: string): string => {
+    const path = join(project, name);
+    return existsSync(path) ? readFileSync(path, "utf8") : "";
+  };
+  return {
+    collections: findCollections(read("firestore.rules")),
+    paths: findPaths(read("database.rules.json")),
+  };
 }

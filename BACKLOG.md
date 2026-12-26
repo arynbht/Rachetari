@@ -15,3 +15,4 @@ Anything noticed while working on something else. One line, no fixing.
 Format: `- YYYY-MM-DD [product|tool|checklist] <what> · seen on T-NNNN · <file or command>`
 
 - 2026-12-26 [tool] The one-test-run guard refuses a command that only mentions vitest (a commit message) while another session's command line does too · seen on the installer work · `.claude/hooks/guard-commands.mjs`
+- 2026-12-26 [product] The stranger test takes any error from Supabase (a 500 or 429 too) for a refusal, so a database that is down reads as "held" · seen on the stranger limits work · `packages/cli/src/commands/stranger/checks/database.ts`

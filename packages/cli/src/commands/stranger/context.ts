@@ -22,6 +22,10 @@ const MISSING: Record<Section, string> = {
   admin: "admin addresses",
   payments: "the address your payment provider calls",
   supabase: "the database address and its public key",
+  firebase: "the project's id",
+  codes: "the request that checks a one-time or reset code",
+  signUp: "the request that makes an account",
+  messages: "requests that send an email or a text",
   ai: "the address that costs money each time",
   pages: "pages to walk through",
   keyboardPath: "steps to do by keyboard",
@@ -127,7 +131,8 @@ export async function createContext(input: ContextInput): Promise<Context> {
   };
 }
 
-type ListSection = "private" | "records" | "admin" | "payments" | "pages";
+type ListSection =
+  "private" | "records" | "admin" | "payments" | "pages" | "codes" | "messages";
 type Entry<K extends ListSection> = NonNullable<StrangerConfig[K]>[number];
 
 /** Runs `run` on each entry of a list, or says what is missing or still blank. */

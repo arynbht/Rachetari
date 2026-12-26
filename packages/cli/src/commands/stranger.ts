@@ -88,7 +88,7 @@ function baseUrl(
       `"${text}" is not a web address, such as http://localhost:3000.`,
     );
   if (!mayTouch(rules, url))
-    refuse(`${needsOwnership(url.host)}. Only ever test what you own.`);
+    refuse(`${needsOwnership(url)}. Only ever test what you own.`);
   return url;
 }
 
