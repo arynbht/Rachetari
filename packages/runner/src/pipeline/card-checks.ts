@@ -11,7 +11,7 @@ import type {
 
 /**
  * What the brief says above the list of checks. Each card's checks ran up to five times
- * in the WorkStep trial, 26% of the run: the builder twice, the reviewer on a commit the
+ * in one trial, 26% of the run: the builder twice, the reviewer on a commit the
  * runner had just passed, and the runner itself.
  */
 export const CHECKS_FOR: Record<Role, string> = {
