@@ -6,7 +6,8 @@
 // The command skills (card, park, done, handoff, pickup, no-comments, plan) are also copied, each to
 // <target>/skills/<name>/ and stamped the same way, so a repo that gitignores
 // `.claude/skills/` can still use them (WP 3.12). A folder there that the kit did not
-// stamp is somebody else's: it is left alone and reported as "foreign".
+// stamp is somebody else's: it is left alone and reported as "foreign", with a warning that
+// says what is out of date and how to switch to the kit's copy.
 // Usage: node kit/install.mjs [--target <dir>] [--check] [--apply <repo>]
 //   (no flag)       install or replace the machine's copy, then stamp it
 //   --check         report whether the installed copy and the commands are current; writes nothing
@@ -60,6 +61,52 @@ export const FILE_TEMPLATES = [
 
 /** The command skills that are also installed at user level, from templates/skills/<name>. */
 export const COMMANDS = ["card", "park", "done", "handoff", "pickup", "no-comments", "plan"];
+
+/** A name for `dir`'s backup, outside skills/, where Claude would load it as a skill too. */
+function backupOf(dir, target) {
+  const at = (n) => join(resolve(target), `${basename(dir)}.old${n > 1 ? n : ""}`);
+  let n = 1;
+  while (existsSync(at(n))) n++;
+  return at(n);
+}
+
+/** What a skills folder of someone else's lacks, or "" when it holds the whole library. */
+function libraryGap(dest, library) {
+  const files = listFiles(library);
+  const has = (f) => existsSync(join(dest, f));
+  // A copy made by hand on Windows may differ in line endings alone.
+  const text = (dir, f) => readFileSync(join(dir, f), "utf8").replaceAll("\r\n", "\n");
+  const missing = files.filter((f) => !has(f));
+  const older = files.filter((f) => has(f) && text(dest, f) !== text(library, f));
+  const counts = [
+    ...(missing.length ? [`missing ${missing.length} of the library's ${files.length} files`] : []),
+    ...(older.length ? [`${older.length} out of date or changed`] : []),
+  ].join(", ");
+  return missing.includes("map.json")
+    ? `${counts}. Without its map.json, /plan can't pick skills for your cards`
+    : counts;
+}
+
+/**
+ * The warning for folders the kit did not put there and so did not update, or undefined.
+ * `commands` are names, as in installCommands().foreign.
+ */
+export function foreignWarning({ target = defaultTarget(), commands = [], library = LIBRARY } = {}) {
+  const lib = checkLibrary({ target, library });
+  const gap = lib.state === "foreign" ? libraryGap(lib.dest, library) : "";
+  const folders = [
+    ...commands.map((name) => ({ dir: commandDir(target, name), what: `/${name} may be an old version` })),
+    ...(gap ? [{ dir: lib.dest, what: gap }] : []),
+  ];
+  if (folders.length === 0) return undefined;
+  return [
+    `Warning: ${folders.length === 1 ? "this folder was" : "these folders were"} NOT updated, because this installer didn't put ${folders.length === 1 ? "it" : "them"} there:`,
+    ...folders.map((f) => `  ${f.dir}\n    ${f.what}.`),
+    "To get this version, move the old one aside as a backup, then install again:",
+    ...folders.map((f) => `  mv "${f.dir}" "${backupOf(f.dir, target)}"`),
+    "If it is your own on purpose, leave it.",
+  ].join("\n");
+}
 
 /** "BACKLOG.md" -> "BACKLOG.kit.md": the kit copy goes beside the file as name.kit.ext. */
 export const kitName = (rel) => rel.replace(/(\.[^./]+)$/, ".kit$1");
@@ -269,6 +316,9 @@ function main(argv) {
     console.log(`${lib.dest}: ${lib.state}`);
     const behind = [r, ...cmds, lib].some((c) => c.state === "missing" || c.state === "stale");
     if (behind) console.log("run: pnpm kit:install");
+    const commands = cmds.filter((c) => c.state === "foreign").map((c) => c.name);
+    const warning = foreignWarning({ target, commands });
+    if (warning) console.log(warning);
     return behind ? 1 : 0;
   }
   const r = install({ target });
@@ -277,8 +327,9 @@ function main(argv) {
   console.log(`commands installed to ${join(resolve(target), "skills")}: ${c.installed.join(", ") || "none"}`);
   const lib = installLibrary({ target });
   if (lib.installed) console.log(`skills library installed to ${lib.dest}`);
-  const foreign = [...c.foreign, ...(lib.installed ? [] : [lib.dest])];
-  if (foreign.length) console.log(`left alone (not installed by the kit): ${foreign.join(", ")}`);
+  // Last, so install.mjs can show it on its own after everything else.
+  const warning = foreignWarning({ target, commands: c.foreign });
+  if (warning) console.log(warning);
   return 0;
 }
 
