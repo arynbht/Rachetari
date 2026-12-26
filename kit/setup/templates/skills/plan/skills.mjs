@@ -8,7 +8,7 @@
 // Its map.json says when a skill fits: `files` (globs), `words` (in the title, why and
 // criteria) or `when` (`screen`, `redesign`). Its order is what comes first.
 //
-// In plan.json a card may have "disciplines": ["security"] to ask for one by name, and
+// In plan.json a card may have "disciplines": ["security"] to ask for one, and
 // "skipSkills": ["docs/native-writing"] to turn one down. What is in "skills" stays.
 // Exit: 0 ok; 1 a named skill is nowhere to be found; 2 bad arguments or no library.
 import {
@@ -23,7 +23,7 @@ import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { globToRegExp } from "./plan.mjs";
+import { globToRegExp, riskTier } from "./plan.mjs";
 
 /** Each one is read in full by the builder, so more of them is not better. */
 export const MOST = 3;
@@ -52,11 +52,20 @@ const phrase = (word) =>
 const wordsOf = (card) =>
   [card.title, card.why, ...(card.criteria ?? []).map((c) => c.text)].join("\n").toLowerCase();
 
+/** What the repo's own risk paths say a card is about. */
+const RISKS = {
+  auth: "security",
+  payments: "security",
+  billing: "security",
+  personalData: "legal",
+  migrations: "data",
+  ciAgentConfig: "cicd",
+};
+
 /** Why a skill fits a card, or undefined. */
 function reason(skill, card) {
   if (skill.when === "redesign") return card.redesign ? "a redesign" : undefined;
   if (skill.when === "screen" && card.ui) return "a screen";
-  if ((card.disciplines ?? []).includes(skill.discipline)) return "asked for";
   const globs = (skill.files ?? []).map(globToRegExp);
   const file = (card.files ?? []).find((f) => globs.some((g) => g.test(f)));
   if (file) return file;
@@ -66,10 +75,13 @@ function reason(skill, card) {
 }
 
 /**
- * The skills for one card, first those it already names. One per discipline before a second
- * of any, in the map's order. A redesign gets its own set, whatever else fits.
+ * The skills for one card, besides those it names. First one for each discipline asked for,
+ * by the card or by the risk paths it touches; then one per discipline before a second of
+ * any, in the map's order. A redesign gets its own set, whatever else fits.
  */
-export function pickFor(card, map) {
+export function pickFor(card, map, riskPaths = {}) {
+  const risks = riskTier(card.files ?? [], riskPaths).hits.map((h) => RISKS[h.group]);
+  const asked = new Set([...(card.disciplines ?? []), ...risks.filter(Boolean)]);
   const own = card.skills ?? [];
   const named = new Set(own.map(skillName));
   const skip = new Set(card.skipSkills ?? []);
@@ -78,9 +90,15 @@ export function pickFor(card, map) {
     .filter((s) => s.because && !named.has(s.name) && !skip.has(s.name));
   const set = fits.filter((s) => s.when === "redesign");
   const covered = new Set(map.skills.filter((s) => named.has(s.name)).map((s) => s.discipline));
+  for (const discipline of asked) {
+    if (fits.some((s) => s.discipline === discipline)) continue;
+    const first = map.skills.find((s) => s.discipline === discipline && !s.when && !skip.has(s.name));
+    if (first && !named.has(first.name)) fits.push({ ...first, because: "asked for" });
+  }
+  const order = [...fits.filter((s) => asked.has(s.discipline)), ...fits];
   const firsts = [];
   const rest = [];
-  for (const s of set.length > 0 ? [] : fits) {
+  for (const s of set.length > 0 ? [] : new Set(order)) {
     (covered.has(s.discipline) ? rest : firsts).push(s);
     covered.add(s.discipline);
   }
@@ -93,7 +111,7 @@ const bulletOf = (s) => `\`${s.name}\`: ${s.why}`;
 /** Names skills on every card of a plan. Returns what was added, card by card. */
 export function pickAll(plan, map) {
   return plan.cards.map((card) => {
-    const added = pickFor(card, map);
+    const added = pickFor(card, map, plan.riskPaths);
     card.skills = [...(card.skills ?? []), ...added.map(bulletOf)];
     return { id: card.id, added, skills: card.skills.map(skillName).filter(Boolean) };
   });

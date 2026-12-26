@@ -59,6 +59,15 @@ describe("which skills a card gets", () => {
     expect(names({ why: "The password is shown." })).toEqual(["security/hardening", "security/review"]);
   });
 
+  it("puts a discipline asked for first, by the card or by the repo's risk paths", () => {
+    const o = { why: "The password form fails by keyboard.", files: ["README.md", "db/1.sql"] };
+    expect(names({ ...o, disciplines: ["documentation"] })[0]).toBe("docs/writing");
+    const risk = pickFor(card({ files: ["lib/session.ts"] }), map, { auth: ["lib/session.ts"] });
+    expect(risk.map((s: { name: string; because: string }) => [s.name, s.because])).toEqual([
+      ["security/hardening", "asked for"],
+    ]);
+  });
+
   it("gives a redesign all the design skills and nothing else", () => {
     expect(names({ redesign: true, why: "The password page looks bland." })).toEqual([
       "ui/redesign",

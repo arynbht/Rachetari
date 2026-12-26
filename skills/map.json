@@ -1,170 +1,796 @@
 {
   "skills": [
-    { "name": "ui/redesign", "discipline": "ux", "why": "a new composition, not a recolor", "when": "redesign" },
-    { "name": "ui/impeccable", "discipline": "ux", "why": "layout, type and craft", "when": "redesign" },
-    { "name": "ui/taste", "discipline": "ux", "why": "what makes it look designed", "when": "redesign" },
-    { "name": "ui/emil-design-eng", "discipline": "ux", "why": "controls, motion, small details", "when": "redesign" },
+    {
+      "name": "ui/redesign",
+      "discipline": "ux",
+      "why": "a new composition, not a recolor",
+      "when": "redesign"
+    },
+    {
+      "name": "ui/impeccable",
+      "discipline": "ux",
+      "why": "layout, type and craft",
+      "when": "redesign"
+    },
+    {
+      "name": "ui/taste",
+      "discipline": "ux",
+      "why": "what makes it look designed",
+      "when": "redesign"
+    },
+    {
+      "name": "ui/emil-design-eng",
+      "discipline": "ux",
+      "why": "controls, motion, small details",
+      "when": "redesign"
+    },
     {
       "name": "security/security-and-hardening",
       "discipline": "security",
       "why": "input, sign-in, secrets, limits",
-      "files": ["**/auth/**", "**/api/**", "**/webhooks/**", "**/middleware.*", "**/middleware/**", "**/login/**", "**/signin/**", "**/signup/**", "**/upload/**", "**/uploads/**", "**/*.rules", "**/policies/**"],
-      "words": ["security", "secure", "login page", "login form", "log in", "sign in", "sign-in", "sign up", "sign-up", "password", "passwords", "access token", "session token", "session cookie", "api key", "api keys", "secret", "secrets", "permission", "permissions", "admin only", "access control", "authorization", "authentication", "oauth", "jwt", "csrf", "cors", "xss", "injection", "sanitize", "sanitise", "file upload", "file uploads", "uploaded file", "uploaded files", "webhook", "webhooks", "rate limit", "rate limits", "rate limiting", "brute force", "row-level", "row level", "encrypt", "encrypted", "encryption", "vulnerability", "vulnerabilities", "payment", "payments", "checkout page", "checkout flow", "attacker", "untrusted"]
+      "files": [
+        "**/auth/**",
+        "**/api/**",
+        "**/webhooks/**",
+        "**/middleware.*",
+        "**/middleware/**",
+        "**/login/**",
+        "**/signin/**",
+        "**/signup/**",
+        "**/upload/**",
+        "**/uploads/**",
+        "**/*.rules",
+        "**/policies/**"
+      ],
+      "words": [
+        "security",
+        "secure",
+        "login page",
+        "login form",
+        "log in",
+        "sign in",
+        "sign-in",
+        "sign up",
+        "sign-up",
+        "password",
+        "passwords",
+        "access token",
+        "session token",
+        "session cookie",
+        "api key",
+        "api keys",
+        "secret",
+        "secrets",
+        "permission",
+        "permissions",
+        "admin only",
+        "access control",
+        "authorization",
+        "authentication",
+        "oauth",
+        "jwt",
+        "csrf",
+        "cors",
+        "xss",
+        "injection",
+        "sanitize",
+        "sanitise",
+        "file upload",
+        "file uploads",
+        "uploaded file",
+        "uploaded files",
+        "webhook",
+        "webhooks",
+        "rate limit",
+        "rate limits",
+        "rate limiting",
+        "brute force",
+        "row-level",
+        "row level",
+        "encrypt",
+        "encrypted",
+        "encryption",
+        "vulnerability",
+        "vulnerabilities",
+        "payment",
+        "payments",
+        "checkout page",
+        "checkout flow",
+        "attacker",
+        "untrusted"
+      ]
     },
     {
       "name": "legal/privacy-in-code",
       "discipline": "legal",
       "why": "consent, deletion, export, opt-in",
-      "files": ["**/privacy/**", "**/privacy.*", "**/terms/**", "**/terms.*", "**/legal/**", "**/consent/**", "**/*consent*", "**/*cookie-banner*", "**/unsubscribe/**"],
-      "words": ["privacy", "personal data", "personal information", "gdpr", "ccpa", "coppa", "hipaa", "consent", "cookie banner", "cookie consent", "cookies", "tracking script", "trackers", "analytics consent", "delete account", "delete their account", "delete my account", "account deletion", "data export", "export their data", "unsubscribe", "opt in", "opt-in", "opt out", "opt-out", "marketing email", "marketing emails", "newsletter", "mailing list", "terms of service", "cancel subscription", "subscription", "auto-renew"]
+      "files": [
+        "**/privacy/**",
+        "**/privacy.*",
+        "**/terms/**",
+        "**/terms.*",
+        "**/legal/**",
+        "**/consent/**",
+        "**/*consent*",
+        "**/*cookie-banner*",
+        "**/unsubscribe/**"
+      ],
+      "words": [
+        "privacy",
+        "personal data",
+        "personal information",
+        "gdpr",
+        "ccpa",
+        "coppa",
+        "hipaa",
+        "consent",
+        "cookie banner",
+        "cookie consent",
+        "cookies",
+        "tracking script",
+        "trackers",
+        "analytics consent",
+        "delete account",
+        "delete their account",
+        "delete my account",
+        "account deletion",
+        "data export",
+        "export their data",
+        "unsubscribe",
+        "opt in",
+        "opt-in",
+        "opt out",
+        "opt-out",
+        "marketing email",
+        "marketing emails",
+        "newsletter",
+        "mailing list",
+        "terms of service",
+        "cancel subscription",
+        "subscription",
+        "auto-renew"
+      ]
     },
     {
       "name": "legal/retention-schedule",
       "discipline": "legal",
       "why": "how long each kind of record is kept",
-      "words": ["retention", "retention period", "retention schedule", "data retention"]
+      "words": [
+        "retention",
+        "retention period",
+        "retention schedule",
+        "data retention"
+      ]
     },
     {
       "name": "legal/dsar-processing",
       "discipline": "legal",
       "why": "answering a request for someone's data",
-      "words": ["dsar", "subject access", "subject access request", "data subject"]
+      "words": [
+        "dsar",
+        "subject access",
+        "subject access request",
+        "data subject"
+      ]
     },
     {
       "name": "legal/data-inventory-mapping",
       "discipline": "legal",
       "why": "what personal data is held, and where",
-      "words": ["data inventory", "data map", "record of processing", "pii"]
+      "words": [
+        "data inventory",
+        "data map",
+        "record of processing",
+        "pii"
+      ]
     },
     {
       "name": "data/safe-migrations",
       "discipline": "data",
       "why": "schema changes that lose nothing",
-      "files": ["**/migrations/**", "**/migration/**", "**/*.sql", "**/schema.prisma", "**/schema.ts", "**/schema.rb", "**/schema/**", "**/drizzle/**", "**/alembic/**", "**/db/**", "**/models.py"],
-      "words": ["migration", "migrations", "migrate", "schema change", "database", "backfill", "add a column", "new column", "drop column", "rename column", "new table", "foreign key", "unique constraint", "seed script", "duplicate rows", "soft delete"]
+      "files": [
+        "**/migrations/**",
+        "**/migration/**",
+        "**/*.sql",
+        "**/schema.prisma",
+        "**/schema.ts",
+        "**/schema.rb",
+        "**/schema/**",
+        "**/drizzle/**",
+        "**/alembic/**",
+        "**/db/**",
+        "**/models.py"
+      ],
+      "words": [
+        "migration",
+        "migrations",
+        "migrate",
+        "schema change",
+        "database",
+        "backfill",
+        "add a column",
+        "new column",
+        "drop column",
+        "rename column",
+        "new table",
+        "foreign key",
+        "unique constraint",
+        "seed script",
+        "duplicate rows",
+        "soft delete"
+      ]
     },
     {
       "name": "accessibility/accessibility-engineering",
       "discipline": "accessibility",
       "why": "keyboard, names, contrast, WCAG",
-      "files": ["**/a11y/**", "**/*.a11y.*", "**/*axe*"],
-      "words": ["accessibility", "accessible", "a11y", "wcag", "screen reader", "screen readers", "screen-reader", "aria", "aria-label", "keyboard", "tab order", "focus ring", "focus trap", "focus order", "focus-visible", "contrast", "alt text", "captions", "voiceover", "nvda", "skip link", "reduced motion", "touch target", "touch targets"]
+      "files": [
+        "**/a11y/**",
+        "**/*.a11y.*",
+        "**/*axe*"
+      ],
+      "words": [
+        "accessibility",
+        "accessible",
+        "a11y",
+        "wcag",
+        "screen reader",
+        "screen readers",
+        "screen-reader",
+        "aria",
+        "aria-label",
+        "keyboard",
+        "tab order",
+        "focus ring",
+        "focus trap",
+        "focus order",
+        "focus-visible",
+        "contrast",
+        "alt text",
+        "captions",
+        "voiceover",
+        "nvda",
+        "skip link",
+        "reduced motion",
+        "touch target",
+        "touch targets",
+        "announce",
+        "announced"
+      ]
     },
-    { "name": "ui/impeccable", "discipline": "ux", "why": "layout, type and craft", "when": "screen" },
+    {
+      "name": "ui/impeccable",
+      "discipline": "ux",
+      "why": "layout, type and craft",
+      "when": "screen",
+      "files": [
+        "**/*.css",
+        "**/*.scss",
+        "**/*.html",
+        "**/*.tsx",
+        "**/*.jsx",
+        "**/*.vue",
+        "**/*.svelte",
+        "**/*.astro"
+      ]
+    },
     {
       "name": "ux/flows-and-states",
       "discipline": "ux",
       "why": "empty, loading, error and done states",
-      "files": ["**/onboarding/**", "**/forms/**", "**/*form.tsx", "**/*Form.tsx", "**/*Form.vue", "**/*Form.svelte", "**/not-found.*", "**/error.tsx", "**/loading.tsx", "**/404.*"],
-      "words": ["empty state", "empty states", "loading state", "loading states", "error state", "error states", "error message", "error messages", "offline", "onboarding", "first run", "wizard", "multi-step", "form field", "form fields", "forms", "contact form", "booking form", "order form", "validation message", "confirmation", "undo", "skeleton screen", "spinner", "toast", "retry", "search results", "no results", "user flow"]
+      "files": [
+        "**/onboarding/**",
+        "**/forms/**",
+        "**/*form.tsx",
+        "**/*Form.tsx",
+        "**/*Form.vue",
+        "**/*Form.svelte",
+        "**/not-found.*",
+        "**/error.tsx",
+        "**/loading.tsx",
+        "**/404.*"
+      ],
+      "words": [
+        "empty state",
+        "empty states",
+        "loading state",
+        "loading states",
+        "error state",
+        "error states",
+        "error message",
+        "error messages",
+        "offline",
+        "onboarding",
+        "first run",
+        "wizard",
+        "multi-step",
+        "form field",
+        "form fields",
+        "forms",
+        "contact form",
+        "booking form",
+        "order form",
+        "validation message",
+        "confirmation",
+        "undo",
+        "skeleton screen",
+        "spinner",
+        "toast",
+        "retry",
+        "search results",
+        "no results",
+        "user flow"
+      ]
     },
     {
       "name": "motion/animate",
       "discipline": "ux",
       "why": "whether, how and how fast to move",
-      "files": ["**/animations/**", "**/motion/**"],
-      "words": ["animate", "animated", "animation", "animations", "transition", "transitions", "motion", "easing", "parallax", "micro-interaction", "microinteractions", "drag and drop", "swipe"]
+      "files": [
+        "**/animations/**",
+        "**/motion/**"
+      ],
+      "words": [
+        "animate",
+        "animated",
+        "animation",
+        "animations",
+        "transition",
+        "transitions",
+        "motion",
+        "easing",
+        "parallax",
+        "micro-interaction",
+        "microinteractions",
+        "drag and drop",
+        "swipe"
+      ]
     },
     {
       "name": "performance/performance-optimization",
       "discipline": "performance",
       "why": "measure, then make it faster",
-      "files": ["**/*.bench.*", "**/lighthouserc*", "**/bench/**"],
-      "words": ["performance", "slow", "slower", "faster", "speed up", "latency", "bundle size", "core web vitals", "lcp", "inp", "cls", "lighthouse", "n+1", "cache", "caching", "lazy load", "lazy-load", "memory leak", "load test", "throughput", "render time", "load time", "pagination", "virtualize"]
+      "files": [
+        "**/*.bench.*",
+        "**/lighthouserc*",
+        "**/bench/**"
+      ],
+      "words": [
+        "perf",
+        "performance",
+        "slow",
+        "slower",
+        "faster",
+        "speed up",
+        "latency",
+        "bundle size",
+        "core web vitals",
+        "lcp",
+        "inp",
+        "cls",
+        "lighthouse",
+        "n+1",
+        "cache",
+        "caching",
+        "lazy load",
+        "lazy-load",
+        "memory leak",
+        "load test",
+        "throughput",
+        "render time",
+        "load time",
+        "pagination",
+        "virtualize"
+      ]
     },
     {
       "name": "observability/observability-and-instrumentation",
       "discipline": "observability",
       "why": "logs, metrics, traces, alerts",
-      "files": ["**/logger.*", "**/logging/**", "**/telemetry/**", "**/instrumentation.*", "**/tracing/**", "**/monitoring/**", "**/alerts/**", "**/runbooks/**"],
-      "words": ["logging", "structured logs", "logger", "log line", "metrics", "tracing", "traces", "telemetry", "opentelemetry", "sentry", "monitoring", "alert rule", "alerting", "on-call", "slo", "slos", "error budget", "runbook", "runbooks", "postmortem", "health check", "error tracking"]
+      "files": [
+        "**/logger.*",
+        "**/logging/**",
+        "**/telemetry/**",
+        "**/instrumentation.*",
+        "**/tracing/**",
+        "**/monitoring/**",
+        "**/alerts/**",
+        "**/runbooks/**"
+      ],
+      "words": [
+        "logging",
+        "structured logs",
+        "logger",
+        "log line",
+        "metrics",
+        "tracing",
+        "traces",
+        "telemetry",
+        "opentelemetry",
+        "sentry",
+        "monitoring",
+        "alert rule",
+        "alerting",
+        "on-call",
+        "slo",
+        "slos",
+        "error budget",
+        "runbook",
+        "runbooks",
+        "postmortem",
+        "health check",
+        "error tracking"
+      ]
     },
     {
       "name": "cicd/ci-cd-and-automation",
       "discipline": "cicd",
       "why": "pipelines, checks, safe releases",
-      "files": [".github/workflows/**", ".github/actions/**", ".gitlab-ci.yml", ".circleci/**", "azure-pipelines.yml", "bitbucket-pipelines.yml", "Jenkinsfile", ".buildkite/**"],
-      "words": ["ci/cd", "cicd", "ci pipeline", "ci job", "ci run", "github actions", "github action", "pipeline", "workflow file", "build job", "release workflow", "deploy workflow", "preview deploy", "feature flag", "feature flags", "required check", "required checks"]
+      "files": [
+        ".github/workflows/**",
+        ".github/actions/**",
+        ".gitlab-ci.yml",
+        ".circleci/**",
+        "azure-pipelines.yml",
+        "bitbucket-pipelines.yml",
+        "Jenkinsfile",
+        ".buildkite/**"
+      ],
+      "words": [
+        "ci/cd",
+        "cicd",
+        "ci pipeline",
+        "ci job",
+        "ci run",
+        "github actions",
+        "github action",
+        "pipeline",
+        "workflow file",
+        "build job",
+        "release workflow",
+        "deploy workflow",
+        "preview deploy",
+        "feature flag",
+        "feature flags",
+        "required check",
+        "required checks"
+      ]
     },
     {
       "name": "cloud/hosting-changes",
       "discipline": "cloud",
       "why": "hosting, settings, containers, cost",
-      "files": ["**/Dockerfile*", "**/docker-compose*", "**/compose.y*ml", "**/*.tf", "**/*.tfvars", "**/terraform/**", "**/infra/**", "**/k8s/**", "**/helm/**", "**/wrangler.*", "**/vercel.json", "**/netlify.toml", "**/fly.toml", "**/render.yaml", "**/serverless.y*ml", "**/.env.example", "**/nginx*"],
-      "words": ["hosting", "docker", "dockerfile", "docker container", "containers", "terraform", "infrastructure", "kubernetes", "deploy", "deployment", "serverless", "cloudflare", "vercel", "netlify", "aws", "s3", "gcp", "azure", "iam", "staging site", "staging environment", "environment variable", "environment variables", "backup", "backups", "restore drill", "cron", "scheduled job", "cost alert", "budget alert", "dns", "autoscaling"]
+      "files": [
+        "**/Dockerfile*",
+        "**/docker-compose*",
+        "**/compose.y*ml",
+        "**/*.tf",
+        "**/*.tfvars",
+        "**/terraform/**",
+        "**/infra/**",
+        "**/k8s/**",
+        "**/helm/**",
+        "**/wrangler.*",
+        "**/vercel.json",
+        "**/netlify.toml",
+        "**/fly.toml",
+        "**/render.yaml",
+        "**/serverless.y*ml",
+        "**/.env.example",
+        "**/nginx*"
+      ],
+      "words": [
+        "hosting",
+        "docker",
+        "dockerfile",
+        "docker container",
+        "containers",
+        "terraform",
+        "infrastructure",
+        "kubernetes",
+        "deploy",
+        "deployment",
+        "serverless",
+        "cloudflare",
+        "vercel",
+        "netlify",
+        "aws",
+        "s3",
+        "gcp",
+        "azure",
+        "iam",
+        "staging site",
+        "staging environment",
+        "environment variable",
+        "environment variables",
+        "backup",
+        "backups",
+        "restore drill",
+        "cron",
+        "scheduled job",
+        "cost alert",
+        "budget alert",
+        "dns",
+        "autoscaling"
+      ]
     },
     {
       "name": "product/public-pages",
       "discipline": "product",
       "why": "true claims, search, sharing",
-      "files": ["**/sitemap*", "**/robots.*", "**/pricing/**", "**/pricing.*", "**/landing/**", "**/marketing/**", "**/blog/**", "**/opengraph-image.*"],
-      "words": ["landing page", "home page", "homepage", "pricing", "pricing page", "marketing page", "marketing site", "seo", "search engines", "sitemap", "robots.txt", "canonical", "og:image", "open graph", "social preview", "structured data", "meta description", "page title", "page titles", "public page", "public pages", "redirect", "redirects", "launch page", "waitlist", "testimonials", "analytics event", "analytics events"]
+      "files": [
+        "**/sitemap*",
+        "**/robots.*",
+        "**/pricing/**",
+        "**/pricing.*",
+        "**/landing/**",
+        "**/marketing/**",
+        "**/blog/**",
+        "**/opengraph-image.*"
+      ],
+      "words": [
+        "landing page",
+        "home page",
+        "homepage",
+        "pricing",
+        "pricing page",
+        "marketing page",
+        "marketing site",
+        "seo",
+        "search engines",
+        "sitemap",
+        "robots.txt",
+        "canonical",
+        "og:image",
+        "open graph",
+        "social preview",
+        "structured data",
+        "meta description",
+        "page title",
+        "page titles",
+        "public page",
+        "public pages",
+        "redirect",
+        "redirects",
+        "launch page",
+        "waitlist",
+        "testimonials",
+        "analytics event",
+        "analytics events"
+      ]
     },
     {
       "name": "ui/frontend-design",
       "discipline": "ux",
       "why": "a first look for a brand-new page",
-      "words": ["new site", "new website", "new landing page", "from scratch"]
+      "words": [
+        "new site",
+        "new website",
+        "new landing page",
+        "from scratch"
+      ]
     },
     {
       "name": "development/debugging-and-error-recovery",
       "discipline": "development",
       "why": "find the cause, then fix it",
-      "words": ["bug", "bugs", "crash", "crashes", "crashed", "regression", "root cause", "flaky", "stack trace", "reproduce", "race condition", "intermittent", "hangs", "freezes", "wrong result"]
+      "words": [
+        "bug",
+        "bugs",
+        "crash",
+        "crashes",
+        "crashed",
+        "regression",
+        "root cause",
+        "flaky",
+        "stack trace",
+        "reproduce",
+        "race condition",
+        "intermittent",
+        "hangs",
+        "freezes",
+        "wrong result"
+      ]
     },
     {
       "name": "development/api-and-interface-design",
       "discipline": "development",
       "why": "clear, stable endpoints and types",
-      "files": ["**/openapi*", "**/swagger*", "**/*.proto", "**/*.graphql", "**/contracts/**", "**/routers/**", "**/controllers/**", "**/trpc/**"],
-      "words": ["public api", "api route", "api routes", "rest api", "endpoint", "endpoints", "graphql", "rpc", "openapi", "request body", "response shape", "status code", "status codes", "versioning", "idempotent", "idempotency", "public type", "public types", "module boundary", "module boundaries", "sdk"]
+      "files": [
+        "**/openapi*",
+        "**/swagger*",
+        "**/*.proto",
+        "**/*.graphql",
+        "**/contracts/**",
+        "**/routers/**",
+        "**/controllers/**",
+        "**/trpc/**"
+      ],
+      "words": [
+        "public api",
+        "api route",
+        "api routes",
+        "rest api",
+        "endpoint",
+        "endpoints",
+        "graphql",
+        "rpc",
+        "openapi",
+        "request body",
+        "response shape",
+        "status code",
+        "status codes",
+        "versioning",
+        "idempotent",
+        "idempotency",
+        "public type",
+        "public types",
+        "module boundary",
+        "module boundaries",
+        "sdk"
+      ]
     },
     {
       "name": "testing/test-driven-development",
       "discipline": "testing",
       "why": "a failing test first",
-      "files": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/test_*.py", "**/*_test.go"],
-      "words": ["integration test", "integration tests", "test coverage", "coverage floor", "missing tests", "test suite", "failing test", "test first", "tdd", "regression test", "regression tests", "business rule", "calculation", "parser"]
+      "files": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/__tests__/**",
+        "**/test_*.py",
+        "**/*_test.go"
+      ],
+      "words": [
+        "integration test",
+        "integration tests",
+        "test coverage",
+        "coverage floor",
+        "missing tests",
+        "test suite",
+        "failing test",
+        "test first",
+        "tdd",
+        "regression test",
+        "regression tests",
+        "business rule",
+        "calculation",
+        "parser"
+      ]
     },
     {
       "name": "testing/playwright-cli",
       "discipline": "testing",
       "why": "browser tests with Playwright",
-      "files": ["**/*.e2e.*", "**/e2e/**", "**/playwright.config.*", "**/playwright/**"],
-      "words": ["playwright", "end-to-end test", "end-to-end tests", "browser test", "browser tests"]
+      "files": [
+        "**/*.e2e.*",
+        "**/e2e/**",
+        "**/playwright.config.*",
+        "**/playwright/**"
+      ],
+      "words": [
+        "playwright",
+        "end-to-end test",
+        "end-to-end tests",
+        "browser test",
+        "browser tests"
+      ]
     },
     {
       "name": "docs/native-writing",
       "discipline": "documentation",
       "why": "words people will read",
-      "files": ["**/copy/**", "**/locales/**", "**/i18n/**", "**/messages/*.json"],
-      "words": ["wording", "copywriting", "ui copy", "microcopy", "rewrite the text", "tone of voice", "headline", "headlines", "translation", "translations", "blog post", "release notes", "email text", "help text"]
+      "files": [
+        "**/copy/**",
+        "**/locales/**",
+        "**/i18n/**",
+        "**/messages/*.json"
+      ],
+      "words": [
+        "wording",
+        "copywriting",
+        "ui copy",
+        "microcopy",
+        "rewrite the text",
+        "tone of voice",
+        "headline",
+        "headlines",
+        "translation",
+        "translations",
+        "blog post",
+        "release notes",
+        "email text",
+        "help text"
+      ]
     },
     {
       "name": "docs/documentation-and-adrs",
       "discipline": "documentation",
       "why": "docs and decisions that stay true",
-      "files": ["**/docs/**", "**/README.md", "**/CONTRIBUTING.md", "**/adr/**", "**/adrs/**", "**/decisions/**", "**/ARCHITECTURE.md"],
-      "words": ["documentation", "document the", "readme", "adr", "adrs", "decision record", "architecture diagram", "onboarding guide", "getting started", "changelog", "docs site", "api docs"]
+      "files": [
+        "**/docs/**",
+        "**/README.md",
+        "**/CONTRIBUTING.md",
+        "**/adr/**",
+        "**/adrs/**",
+        "**/decisions/**",
+        "**/ARCHITECTURE.md"
+      ],
+      "words": [
+        "documentation",
+        "document the",
+        "readme",
+        "adr",
+        "adrs",
+        "decision record",
+        "architecture diagram",
+        "onboarding guide",
+        "getting started",
+        "changelog",
+        "docs site",
+        "api docs"
+      ]
     },
     {
       "name": "docs/unslop",
       "discipline": "documentation",
       "why": "take out AI tells from prose",
-      "words": ["unslop", "ai tells", "sounds like ai", "sounds generated"]
+      "words": [
+        "unslop",
+        "ai tells",
+        "sounds like ai",
+        "sounds generated"
+      ]
     },
     {
       "name": "quality/code-simplification",
       "discipline": "quality",
       "why": "same behaviour, easier to read",
-      "words": ["refactor", "refactoring", "simplify", "clean up the code", "code cleanup", "split the file", "too long", "complexity", "duplicated", "duplication", "duplicate code", "tidy", "technical debt", "type errors", "lint errors"]
+      "words": [
+        "refactor",
+        "refactoring",
+        "simplify",
+        "clean up the code",
+        "code cleanup",
+        "split the file",
+        "too long",
+        "complexity",
+        "duplicated",
+        "duplication",
+        "duplicate code",
+        "tidy",
+        "technical debt",
+        "type errors",
+        "lint errors"
+      ]
     },
     {
       "name": "quality/deslop",
       "discipline": "hygiene",
       "why": "take out leftovers nobody asked for",
-      "files": ["**/.editorconfig", "**/CODEOWNERS", "**/dependabot.yml", "**/renovate.json"],
-      "words": ["dead code", "unused", "unused files", "unused code", "leftover", "leftovers", "debug logging", "console.log", "slop", "deslop", "todo comments", "housekeeping", "obsolete", "deprecated", "remove the old"]
+      "files": [
+        "**/.editorconfig",
+        "**/CODEOWNERS",
+        "**/dependabot.yml",
+        "**/renovate.json"
+      ],
+      "words": [
+        "dead code",
+        "unused",
+        "unused files",
+        "unused code",
+        "leftover",
+        "leftovers",
+        "debug logging",
+        "console.log",
+        "slop",
+        "deslop",
+        "todo comments",
+        "housekeeping",
+        "obsolete",
+        "deprecated",
+        "remove the old"
+      ]
     }
   ]
 }
