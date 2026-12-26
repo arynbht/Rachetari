@@ -76,6 +76,11 @@ more to every card).
 
 Run the picked ones in the order of the "Opt-ins" section.
 
+For the checklist, first run `node ${CLAUDE_SKILL_DIR}/website.mjs --dry-run`. When it finds
+a website, or step 1 found one it can't see (such as a Rails or Django site), ask in the
+same question: "Can people open some of these pages without signing in, and should search
+engines find them?" Say what it found. Skip it when `CHECKLIST.md` already has a `web.` line.
+
 ## 4. Seed the backlog
 
 Add the unbuilt items of a spec or roadmap you found, and the failing `CHECKLIST.md` lines
@@ -232,6 +237,12 @@ which also shows the line format. Then fill it:
   catalog's title and check; with trunk, or when branches weren't picked, it is
   `[ ] unchecked:` saying so. On a re-run, replace those lines' text with the new one,
   keeping my stage tag.
+- **Website lines.** From the repo root run `node ${CLAUDE_SKILL_DIR}/website.mjs`. It adds
+  the search-engine and AI-search lines to a repo with a website and nothing to any other.
+  When I said the pages aren't public, run it with `--private` instead; when it's a site the
+  script can't see, with `--public`. With nobody to answer, run it plain, and say in the
+  report that `--private` takes the lines out again. Its lines start unchecked: run the
+  checks you can, and drop one that can't apply with `- n/a:` and its id.
 - **Stages.** Tag each catalog line `· stage:` from the phase-to-stage table at the top of
   `sections.md`, and each starter line `foundation`. The tag is mine to change after that.
 - **Checks.** Every line names its check after `· check:`. The rule, with no middle:

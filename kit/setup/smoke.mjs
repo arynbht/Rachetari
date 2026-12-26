@@ -245,6 +245,29 @@ function setupRepo(kind, root, home) {
   return { lines, fails };
 }
 
+/** A website and a library, each with a new checklist: only the website gets the website lines. */
+function checklistLines(root) {
+  const lines = ["website lines"];
+  const fails = [];
+  const kinds = {
+    website: { name: "site", private: true, dependencies: { astro: "5" } },
+    library: { name: "lib", exports: "./index.js", devDependencies: { typescript: "5" } },
+  };
+  for (const [kind, pkg] of Object.entries(kinds)) {
+    const repo = join(root, `checklist-${kind}`);
+    write(repo, "package.json", `${JSON.stringify(pkg)}\n`);
+    place(join(TEMPLATES, "CHECKLIST.md"), join(repo, "CHECKLIST.md"));
+    const r = sh(process.execPath, [join(HERE, "website.mjs")], repo);
+    const text = readFileSync(join(repo, "CHECKLIST.md"), "utf8");
+    const added = text.match(/`web\./g)?.length ?? 0;
+    const sections = text.match(/^## /gm).length;
+    const ok = r.code === 0 && sections === 15 && (kind === "website" ? added > 0 : added === 0);
+    lines.push(`  ${ok ? "ok  " : "FAIL"} ${kind}: ${added} added, ${sections} sections, exit ${r.code}`);
+    if (!ok) fails.push(`website lines: ${kind}`);
+  }
+  return { lines, fails };
+}
+
 /** Runs the whole smoke test. Returns { ok, ms, lines, root }. */
 export function smoke({ keep = false } = {}) {
   const started = Date.now();
@@ -259,6 +282,9 @@ export function smoke({ keep = false } = {}) {
       lines.push(...r.lines);
       fails.push(...r.fails);
     }
+    const web = checklistLines(root);
+    lines.push(...web.lines);
+    fails.push(...web.fails);
   } finally {
     if (!keep) rmSync(root, { recursive: true, force: true });
   }

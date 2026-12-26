@@ -596,6 +596,8 @@ only because it answers a failing the postmortem measured. Order: 4.19 and 4.20 
   - The CD template (3.5) gains a Coolify target only when a repo deploys to one.
   - Check: `/setup`'s smoke test on a web scratch repo adds the lines; on a library
     scratch repo it adds none.
+  - State: the lines are built (`kit/setup/website.mjs`). Left out: the Claude SEO plugin
+    offer and the Coolify target.
 
 ### Phase 5: Planning from a day document
 
