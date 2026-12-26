@@ -1,3 +1,4 @@
+import { cutFrom } from "./diff-base.js";
 import { seedFastCard } from "./fast-lane.js";
 import type { CardRunInput, OwnerAnswer, PipelineDeps } from "./types.js";
 import {
@@ -20,12 +21,7 @@ export async function openWorktree(
     ? await reopenWorktree(deps.git, repoPath, cardId)
     : undefined;
   if (left) return left;
-  const wt = await createWorktree(
-    deps.git,
-    repoPath,
-    cardId,
-    input.base ?? "develop",
-  );
+  const wt = await createWorktree(deps.git, repoPath, cardId, cutFrom(input));
   if (!wt.ok) return wt;
   const failed = await seedFastCard(deps, input, wt.path);
   return failed ? { ok: false, error: failed } : wt;

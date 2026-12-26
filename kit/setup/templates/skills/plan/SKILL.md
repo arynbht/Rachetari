@@ -49,9 +49,9 @@ Day doc: $ARGUMENTS
 
    Plan the whole document in one go, however long it is: the run carries on through
    every approved card. The budget is my reading, so only cards that end in a pull request
-   count (a migration, or every card with `deliver: "pr"`). A run refuses a card on any
-   other risk path, and what needs it, so keep risky files in as few cards as you can and
-   tell me which cards those are. A must over it stays in the
+   count (a risk path, or every card with `deliver: "pr"`), so keep risky files in as few
+   cards as you can. A run refuses a card that changes `.claude/`, `CLAUDE.md`, `AGENTS.md`
+   or `rachetari.json`, and stops one that needs a new package: tell me which those are. A must over it stays in the
    plan, approved with the rest, and the next run starts it.
 3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
    (must, should, could) and an estimate of lines changed. List the questions that would
@@ -87,7 +87,8 @@ Day doc: $ARGUMENTS
      from `riskPaths`: `needs-you` if any file matches, else `low`.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" look`, only when a card that wasn't cut is
      `"ui": true`. On `missing` or `unfilled`, do "Choosing a look" below before `render`.
-     On `ready`, the UI cards build to `DESIGN.md` as it is.
+     Do it on `ready` too when the day document asks for a new or better look; otherwise
+     the UI cards build to `DESIGN.md` as it is.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`: writes the plan page.
    Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
 5. Write the page to `days/<date>-plan.md`. Write each kept and later card in format v2 (the

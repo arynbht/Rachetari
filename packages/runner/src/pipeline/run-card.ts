@@ -29,7 +29,7 @@ import {
   sizedReviewer,
 } from "./fast-lane.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
-import { diffBase } from "./diff-base.js";
+import { cutFrom, diffBase } from "./diff-base.js";
 import { mergeBaseIn } from "./integrate.js";
 import { markCardDone } from "./mark-done.js";
 import { describeFinding, prBody } from "./pr-body.js";
@@ -103,7 +103,7 @@ const defaultReadRole =
  * reviewer bound to the commit -> (on a block, one review fix round, then a fresh
  * reviewer) -> merge the base in, and re-check unless nothing changed -> deliver: a
  * needs-you card (or any card with `deliver: "pr"`, or any card on a base that is not the
- * integration branch) opens a PR, a low card merges --no-ff and pushes. Never throws for
+ * integration branch, or built on an unmerged one) opens a PR, a low card merges --no-ff and pushes. Never throws for
  * an expected failure; the outcome says why.
  */
 export async function runCard(
@@ -199,7 +199,8 @@ function openSession(
   const agents: AgentResult[] = [];
   const fixRoundKinds: FixRoundKind[] = [];
   const notes: string[] = [];
-  const base = input.base ?? "develop";
+  const target = input.base ?? "develop";
+  const base = cutFrom(input);
   const integration = input.config.integration ?? REPUSH_BRANCH;
   const platform = input.platform ?? process.platform;
   const { path: cwd, branch } = wt;
@@ -399,11 +400,9 @@ function openSession(
 
   const deliver = async (reviewedSha: string): Promise<Outcome> => {
     const { deliver: how } = input;
-    const byPr = opensPr(
-      { integration, ...(how && { deliver: how }) },
-      base,
-      gate,
-    );
+    const byPr =
+      input.stackedOn !== undefined ||
+      opensPr({ integration, ...(how && { deliver: how }) }, target, gate);
     const conflict = await turns.git(() =>
       mergeBaseIn(deps.git, { cwd, base, ontoLocal: !byPr }),
     );
@@ -425,10 +424,16 @@ function openSession(
         openPullRequest(deps, {
           cwd,
           branch,
-          base,
+          base: target,
           title: `card ${input.cardId}${about ? `: ${about}` : ""}`,
           body: prBody(
-            { cardPath: input.cardPath, gate, base },
+            {
+              cardPath: input.cardPath,
+              gate,
+              base,
+              branch,
+              on: input.stackedOn,
+            },
             reviewedSha,
             fixRoundKinds,
             notes,

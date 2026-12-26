@@ -42,16 +42,18 @@ Merge that branch into `develop`, and push `develop`.
    - a terminal in the project: `rachetari run` shows the plan, `rachetari run --go`
      starts it.
 4. Leave it. Low-risk cards merge into `develop` after their checks and a review. One
-   with a migration opens a pull request for you. A card on another risk path (packages,
-   CI, sign-in, personal data) is held: build it with Claude in a session. The run
-   carries on through every approved card, so one long document is one run. It leaves
+   on a risk path (sign-in, personal data, CI, packages, migrations) is built and reviewed
+   too, then opens a pull request for you. A card that adds a package, or changes how the
+   agents work (`.claude/`, `CLAUDE.md`, `rachetari.json`), is held: do it with Claude in a
+   session. The run carries on through every approved card, so one long document is one run. It leaves
    cards for the next run only when the open pull requests reach your `reviewBudget`, and
    it stops when three cards in a row fail.
 5. Come back to what needs you, on Now or with `rachetari status`:
    - **a question**: answer it on Now, then **Resume the run**. In a terminal, write after
      `Answer:` in `.rachetari/questions.md`, then `rachetari run --resume --go`;
    - **a pull request**: read it and merge it yourself, with any of GitHub's merge
-     buttons. Until then a new run leaves that card alone;
+     buttons. If it says to merge another one first, do that. Until then a new run
+     leaves that card alone;
    - **a held card**: Now says why. If only the push or the pull request failed, fix that
      and resume: nothing is built twice.
 6. `rachetari clean` lists the branches and folders that finished work left behind;

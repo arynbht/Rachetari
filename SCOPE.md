@@ -120,9 +120,10 @@ get a review packet per card and a digest.
 - Only cards from a plan I approved, each with runnable checks for every criterion, files
   in scope, out of scope, its assumptions, and no open question.
 - A card that touches a risk path (auth, personal data, migrations, contracts, CI or agent
-  config, dependencies) is `needs-you`. It never merges unattended. A migration the card
-  names is written and the card ends as a PR for me; the other risk paths stop the card
-  for my answer (evaluation 2026-12-21, change 3).
+  config, dependencies) is `needs-you`. It never merges unattended. It is built and
+  reviewed, then ends as a PR for me (owner, 2026-12-26). A risky file the card doesn't name
+  stops it, and so does a new package. A run never builds a card that changes what steers
+  the agents (`.claude/`, `CLAUDE.md`, `AGENTS.md`, `rachetari.json`).
 - For a fix or feature card, the card names the new tests, and they must fail on the base.
 
 **Per card**
@@ -152,6 +153,9 @@ get a review packet per card and a digest.
   (owner, 2026-12-26). Only a card that ends in a pull request counts. When the open pull
   requests reach my budget, the cards that would add one wait for the next run and the
   rest go on.
+- **A card doesn't wait for me to merge the one it needs** (4.17; owner, 2026-12-26). It is
+  built on that card's branch and ends as a pull request too, which says what to merge
+  first. A card on a held one still waits.
 - **A run ends when three cards in a row fail** for a reason of their own, since the next
   would likely fail too. Questions for me don't count.
 - **Width.** Lanes by default: as many as the machine's slots allow, at most 3, for cards

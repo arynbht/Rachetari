@@ -88,7 +88,7 @@ export interface DiffFinding {
   path: string;
   detail: string;
   /**
-   * A migration the card's Files in scope name: the owner approved it with the card, so
+   * A risky file the card's Files in scope name: the owner approved it with the card, so
    * it is no stop. The card is delivered as a PR that names it.
    */
   forOwner?: true;
@@ -108,7 +108,7 @@ export interface ChecksReport {
   runs: CheckRun[];
   /** Diff detectors that mean stop and ask (everything but out-of-scope and forOwner). */
   stopAndAsk: DiffFinding[];
-  /** Findings the card planned (a migration in scope): delivered as a PR naming them. */
+  /** Findings the card planned (risky files it names): delivered as a PR naming them. */
   forOwner: DiffFinding[];
   /** Changed files outside Files in scope (evidence folders never count). */
   outOfScope: DiffFinding[];
@@ -219,6 +219,12 @@ export interface OwnerAnswer {
   answer: string;
 }
 
+/** The unmerged card a card is built on, and its pull request. */
+export interface StackedOn {
+  branch: string;
+  url: string;
+}
+
 export interface CardRunInput {
   repoPath: string;
   cardId: string;
@@ -257,6 +263,11 @@ export interface CardRunInput {
    * never merged into: every card on it is delivered as a PR.
    */
   base?: string;
+  /**
+   * Set when a card this one needs is still a pull request: this one is cut from that
+   * branch and measured against it, and always ends as a pull request into `base`.
+   */
+  stackedOn?: StackedOn;
   /** `pr`: a reviewed low card opens a PR instead of merging. Default `merge`. */
   deliver?: "merge" | "pr";
   maxTurns?: { builder: number; reviewer: number };

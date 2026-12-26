@@ -127,10 +127,10 @@ describe("sizeCheck", () => {
   });
   it("counts only the cards I read, so a long plan that merges by itself is one run", () => {
     const cards = Array.from({ length: 24 }, (_, i) => card(`T-${i + 1}`));
-    cards[3] = card("T-4", { files: ["db/migrations/1.sql"] });
-    cards[4] = card("T-5", { files: ["src/auth/x.ts"] }); // refused by the run: nothing to read
+    cards[3] = card("T-4", { files: ["src/auth/x.ts"] });
+    cards[4] = card("T-5", { files: [".claude/agents/b.md"] }); // refused by the run: nothing to read
     const budget = { lines: 1500, cards: 5 };
-    const plan = { cards, riskPaths: { ...riskPaths, migrations: ["**/migrations/**"] } };
+    const plan = { cards, riskPaths: { ...riskPaths, ci: [".claude/**"] } };
     const r = sizeCheck(cards, budget, readByMe(plan));
     expect(r).toMatchObject({ toRead: 1, lines: 100, later: [], cut: [] });
     expect(r.kept).toHaveLength(24);
@@ -223,7 +223,7 @@ describe("renderCard", () => {
 describe("renderPlan and the CLI", () => {
   const plan = {
     date: "2026-12-09",
-    budget: { lines: 150, cards: 5, minutes: 10 },
+    budget: { lines: 250, cards: 5, minutes: 10 },
     deliver: "pr",
     riskPaths,
     cards: [
@@ -235,11 +235,16 @@ describe("renderPlan and the CLI", () => {
   };
   it("shows the estimate, the cut, the questions and the risk", () => {
     const page = renderPlan(plan);
-    expect(page).toContain("100 of 150 lines");
-    expect(page).toContain("about 7 of 10 min");
+    expect(page).toContain("200 of 250 lines");
+    expect(page).toContain("about 8 of 10 min");
     expect(page).toContain("2 card(s); 0 merge by themselves.");
-    expect(page).toMatch(/The run won't build these .* in a session: T-0002\./);
-    expect(page).toContain("- T-0003 (could, 100 lines): over the 150-line budget (200).");
+    expect(page).toContain("You merge these (risk path): T-0002.");
+    expect(page).not.toContain("won't build");
+    const steering = [card("T-0001", { files: ["CLAUDE.md"] }), card("T-0002", { dependsOn: ["T-0001"] })];
+    expect(renderPlan({ ...plan, riskPaths: { ci: ["CLAUDE.md"] }, cards: steering })).toMatch(
+      /The run won't build these .* in a session: T-0001, T-0002\./,
+    );
+    expect(page).toContain("- T-0003 (could, 100 lines): over the 250-line budget (300).");
     expect(page).toContain("T-0002: Which provider? Recommended: none.");
     expect(page).toContain("A is stable.");
   });
@@ -312,7 +317,13 @@ describe("a look before UI cards", () => {
     });
     // T-0003 was cut to fit, so with T-0002 held back no screen is built.
     expect(approve(dir, "go except T-2").ok).toBe(true);
-    expect(approve(repo("Warm paper, one red.\n"), "go").ok).toBe(true);
+    const { questions, ...unasked } = plan;
+    const ready = repo("Warm paper, one red.\n");
+    // It has a look, and the plan asks for a new one all the same.
+    expect(questions).toHaveLength(1);
+    expect(approve(ready, "go").ok).toBe(false);
+    writeFileSync(join(ready, "plan.json"), JSON.stringify(unasked));
+    expect(approve(ready, "go").ok).toBe(true);
   });
 
   it("asks on the plan page how to answer", () => {
