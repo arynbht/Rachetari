@@ -3,7 +3,7 @@
 The present state of Rachetari, for whoever picks up next on any machine. Rewrite it;
 don't append. History lives in git and `DECISIONS.md`. See `docs/pstack-lessons.md` §1.
 
-Last written: 2026-12-26, cloud session, branch `claude/all-together`.
+Last written: 2026-12-26, cloud session, branch `claude/looks-tried`.
 
 ## Capsule
 
@@ -28,18 +28,26 @@ Last written: 2026-12-26, cloud session, branch `claude/all-together`.
   minutes for $2.32, with a stand-in for GitHub.
 - Checks: vitest 1236 passed, 3 skipped; the shell's 92 tests in the real app on Linux; types, lint, format
   and boundaries clean.
+- Three draft PRs on top of it, which merge with each other in any order (combined: 1280
+  tests pass): `claude/monorepo-links` (#149, a card in a workspace is checked against its
+  own packages), `claude/stranger-wider` (#150, Firebase, and limits on codes, sign-up and
+  messages) and `claude/looks-tried` (what the trial below turned up).
+- The looks and website steps, tried with a real agent on a small made-up site: `/setup`
+  added its 14 website lines; `/plan` drew three different looks, refused a bare "go", and
+  wrote the picked one into `DESIGN.md`; three cards were built to it and merged in 188
+  seconds for $1.47. Found and fixed: the installer left out the design skills, the CI file
+  failed with no lockfile, and `/plan` wrote screenshot checks no builder can run.
 - UNTESTED: Windows for all of it; the scans on real GitHub; the stranger test on a real
-  public site; the looks and website steps with a real agent; a risky or stacked card on
-  GitHub itself.
+  public site or a real Firebase project; a risky or stacked card on GitHub itself.
 
 ## Threads
 
-- [open PRs] The one above. #145 to #147 stay open for reading.
+- [open PRs] The four above. #145 to #147 stay open for reading.
 - [waiting on owner] Packaging: Electron and Playwright out of the root install, a
   published `rachetari` command, one card store, the judge on `claude -p`.
 - [waiting on owner] 34 merged branches on origin to delete: this session may not (HTTP
   403). `rachetari clean` finds the 17 that aren't `refit/*`, which it protects.
-- [queued] Four items in `BACKLOG.md`, "Next up".
+- [queued] Two items (once #149 and #150 are in) in `BACKLOG.md`, "Next up".
 
 ## Owner's open calls
 
@@ -77,5 +85,5 @@ Last written: 2026-12-26, cloud session, branch `claude/all-together`.
 
 ## Next move
 
-Merge `claude/all-together`, then run `node install.mjs` in the checkout. Then give `/plan`
+Merge `claude/all-together`, then the three on top of it, then run `node install.mjs` in the checkout. Then give `/plan`
 one real document and start the run.

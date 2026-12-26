@@ -22,8 +22,8 @@
 //                 "ui": true }],                                 // it adds or redesigns a screen
 //     "questions": [{ "card": "T-0101", "text": "...", "recommended": "..." }] }
 // The question that picks a look has "card": "look".
-// Exit: 0 ok; 1 the plan needs attention (a card over its limits) or the
-// reply is not understood; 2 bad arguments.
+// Exit: 0 ok; 1 the plan needs attention (a card over its limits, or a check only an eye
+// can make) or the reply is not understood; 2 bad arguments.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -116,6 +116,20 @@ function overLimits(cards) {
   return out;
 }
 
+/** At the pace the budget implies; null when it names no pace. */
+const readingMinutes = (lines, budget) =>
+  budget.lines && budget.minutes ? Math.ceil(lines / (budget.lines / budget.minutes)) : null;
+
+const BY_EYE = /\bscreenshots? of\b|\bby eye\b/i;
+
+/** Criteria a builder can't check: it has no browser, and nobody watches the run. */
+const checkedByEye = (cards) =>
+  cards.flatMap((c) =>
+    (c.criteria ?? [])
+      .filter((k) => BY_EYE.test(k.check ?? ""))
+      .map((k) => ({ id: c.id, text: k.text })),
+  );
+
 /** The groups of the risk paths a card touches. */
 const riskGroups = (plan, card) =>
   riskTier(card.files ?? [], plan.riskPaths).hits.map((h) => h.group);
@@ -189,16 +203,17 @@ export function sizeCheck(cards, budget = {}, reads = () => true) {
     }
   }
   const tooBig = overLimits(cards);
-  const perMinute = budget.lines && budget.minutes ? budget.lines / budget.minutes : null;
+  const byEye = checkedByEye(cards);
   return {
     kept: cards.filter((c) => kept.has(c.id)).map((c) => c.id),
     later,
     cut,
     tooBig,
+    byEye,
     lines,
     toRead,
-    minutes: perMinute ? Math.ceil(lines / perMinute) : null,
-    ok: tooBig.length === 0,
+    minutes: readingMinutes(lines, budget),
+    ok: tooBig.length === 0 && byEye.length === 0,
   };
 }
 
@@ -427,6 +442,7 @@ export function renderPlan(plan) {
     "",
     ...reasonLines(size.cut),
     ...size.tooBig.flatMap((c) => [`Too big, split: ${c.id} (${c.why}).`, ""]),
+    ...size.byEye.flatMap((c) => [`Not a check a run can make, on ${c.id}: ${c.text}`, ""]),
     "## Cards",
     "",
     ...cardLines(kept, tiers),

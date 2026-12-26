@@ -34,7 +34,10 @@ Day doc: $ARGUMENTS
 2. Split the outcome into cards, "Must" first. Each card has at most 10 files, at most 5
    criteria and about 300 lines or fewer, and every criterion has a check that can be
    run. The runner runs lint, typecheck and the tests on every card, so don't write a
-   criterion that only says they pass; name what they don't cover, such as a build. Before
+   criterion that only says they pass; name what they don't cover, such as a build. The
+   builder has no browser and starts no server of its own, so every check is a test or a
+   command it can run, never a screenshot or a comparison by eye. What only an eye can
+   judge isn't a criterion: list it for me in step 7. Before
    you fix a card's files, search the tests for ones that record the output it changes
    (snapshots, digests, golden files, exact counts) and put those in its files too: the
    runner stops a card that needs a file you left out. Prefer a vertical slice (migration,
@@ -51,8 +54,8 @@ Day doc: $ARGUMENTS
    every approved card. The budget is my reading, so only cards that end in a pull request
    count (a risk path, or every card with `deliver: "pr"`), so keep risky files in as few
    cards as you can. A run refuses a card that changes `.claude/`, `CLAUDE.md`, `AGENTS.md`
-   or `rachetari.json`, and stops one that needs a new package: tell me which those are. A must over it stays in the
-   plan, approved with the rest, and the next run starts it.
+   or `rachetari.json`, and stops one that needs a new package: tell me which those are. A must over the budget stays in
+   the plan, approved with the rest, and the next run starts it.
 3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
    (must, should, could) and an estimate of lines changed. List the questions that would
    change a card, each with a recommended answer, and put them all in one batch, not one
@@ -82,7 +85,8 @@ Day doc: $ARGUMENTS
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards I read to
      the budget. It cuts could, then should, and any card that depends on a cut one, and
      lists what it cut. A must that does not fit is under `later`. It flags a card over
-     the limits (split it).
+     the limits (split it), and under `byEye` a check no run can make (make it a test, or
+     move it to step 7's list).
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" tier <plan.json>`: sets each card's risk tier
      from `riskPaths`: `needs-you` if any file matches, else `low`.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" look`, only when a card that wasn't cut is
@@ -107,7 +111,9 @@ Day doc: $ARGUMENTS
    won't start over uncommitted files. Never push it: the runner does. On another branch,
    don't switch; say that the cards have to reach the integration branch first.
    End with how to start: "Start a run" on the shell's Now, or `rachetari run` to see the
-   plan and `rachetari run --go` to start it. Don't start it yourself.
+   plan and `rachetari run --go` to start it. Don't start it yourself. When a card changes
+   a screen, add what to look at after the run: each page, at phone and desktop width, and
+   what should be true of it.
 
 ## Choosing a look
 

@@ -152,6 +152,17 @@ describe("sizeCheck", () => {
     expect(r.tooBig).toEqual([{ id: "T-1", why: "11 files, 6 criteria, 301 lines" }]);
     expect(r.ok).toBe(false);
   });
+  it("flags a check that takes an eye, which no run has", () => {
+    const criteria = [
+      { text: "/book links home", check: "`npm test`: test/book.test.js follows it" },
+      { text: "it saves its pictures", check: "`npm run shots` writes 3 screenshots" },
+      { text: "fits a phone", check: "`npm run dev`, then full-page screenshots of /book" },
+      { text: "follows DESIGN.md", check: "compared by eye with /" },
+    ];
+    const r = sizeCheck([card("T-1", { criteria })]);
+    expect(r.byEye.map((c) => c.text)).toEqual(["fits a phone", "follows DESIGN.md"]);
+    expect(r.ok).toBe(false);
+  });
 });
 
 describe("parseApproval", () => {
