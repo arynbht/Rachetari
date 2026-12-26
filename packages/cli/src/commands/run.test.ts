@@ -336,7 +336,7 @@ describe("rachetari run, deliver and review", () => {
     const t = setup({ rj: { ...RJ, review: undefined, deliver: "pr" } });
     expect(await t.run()).toBe(0);
     expect(text(t.out)).toContain(
-      "review: at the end (build and pre-check every card first); low cards: open a PR",
+      "review: each card as soon as it is built; low cards: open a PR",
     );
   });
   it("refuses an unknown deliver or review value", async () => {
