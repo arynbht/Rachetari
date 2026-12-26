@@ -35,6 +35,7 @@ const FAKE_KEY = ["sk", "live", "x".repeat(24)].join("_");
 const FAKE_HASH = `$2b$10$${"a".repeat(53)}`;
 
 const LIMIT = 8;
+const FIRESTORE = "/v1/projects/demo-practice/databases/(default)/documents";
 
 interface Ctx {
   req: IncomingMessage;
@@ -73,6 +74,9 @@ const freshState = () => ({
   sessions: new Map<string, string>(),
   events: new Set<string>(),
   wrongPasswords: 0,
+  wrongCodes: 0,
+  signUps: 0,
+  messages: 0,
   chats: 0,
 });
 type State = ReturnType<typeof freshState>;
@@ -138,6 +142,15 @@ function openRoutes(state: State): Record<string, Handler> {
     "GET /rest/v1/orders": (c) => send(c, 200, [state.order]),
     "POST /storage/v1/object/list/receipts": (c) =>
       send(c, 200, [{ name: "ada.pdf" }]),
+    [`GET ${FIRESTORE}/orders`]: (c) =>
+      send(c, 200, { documents: [{ name: "orders/1", fields: {} }] }),
+    "GET /orders.json": (c) => send(c, 200, { "order-1": true }),
+    "GET /v0/b/demo-practice.appspot.com/o": (c) =>
+      send(c, 200, { prefixes: [], items: [{ name: "ada.pdf" }] }),
+    "POST /api/send-code": (c) => send(c, 200, { ok: true }),
+    "POST /api/verify-code": (c) => send(c, 400, { error: "Wrong code" }),
+    "POST /api/sign-up": (c) => send(c, 201, { ok: true }),
+    "POST /api/forgot-password": (c) => send(c, 200, { ok: true }),
     "POST /api/chat": (c) => send(c, 200, { reply: "hello" }),
   };
 }
@@ -204,6 +217,29 @@ function closedRoutes(state: State): Record<string, Handler> {
       send(c, 401, { message: "permission denied" }),
     "POST /storage/v1/object/list/receipts": (c) =>
       send(c, 403, { message: "permission denied" }),
+    [`GET ${FIRESTORE}/orders`]: (c) =>
+      send(c, 403, { error: { code: 403, status: "PERMISSION_DENIED" } }),
+    "GET /orders.json": (c) => send(c, 401, { error: "Permission denied" }),
+    "GET /v0/b/demo-practice.appspot.com/o": (c) =>
+      send(c, 403, { error: { code: 403, message: "Permission denied." } }),
+    "POST /api/send-code": (c) => send(c, 200, { ok: true }),
+    "POST /api/verify-code": (c) => {
+      state.wrongCodes += 1;
+      send(c, 400, {
+        error:
+          state.wrongCodes > LIMIT ? "This code has expired" : "Wrong code",
+      });
+    },
+    "POST /api/sign-up": (c) => {
+      state.signUps += 1;
+      if (state.signUps > LIMIT) return send(c, 429, { error: "Slow down" });
+      send(c, 201, { ok: true });
+    },
+    "POST /api/forgot-password": (c) => {
+      state.messages += 1;
+      if (state.messages > LIMIT) return send(c, 429, { error: "Slow down" });
+      send(c, 200, { ok: true });
+    },
     "POST /api/chat": (c) => {
       if (!c.user) return send(c, 401, { error: "Sign in first" });
       state.chats += 1;
@@ -277,6 +313,12 @@ export async function startPracticeApp(
   };
 }
 
+/** Google's own variables for its emulators: the practice app answers in their place. */
+export const emulatorEnv = (url: string): string =>
+  ["FIRESTORE", "FIREBASE_DATABASE", "FIREBASE_STORAGE"]
+    .map((name) => `${name}_EMULATOR_HOST=${new URL(url).host}\n`)
+    .join("");
+
 /** The stranger.json both apps are tested with. */
 export const practiceConfig = (url: string) => ({
   url,
@@ -323,6 +365,33 @@ export const practiceConfig = (url: string) => ({
     tables: ["orders"],
     buckets: ["receipts"],
   },
+  firebase: {
+    projectId: "demo-practice",
+    databaseURL: "https://demo-practice-default-rtdb.firebaseio.com",
+    collections: ["orders"],
+    paths: ["/orders"],
+    buckets: ["demo-practice.appspot.com"],
+  },
+  codes: [
+    {
+      request: "POST /api/verify-code",
+      json: { email: "$STRANGER_A_EMAIL", code: "123456" },
+      askFirst: {
+        request: "POST /api/send-code",
+        json: { email: "$STRANGER_A_EMAIL" },
+      },
+    },
+  ],
+  signUp: {
+    request: "POST /api/sign-up",
+    json: { email: "me+$UNIQUE@example.test" },
+  },
+  messages: [
+    {
+      request: "POST /api/forgot-password",
+      json: { email: "$STRANGER_A_EMAIL" },
+    },
+  ],
   ai: { request: "POST /api/chat", json: { message: "hi" } },
   pages: ["/", "/trap"],
   keyboardPath: [

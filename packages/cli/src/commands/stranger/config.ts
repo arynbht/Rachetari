@@ -52,6 +52,24 @@ export interface Supabase {
   publicBuckets?: string[];
 }
 
+/** The parts of the web config that say where the data is. Its key opens nothing. */
+export interface Firebase {
+  projectId: string;
+  databaseURL?: string;
+  collections?: string[];
+  publicCollections?: string[];
+  /** Parts of the Realtime Database, such as `/orders`. */
+  paths?: string[];
+  publicPaths?: string[];
+  buckets?: string[];
+  publicBuckets?: string[];
+}
+
+export interface CodeCheck extends RequestSpec {
+  /** Sends a code to an address of the owner's, so there is one to guess. */
+  askFirst?: RequestSpec;
+}
+
 export interface KeyboardPage {
   page: string;
   as?: "a" | "b";
@@ -76,6 +94,10 @@ export interface StrangerConfig {
   admin?: Address[];
   payments?: Payment[];
   supabase?: Supabase;
+  firebase?: Firebase;
+  codes?: CodeCheck[];
+  signUp?: RequestSpec;
+  messages?: RequestSpec[];
   ai?: RequestSpec & { times?: number };
   pages?: KeyboardPage[];
   keyboardPath?: PathStep[];
@@ -93,6 +115,10 @@ const SECTIONS: readonly string[] = [
   "admin",
   "payments",
   "supabase",
+  "firebase",
+  "codes",
+  "signUp",
+  "messages",
   "ai",
   "pages",
   "keyboardPath",
@@ -142,6 +168,36 @@ function requestProblems(spec: unknown, at: string): string[] {
     writtenSecrets(spec[k], `${at}.${k}`),
   );
 }
+
+const OWN_ADDRESS = /^[^\s@$]+\+\$UNIQUE@/;
+
+/** A made-up word in an address would write to a stranger; after a plus it is still yours. */
+function recipientProblems(value: unknown, at: string): string[] {
+  if (typeof value === "string")
+    return value.includes("$UNIQUE") &&
+      value.includes("@") &&
+      !OWN_ADDRESS.test(value)
+      ? [
+          `${at} would write to addresses that may not be yours. Give one address of your own, or "you+$UNIQUE@your.domain"`,
+        ]
+      : [];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([k, v]) =>
+    recipientProblems(v, `${at}.${k}`),
+  );
+}
+
+const messageProblems = (spec: unknown, at: string): string[] => [
+  ...requestProblems(spec, at),
+  ...recipientProblems(spec, at),
+];
+
+const codeProblems = (spec: unknown, at: string): string[] => [
+  ...requestProblems(spec, at),
+  ...(isObject(spec) && spec["askFirst"] !== undefined
+    ? messageProblems(spec["askFirst"], `${at}.askFirst`)
+    : []),
+];
 
 function accountProblems(account: unknown, at: string): string[] {
   const signIn = isObject(account) ? account["signIn"] : undefined;
@@ -210,7 +266,7 @@ function shapeProblems(raw: Json): string[] {
   const accounts = isObject(raw["accounts"]) ? raw["accounts"] : {};
   const optional = (key: string) =>
     raw[key] === undefined ? [] : requestProblems(raw[key], key);
-  const supabase = raw["supabase"];
+  const { supabase, firebase, signUp } = raw;
   const start = raw["start"];
   return [
     ...Object.keys(raw)
@@ -223,6 +279,9 @@ function shapeProblems(raw: Json): string[] {
     ),
     ...optional("signOut"),
     ...optional("ai"),
+    ...(signUp === undefined ? [] : messageProblems(signUp, "signUp")),
+    ...listProblems(raw["codes"], "codes", codeProblems),
+    ...listProblems(raw["messages"], "messages", messageProblems),
     ...listProblems(raw["payments"], "payments", paymentProblems),
     ...listProblems(raw["records"], "records", (r, at) =>
       isObject(r) && r["change"] !== undefined
@@ -239,6 +298,10 @@ function shapeProblems(raw: Json): string[] {
     (isObject(supabase) && isText(supabase["url"]) && isText(supabase["key"]))
       ? []
       : ['supabase needs "url" and "key"']),
+    ...(firebase === undefined ||
+    (isObject(firebase) && isText(firebase["projectId"]))
+      ? []
+      : ['firebase needs a "projectId"']),
   ];
 }
 

@@ -65,7 +65,7 @@ function addStrangerCommand(program: Command): void {
     )
     .option(
       "--i-own-this <host>",
-      "a public address you own and want tested; repeat it for each host",
+      "a public address or Firebase project you own and want tested; repeat it for each",
       addTo,
       [],
     )

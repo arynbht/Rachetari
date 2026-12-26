@@ -103,7 +103,7 @@ function whyNot(e: unknown, url: URL): string {
 function refuseUnsafe(rules: HostRules, req: Send, method: string): void {
   const { url } = req;
   if (method === "DELETE") throw new CantTry("this test never deletes.");
-  if (!mayTouch(rules, url)) throw new CantTry(`${needsOwnership(url.host)}.`);
+  if (!mayTouch(rules, url)) throw new CantTry(`${needsOwnership(url)}.`);
   const changes = req.changes ?? !["GET", "HEAD", "OPTIONS"].includes(method);
   if (changes && !mayWrite(rules, url))
     throw new CantTry(needsWrites(rules, url));

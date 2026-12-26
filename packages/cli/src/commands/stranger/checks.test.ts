@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { openTables } from "./checks/database.js";
+import { openStorage, openTables } from "./checks/database.js";
 import type { Check } from "./checks/check.js";
 import { otherPeoplesRecords, withoutSigningIn } from "./checks/access.js";
 import { fakePayment } from "./checks/payment.js";
-import { spendMoney } from "./checks/rate.js";
+import {
+  manyCodes,
+  manyMessages,
+  manySignUps,
+  spendMoney,
+} from "./checks/rate.js";
 import { headers, transport } from "./checks/transport.js";
 import { secretsIn } from "./checks/served-scripts.js";
 import { createClient } from "./client.js";
-import type { StrangerConfig } from "./config.js";
+import { parseConfig, type StrangerConfig } from "./config.js";
 import { createContext } from "./context.js";
-import { hostRules, isPrivateHost } from "./hosts.js";
+import { hostRules, isPrivateHost, liveDatabase } from "./hosts.js";
 import { settle } from "./outcome.js";
 
 type Site = (url: URL, init: RequestInit) => Response;
@@ -22,15 +27,22 @@ async function run(
   check: Check,
   base: string,
   site: Site,
-  { allowWrites = false, config = {} as StrangerConfig, limit = 100 } = {},
+  {
+    allowWrites = false,
+    config = {} as StrangerConfig,
+    limit = 100,
+    owned = [] as string[],
+  } = {},
 ) {
   const asked: string[] = [];
+  const bodies: string[] = [];
   const url = new URL(base);
   const client = createClient(
-    hostRules([url.host], allowWrites),
+    hostRules([url.host, ...owned], allowWrites),
     (input, init = {}) => {
       const at = new URL(String(input));
       asked.push(`${init.method} ${at.href}`);
+      if (typeof init.body === "string") bodies.push(init.body);
       return Promise.resolve(site(at, init));
     },
     limit,
@@ -42,7 +54,11 @@ async function run(
     client,
     browser: () => Promise.reject(new Error("no browser in this test")),
   });
-  return { ...settle(check.id, check.title, await check.run(ctx)), asked };
+  return {
+    ...settle(check.id, check.title, await check.run(ctx)),
+    asked,
+    bodies,
+  };
 }
 
 const page = (init: ResponseInit = {}) => new Response("<p>hi</p>", init);
@@ -218,6 +234,396 @@ describe("a database table that shows a stranger nothing", () => {
     const { result, what } = await run(openTables, base, site([]), { config });
     expect(result).toBe("unproven");
     expect(what).toContain("may just be empty");
+  });
+});
+
+describe("a Firebase project", () => {
+  const base = "http://localhost";
+  const project = "my-shop";
+  const rtdb = "https://my-shop-default-rtdb.firebaseio.com";
+  const owned = [project, new URL(rtdb).host];
+  const tokenOf = (who: string, aud = project) =>
+    [
+      { alg: "RS256" },
+      { iss: `https://securetoken.google.com/${aud}`, aud, sub: who },
+      {},
+    ]
+      .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+      .join(".");
+  const askedBy = (url: URL, init: RequestInit): string | undefined => {
+    const token =
+      url.searchParams.get("auth") ??
+      headersOf(init).get("authorization")?.split(" ")[1];
+    return ["a", "b"].find((who) => token === tokenOf(who));
+  };
+  const firebase = {
+    projectId: project,
+    databaseURL: rtdb,
+    collections: ["orders"],
+    paths: ["/orders"],
+    buckets: ["my-shop.appspot.com"],
+  };
+  const accounts = {
+    a: { signIn: { request: "POST /in/a" } },
+    b: { signIn: { request: "POST /in/b" } },
+  };
+
+  type Data = "rows" | "nothing" | "refused";
+  /** Answers as Google's three services do, depending on who asks. */
+  const site =
+    (sees: (who: string | undefined) => Data): Site =>
+    (url, init) => {
+      if (url.pathname.startsWith("/in/"))
+        return Response.json({ idToken: tokenOf(url.pathname.slice(4)) });
+      const data = sees(askedBy(url, init));
+      switch (url.host) {
+        case "firestore.googleapis.com":
+          return data === "refused"
+            ? Response.json(
+                { error: { code: 403, status: "PERMISSION_DENIED" } },
+                { status: 403 },
+              )
+            : Response.json(
+                data === "rows" ? { documents: [{ name: "orders/1" }] } : {},
+              );
+        case new URL(rtdb).host:
+          return data === "refused"
+            ? Response.json({ error: "Permission denied" }, { status: 401 })
+            : Response.json(data === "rows" ? { "order-1": true } : null);
+        case "firebasestorage.googleapis.com":
+          return data === "refused"
+            ? Response.json({ error: { code: 403 } }, { status: 403 })
+            : Response.json({
+                prefixes: [],
+                items: data === "rows" ? [{ name: "ada.pdf" }] : [],
+              });
+        default:
+          return new Response("no", { status: 404 });
+      }
+    };
+  const { databaseURL, paths, ...firestoreOnly } = firebase;
+  const realtime = { projectId: project, databaseURL, paths };
+  const kinds: [string, Check, StrangerConfig["firebase"], string][] = [
+    ["a Firestore collection", openTables, firestoreOnly, "documents/orders"],
+    [
+      "the Realtime Database",
+      openTables,
+      realtime,
+      `${databaseURL}${paths[0]}.json?shallow=true`,
+    ],
+    ["a storage bucket", openStorage, firebase, "/v0/b/my-shop.appspot.com/o"],
+  ];
+
+  describe.each(kinds)("%s", (_name, check, part, address) => {
+    const config = { firebase: part, accounts } as StrangerConfig;
+    const tried = (sees: (who: string | undefined) => Data) =>
+      run(check, base, site(sees), { config, owned });
+
+    it("is broken into when it shows a stranger something", async () => {
+      const { result, repeat } = await tried(() => "rows");
+      expect(result).toBe("broke in");
+      expect(repeat.join()).toContain(address);
+    });
+
+    it("is held when its rules refuse", async () => {
+      const { result } = await tried(() => "refused");
+      expect(result).toBe("held");
+    });
+
+    it("is unproven while it may just be empty", async () => {
+      const { result, what } = await tried(() => "nothing");
+      expect(result).toBe("unproven");
+      expect(what).toContain("may just be empty");
+    });
+
+    it("is held once account A does see something there", async () => {
+      const seen = await tried((who) => (who === "a" ? "rows" : "nothing"));
+      expect(seen.result).toBe("held");
+      expect(JSON.stringify(seen.repeat)).not.toContain(tokenOf("a"));
+    });
+  });
+
+  it("does not take a blocked key or a service that is off for a refusal", async () => {
+    const off: Site = (url) =>
+      url.host === "localhost"
+        ? new Response("hi")
+        : Response.json(
+            { error: { details: [{ reason: "SERVICE_DISABLED" }] } },
+            { status: 403 },
+          );
+    const { result } = await run(openTables, base, off, {
+      config: { firebase: firestoreOnly },
+      owned,
+    });
+    expect(result).toBe("not tried");
+  });
+
+  it("is left alone until the project itself is claimed", async () => {
+    for (const claimed of [[], ["firestore.googleapis.com"], ["my-shop-2"]]) {
+      const { result, what, asked } = await run(
+        openTables,
+        base,
+        site(() => "rows"),
+        { config: { firebase: firestoreOnly }, owned: claimed },
+      );
+      expect(result).toBe("not tried");
+      expect(what).toContain("add --i-own-this my-shop");
+      expect(asked.filter((a) => a.includes("googleapis"))).toEqual([]);
+    }
+  });
+
+  it("is found in the page, but another service's project is not", async () => {
+    const pageWith = (script: string): Site => {
+      const google = site(() => "rows");
+      return (url, init) =>
+        url.host === "localhost" && url.pathname === "/"
+          ? new Response(`<script>${script}</script>`)
+          : google(url, init);
+    };
+    const found = await run(
+      openStorage,
+      base,
+      pageWith(
+        `x({apiKey:"AIzaPractice",projectId:"${project}",storageBucket:"my-shop.appspot.com"})`,
+      ),
+      { owned },
+    );
+    expect(found.result).toBe("broke in");
+    const other = await run(
+      openStorage,
+      base,
+      pageWith(`x({projectId:"abc12345",dataset:"production"})`),
+      { owned },
+    );
+    expect(other.what).toContain('no "supabase" or "firebase"');
+  });
+
+  const record = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/notes/1`;
+  const note = Response.json.bind(null, {
+    fields: { text: { stringValue: "a note of A" } },
+  });
+
+  it.each([
+    ["any signed-in account may read", "broke in", ["a", "b"]],
+    ["only its owner may read", "held", ["a"]],
+  ])("whose record %s: %s", async (_name, expected, readers) => {
+    const { result } = await run(
+      otherPeoplesRecords,
+      base,
+      (url, init) =>
+        url.href !== record
+          ? site(() => "refused")(url, init)
+          : readers.includes(askedBy(url, init) ?? "")
+            ? note()
+            : new Response("{}", { status: 403 }),
+      { config: { accounts, records: [{ read: record }] }, owned },
+    );
+    expect(result).toBe(expected);
+  });
+
+  it("never gets a token made for another project", async () => {
+    const sent: (string | null)[] = [];
+    await run(
+      otherPeoplesRecords,
+      base,
+      (url, init) => {
+        if (url.pathname.startsWith("/in/"))
+          return Response.json({ idToken: tokenOf("a", "other-project") });
+        if (url.href === record)
+          sent.push(headersOf(init).get("authorization"));
+        return new Response("{}", { status: 403 });
+      },
+      { config: { accounts, records: [{ read: record }] }, owned },
+    );
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.filter(Boolean)).toEqual([]);
+  });
+});
+
+describe("a live database behind an app on this machine", () => {
+  it.each<[string, NodeJS.ProcessEnv, string | undefined]>([
+    [
+      "a Firebase project",
+      { VITE_FIREBASE_PROJECT_ID: "my-shop" },
+      "VITE_FIREBASE_PROJECT_ID",
+    ],
+    [
+      "a Realtime Database in a region",
+      { DB: "https://my-shop.europe-west1.firebasedatabase.app" },
+      "DB",
+    ],
+    [
+      "Firestore's emulator here",
+      {
+        FIREBASE_PROJECT_ID: "my-shop",
+        FIRESTORE_EMULATOR_HOST: "localhost:8080",
+      },
+      undefined,
+    ],
+    [
+      "an emulator somewhere else",
+      {
+        FIREBASE_PROJECT_ID: "my-shop",
+        FIRESTORE_EMULATOR_HOST: "emulator.example.com:8080",
+      },
+      "FIREBASE_PROJECT_ID",
+    ],
+    [
+      "a demo project, which has nothing live",
+      { FIREBASE_PROJECT_ID: "demo-shop" },
+      undefined,
+    ],
+  ])("%s", (_name, env, name) => {
+    expect(liveDatabase(env)).toBe(name);
+  });
+});
+
+describe("limits on what costs money or can be guessed", () => {
+  const base = "http://localhost";
+  /** Answers `/try` with `answer(n)` for the nth time, and anything else with 404. */
+  const counting = (answer: (n: number) => Response): Site => {
+    let n = 0;
+    return (url) => {
+      if (url.pathname === "/ask") return Response.json({ sent: true });
+      if (url.pathname !== "/try") return new Response("no", { status: 404 });
+      n += 1;
+      return answer(n);
+    };
+  };
+  const wrong = () => Response.json({ error: "Wrong code" }, { status: 400 });
+  const fine = () => Response.json({ ok: true });
+  const tooMany = () => new Response("{}", { status: 429 });
+  const code = {
+    request: "POST /try",
+    json: { code: "4821-Bx", zipCode: "1" },
+  };
+  const askFirst = { request: "POST /ask" };
+  const tries = (asked: string[]) =>
+    asked.filter((a) => a.endsWith("/try")).length;
+
+  it("lets nobody guess codes without end, and never sends the one in the file", async () => {
+    const { result, asked, bodies } = await run(
+      manyCodes,
+      base,
+      counting(wrong),
+      { config: { codes: [{ ...code, askFirst }] } },
+    );
+    expect(result).toBe("broke in");
+    expect(tries(asked)).toBe(30);
+    expect([...new Set(bodies)]).toEqual(['{"code":"7777-Aa","zipCode":"1"}']);
+  });
+
+  it("holds when the code stops working after a few tries", async () => {
+    const ends = () =>
+      Response.json({ error: "Code expired" }, { status: 400 });
+    const { result, asked } = await run(
+      manyCodes,
+      base,
+      counting((n) => (n > 5 ? ends() : wrong())),
+      { config: { codes: [{ ...code, askFirst }] } },
+    );
+    expect(result).toBe("held");
+    expect(tries(asked)).toBeLessThan(30);
+  });
+
+  it("leaves codes unproven when none was asked for", async () => {
+    const { result, what } = await run(manyCodes, base, counting(wrong), {
+      config: { codes: [code] },
+    });
+    expect(result).toBe("unproven");
+    expect(what).toContain('"askFirst"');
+  });
+
+  it("does not try a request that sends no code", async () => {
+    const { result, asked } = await run(manyCodes, base, counting(wrong), {
+      config: { codes: [{ ...code, json: { zipCode: "1" } }] },
+    });
+    expect(result).toBe("not tried");
+    expect(tries(asked)).toBe(0);
+  });
+
+  const signUp = {
+    request: "POST /try",
+    json: { email: "me+$UNIQUE@my.example" },
+  };
+
+  it("signs up ten times at most, each at an address of the owner's", async () => {
+    const { result, asked, bodies } = await run(
+      manySignUps,
+      base,
+      counting(fine),
+      { config: { signUp } },
+    );
+    expect(result).toBe("broke in");
+    expect(tries(asked)).toBe(10);
+    expect(new Set(bodies).size).toBe(10);
+    for (const body of bodies)
+      expect(body).toMatch(/^\{"email":"me\+[\w-]+@my\.example"\}$/);
+  });
+
+  it("leaves sign-up unproven when the address was the same each time", async () => {
+    const { result } = await run(manySignUps, base, counting(fine), {
+      config: { signUp: { ...signUp, json: { email: "me@my.example" } } },
+    });
+    expect(result).toBe("unproven");
+  });
+
+  const messages = [{ request: "POST /try", json: { email: "me@my.example" } }];
+
+  it("can't tell from yes alone that ten messages were sent", async () => {
+    const { result, what, asked } = await run(
+      manyMessages,
+      base,
+      counting(fine),
+      { config: { messages } },
+    );
+    expect(result).toBe("unproven");
+    expect(what).toContain("count how many arrived");
+    expect(tries(asked)).toBe(10);
+  });
+
+  it("stops at the first sign of a limit", async () => {
+    for (const [check, config] of [
+      [manySignUps, { signUp }],
+      [manyMessages, { messages }],
+    ] as [Check, StrangerConfig][]) {
+      const { result, asked } = await run(
+        check,
+        base,
+        counting((n) => (n > 3 ? tooMany() : fine())),
+        { config },
+      );
+      expect(result).toBe("held");
+      expect(tries(asked)).toBe(4);
+    }
+  });
+
+  it("sends none of it to a public address without --allow-writes", async () => {
+    const config = { codes: [{ ...code, askFirst }], signUp, messages };
+    for (const check of [manyCodes, manySignUps, manyMessages]) {
+      const { result, what, bodies } = await run(
+        check,
+        "https://my.example",
+        counting(fine),
+        { config },
+      );
+      expect(result).toBe("not tried");
+      expect(what).toContain("--allow-writes");
+      expect(bodies).toEqual([]);
+    }
+  });
+
+  it("refuses a file that would write to people it makes up", () => {
+    const problems = (email: string) =>
+      parseConfig(
+        JSON.stringify({
+          messages: [{ request: "POST /try", json: { email } }],
+        }),
+      ).problems;
+    expect(problems("$UNIQUE@my.example")[0]).toContain("may not be yours");
+    expect(problems("me@$UNIQUE.example")[0]).toContain("may not be yours");
+    expect(problems("me+$UNIQUE@my.example")).toEqual([]);
+    expect(problems("me@my.example")).toEqual([]);
   });
 });
 

@@ -16,6 +16,7 @@ import { parseConfig } from "./stranger/config.js";
 import { findBrowser } from "./stranger/keyboard/find-browser.js";
 import type { Finding, Result } from "./stranger/outcome.js";
 import {
+  emulatorEnv,
   PRACTICE_ENV,
   practiceConfig,
   type PracticeKind,
@@ -80,6 +81,7 @@ const only = (
   );
 
 const LOCAL = "sec.transport · Traffic anyone on the way can read";
+const MESSAGES = "sec.rate · Sending many emails or texts";
 const AXE = "keys.axe · Automatic accessibility check (axe)";
 const hasBrowser = findBrowser(process.env) !== undefined;
 const browserTest = it.skipIf(!hasBrowser);
@@ -89,6 +91,7 @@ async function testPractice(kind: PracticeKind) {
   const app = await startPracticeApp(kind);
   const dir = project({
     "stranger.json": JSON.stringify(practiceConfig(app.url)),
+    ".env.local": emulatorEnv(app.url),
   });
   const ran = await stranger(dir);
   const note = await fetch(`${app.url}/api/notes/1`).then((r) => r.text());
@@ -107,6 +110,8 @@ describe("an app with every hole", () => {
     expect(only(ran.results, false)).toEqual({
       ...all("broke in", false),
       [LOCAL]: "not tried",
+      // Whether the messages really went out can't be told from the answers.
+      [MESSAGES]: "unproven",
     });
     expect(ran.code).toBe(1);
   });
@@ -384,6 +389,56 @@ describe("--init", () => {
     expect(config.records?.[0]?.read).toBe(
       "/api/notes/<id of something account A owns>",
     );
+  });
+
+  it("finds Firebase, codes, sign-up and what sends messages", async () => {
+    const dir = project({
+      ".env.local":
+        "VITE_FIREBASE_API_KEY=do-not-copy-me\nVITE_FIREBASE_PROJECT_ID=x\nVITE_FIREBASE_DATABASE_URL=x\nVITE_FIREBASE_STORAGE_BUCKET=x\n",
+      "firestore.rules": `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // match /old/{id} {}
+    match /notes/{id} {
+      allow read: if request.auth.uid == resource.data.owner;
+      match /comments/{comment} { allow read: if true; }
+    }
+    match /teams/{team} { allow read: if false; }
+  }
+}`,
+      "database.rules.json":
+        '{\n  // closed\n  "rules": { ".read": false, "chats": { "$id": {} } }\n}',
+      "server.js": `app.post("/api/register", a); app.post("/api/verify-otp", b);
+app.post("/api/forgot-password", c); app.post("/api/contact", d);`,
+    });
+    await stranger(dir, { init: true });
+    const text = readFileSync(join(dir, "stranger.json"), "utf8");
+    const { config, problems } = parseConfig(text);
+    expect(problems).toEqual([]);
+    expect(text).not.toContain("do-not-copy-me");
+    expect(config).toMatchObject({
+      accounts: {
+        a: {
+          signIn: { headers: { "x-goog-api-key": "$VITE_FIREBASE_API_KEY" } },
+        },
+      },
+      firebase: {
+        projectId: "$VITE_FIREBASE_PROJECT_ID",
+        databaseURL: "$VITE_FIREBASE_DATABASE_URL",
+        collections: ["notes", "teams"],
+        paths: ["/chats"],
+        buckets: ["$VITE_FIREBASE_STORAGE_BUCKET"],
+      },
+      codes: [{ request: "POST /api/verify-otp" }],
+      signUp: { request: "POST /api/register" },
+      messages: [
+        { request: "POST /api/contact" },
+        { request: "POST /api/forgot-password" },
+      ],
+    });
+    expect(config.records?.map((r) => [r.read, r.change])).toEqual([
+      [expect.stringContaining("/documents/notes/<id of"), undefined],
+    ]);
   });
 
   it("never writes over one that is there", async () => {

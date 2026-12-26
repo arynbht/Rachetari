@@ -1,6 +1,7 @@
 import { jsonOf } from "./answers.js";
 import type { Client, Visitor } from "./client.js";
 import { fillIn, type RequestSignIn, type RequestSpec } from "./config.js";
+import { firebaseProject } from "./hosts.js";
 import { CantTry } from "./outcome.js";
 
 export interface Cookie {
@@ -44,13 +45,32 @@ const cookieHeader = (cookies: readonly Cookie[]): Record<string, string> =>
     ? {}
     : { cookie: cookies.map((c) => `${c.name}=${c.value}`).join("; ") };
 
-/** A signed-in visitor. Its cookies and token only ever go to `hosts`. */
+/** The Firebase project a token was made for, when it is a Firebase one. */
+export function projectOfToken(token: string | undefined): string | undefined {
+  try {
+    const { iss, aud } = JSON.parse(
+      Buffer.from(token?.split(".")[1] ?? "", "base64url").toString(),
+    ) as { iss?: string; aud?: string };
+    return iss === `https://securetoken.google.com/${aud}` ? aud : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A signed-in visitor. Its cookies only ever go to `hosts`, and its token there and to the
+ * Firebase project it was made for.
+ */
 export function createSession(
   label: string,
   hosts: readonly string[],
   cookies: Cookie[],
   token?: string,
 ): Session {
+  const project = projectOfToken(token);
+  const takesToken = (url: URL) =>
+    hosts.includes(url.host) ||
+    (project !== undefined && firebaseProject(url) === project);
   return {
     label,
     cookies,
@@ -58,13 +78,10 @@ export function createSession(
     shownHeader: token
       ? `Authorization: Bearer <${label}'s token>`
       : `Cookie: <${label}'s cookie>`,
-    headersFor: (url) =>
-      hosts.includes(url.host)
-        ? {
-            ...cookieHeader(cookies),
-            ...(token ? { authorization: `Bearer ${token}` } : {}),
-          }
-        : {},
+    headersFor: (url) => ({
+      ...(hosts.includes(url.host) ? cookieHeader(cookies) : {}),
+      ...(token && takesToken(url) ? { authorization: `Bearer ${token}` } : {}),
+    }),
   };
 }
 
@@ -105,6 +122,7 @@ const TOKEN_PLACES = [
   "access_token",
   "accessToken",
   "token",
+  "idToken",
   "session.access_token",
   "data.token",
 ];
