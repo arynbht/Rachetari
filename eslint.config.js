@@ -1,9 +1,15 @@
 // @ts-check
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
 import eslint from "@eslint/js";
 import reactPlugin from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+// No rule here may read another file (typed linting does): `pnpm lint` caches each
+// file's result by its own content, and would miss a finding another file caused.
 
 // The line limits count code only: blank lines and comments don't count.
 /**
@@ -50,6 +56,15 @@ export default tseslint.config(
       // Claude Code's own worktrees: whole copies of the repo (kit worktrees.md).
       ".claude/worktrees/**",
     ],
+  },
+  {
+    // `pnpm lint` keeps results by each file's content and this config. eslint
+    // can't tell every plugin's version, so a new lockfile starts them afresh.
+    settings: {
+      lockfile: createHash("sha256")
+        .update(readFileSync(new URL("pnpm-lock.yaml", import.meta.url)))
+        .digest("hex"),
+    },
   },
   {
     // A disable comment that no longer silences anything is a stale excuse: fail on it.

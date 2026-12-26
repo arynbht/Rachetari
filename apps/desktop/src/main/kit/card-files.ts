@@ -1,9 +1,7 @@
 // The cards /plan writes: cards/T-NNNN.md on the display branch, read together
 // in a few git calls however many there are. A file's status stays as planned
 // after the runner merges its card, so what has landed is read from the merges.
-import { randomUUID } from "node:crypto";
-
-import { git, orNone } from "./git-run";
+import { git, orNone, showAll } from "./git-run";
 import { type Card, parseCard } from "./parse";
 
 export interface CardFile {
@@ -21,6 +19,9 @@ export interface CardFile {
     pr: number | null;
   } | null;
 }
+
+/** The card id in a branch name, e.g. T-0012 in card/T-0012-export. */
+export const idIn = (branch: string) => /T-\d{4,}/.exec(branch)?.[0];
 
 export const cardPath = (id: string) => `cards/${id}.md`;
 
@@ -78,22 +79,6 @@ async function touched(
   return times;
 }
 
-/** Several files' text at `ref` in one git call, in the order asked. */
-async function texts(
-  repo: string,
-  ref: string,
-  paths: string[],
-): Promise<string[]> {
-  const mark = randomUUID();
-  const out = await git(repo, ["cat-file", `--batch=${mark}`], "read", {
-    input: paths.map((p) => `${ref}:${p}\n`).join(""),
-  });
-  return out
-    .split(`${mark}\n`)
-    .slice(1)
-    .map((t) => t.replace(/\n$/, ""));
-}
-
 /** Every cards/T-NNNN.md at `ref`, by card id. */
 export async function readCardFiles(
   repo: string,
@@ -108,7 +93,10 @@ export async function readCardFiles(
     .flatMap((n) => /^(T-\d{4,})\.md$/.exec(n)?.[1] ?? []);
   if (ids.length === 0) return new Map();
   const [bodies, times, merged] = await Promise.all([
-    texts(repo, ref, ids.map(cardPath)),
+    showAll(
+      repo,
+      ids.map((id) => `${ref}:${cardPath(id)}`),
+    ),
     touched(repo, ref),
     merges(repo, ref),
   ]);

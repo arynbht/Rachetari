@@ -1,5 +1,5 @@
-// The file source: with card-files.ts and run.ts beside it, the only code in
-// the shell that reads a repo. It reads the kit's files — CARD.md or
+// The file source: with card-files.ts, done-cards.ts, fingerprint.ts and run.ts
+// beside it, the only code in the shell that reads a repo. It reads the kit's files — CARD.md or
 // cards/T-NNNN.md on card/* branches, BACKLOG.md, cards/, nights/,
 // skills/INDEX.md and floorplan/ — through git, and never writes to the repo.
 // Its one write is fetchRepo, which only updates remote-tracking refs, so the
@@ -8,14 +8,16 @@ import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DisplayBranch } from "../../shared/ipc";
-import { type CardFile, cardPath, readCardFiles } from "./card-files";
+import { type CardFile, cardPath, idIn, readCardFiles } from "./card-files";
+import { doneLookup } from "./done-cards";
 import {
   defaultBranch,
-  displayBranch,
   git,
   isAncestor,
   orNone,
   show,
+  showAll,
+  shown,
 } from "./git-run";
 import {
   type Backlog,
@@ -29,15 +31,8 @@ import {
   type SkillRow,
 } from "./parse";
 
+export { type DoneCard, readDoneCard, readDoneCards } from "./done-cards";
 export { defaultBranch, displayBranch, killTree } from "./git-run";
-
-/** The display branch as given, or read now when it wasn't. */
-async function shown(
-  repo: string,
-  display?: DisplayBranch | null,
-): Promise<DisplayBranch> {
-  return display ?? displayBranch(repo);
-}
 
 export interface LiveCard {
   /** The branch the card lives on, or will be built on, e.g. card/T-0012. */
@@ -66,39 +61,11 @@ function branchOf(ref: string): { name: string; local: boolean } | null {
   return name ? { name, local: local !== undefined } : null;
 }
 
-/** The file names in cards/done/ at a ref; none when it has no such folder. */
-async function doneNames(repo: string, ref: string): Promise<string[]> {
-  return (
-    await git(repo, ["ls-tree", "--name-only", `${ref}:cards/done`]).catch(
-      orNone(""),
-    )
-  )
-    .split("\n")
-    .filter((n) => n.endsWith(".md"));
-}
-
-/**
- * The refs cards/done/ is read from: the display branch first, then the
- * default branch (once, when they're the same).
- */
-async function doneRefs(
-  repo: string,
-  display?: DisplayBranch | null,
-): Promise<string[]> {
-  const [{ ref }, base] = await Promise.all([
-    shown(repo, display),
-    defaultBranch(repo),
-  ]);
-  return ref === base ? [ref] : [ref, base];
-}
-
-const idIn = (branch: string) => /T-\d{4,}/.exec(branch)?.[0];
-
 /**
  * A card/* branch as listed, with its card file's text and the card it parses
  * to: its CARD.md, or the cards/T-NNNN.md a planned card has (`file`).
  */
-interface CardBranch {
+export interface CardBranch {
   branch: string;
   ref: string;
   at: string;
@@ -112,7 +79,7 @@ interface CardBranch {
  * Every card/* branch and its card: CARD.md (from the working tree when checked
  * out), unless that isn't this branch's card and cards/ has the one that is.
  */
-async function readCardBranches(repo: string): Promise<CardBranch[]> {
+export async function readCardBranches(repo: string): Promise<CardBranch[]> {
   const current = (
     await git(repo, ["rev-parse", "--abbrev-ref", "HEAD"])
   ).trim();
@@ -154,12 +121,20 @@ async function readCardBranches(repo: string): Promise<CardBranch[]> {
       where: "local",
     });
 
+  const listed = [...byBranch];
+  const texts = await showAll(
+    repo,
+    listed.flatMap(([branch, { ref }]) => [
+      `${ref}:CARD.md`,
+      `${ref}:${cardPath(idIn(branch) ?? "")}`,
+    ]),
+  );
   const branches: CardBranch[] = [];
-  for (const [branch, { ref, at, where }] of byBranch) {
+  for (const [i, [branch, { ref, at, where }]] of listed.entries()) {
     const checkedOut = branch === current;
     const text = checkedOut
       ? await readFile(join(repo, "CARD.md"), "utf8").catch(() => null)
-      : await show(repo, ref, "CARD.md");
+      : (texts[2 * i] ?? null);
     const found = {
       branch,
       ref,
@@ -170,7 +145,7 @@ async function readCardBranches(repo: string): Promise<CardBranch[]> {
     };
     const id = idIn(branch);
     const file = id && found.card?.id !== id ? cardPath(id) : null;
-    const planned = file ? await show(repo, ref, file) : null;
+    const planned = texts[2 * i + 1] ?? null;
     branches.push(
       file && planned !== null
         ? { ...found, file, text: planned, card: parseCard(planned) }
@@ -178,24 +153,6 @@ async function readCardBranches(repo: string): Promise<CardBranch[]> {
     );
   }
   return branches;
-}
-
-/** Whether a card branch's id is in cards/done/, which is read at most once. */
-function doneLookup(
-  repo: string,
-  display?: DisplayBranch | null,
-): (branch: string) => Promise<boolean> {
-  let doneIds: Promise<Set<string>> | null = null;
-  return async (branch) => {
-    const id = idIn(branch);
-    if (!id) return false;
-    doneIds ??= doneRefs(repo, display)
-      .then((refs) => Promise.all(refs.map((r) => doneNames(repo, r))))
-      .then(
-        (names) => new Set(names.flat().map((n) => n.replace(/\.md$/, ""))),
-      );
-    return (await doneIds).has(id);
-  };
 }
 
 /** A planned card as a live one, on its branch or (planned) on none yet. */
@@ -251,10 +208,11 @@ export async function readLiveCards(
   repo: string,
   display?: DisplayBranch | null,
   files?: Map<string, CardFile>,
+  onBranches?: CardBranch[],
 ): Promise<LiveCard[]> {
   const { ref: shownRef } = await shown(repo, display);
   const [branches, planned] = await Promise.all([
-    readCardBranches(repo),
+    onBranches ?? readCardBranches(repo),
     files ?? readCardFiles(repo, shownRef),
   ]);
   const isDone = doneLookup(repo, display);
@@ -314,74 +272,6 @@ export async function readBacklog(
     : { ...backlog, checklist: parseChecklist(checklist) };
 }
 
-export interface DoneCard {
-  id: string;
-  title: string;
-  status: string;
-  pr: number | null;
-  /** When the file landed on the branch it was read from (ISO time), or null. */
-  closedAt: string | null;
-  path: string;
-}
-
-/** The planned cards that have landed, as finished cards. */
-const landedCards = (planned: Map<string, CardFile>): DoneCard[] =>
-  [...planned.values()].flatMap(({ id, path, card, landed }) =>
-    landed
-      ? [
-          {
-            id,
-            title: card?.title ?? "(unreadable)",
-            status: landed.by === "merge" ? "merged" : "done",
-            pr: landed.pr,
-            closedAt: landed.at,
-            path,
-          },
-        ]
-      : [],
-  );
-
-/**
- * The finished cards, newest first: in cards/done/ on the display branch and
- * the default branch (a file on both is read from the display branch), and the
- * planned cards in cards/ that have landed.
- */
-export async function readDoneCards(
-  repo: string,
-  display?: DisplayBranch | null,
-  files?: Map<string, CardFile>,
-): Promise<DoneCard[]> {
-  const planned =
-    files ?? (await readCardFiles(repo, (await shown(repo, display)).ref));
-  const seen = new Set<string>();
-  const done: DoneCard[] = [];
-  for (const ref of await doneRefs(repo, display))
-    for (const name of await doneNames(repo, ref)) {
-      const path = `cards/done/${name}`;
-      if (seen.has(path)) continue;
-      seen.add(path);
-      const text = await show(repo, ref, path);
-      const card = text === null ? null : parseCard(text);
-      const closedAt =
-        (
-          await git(repo, ["log", "-1", "--format=%cI", ref, "--", path]).catch(
-            orNone(""),
-          )
-        ).trim() || null;
-      done.push({
-        id: card?.id ?? name.replace(/\.md$/, ""),
-        title: card?.title ?? "(unreadable)",
-        status: card?.status ?? "unreadable",
-        pr: card?.pr ?? null,
-        closedAt,
-        path,
-      });
-    }
-  const ids = new Set(done.map((d) => d.id));
-  done.push(...landedCards(planned).filter((d) => !ids.has(d.id)));
-  return done.sort((a, b) => b.id.localeCompare(a.id));
-}
-
 export interface Night extends NightCounts {
   date: string;
   path: string;
@@ -400,9 +290,13 @@ export async function readNights(
   )
     .split("\n")
     .filter((n) => n.endsWith(".md"));
+  const texts = await showAll(
+    repo,
+    names.map((name) => `${ref}:nights/${name}`),
+  );
   const nights: Night[] = [];
-  for (const name of names) {
-    const text = await show(repo, ref, `nights/${name}`);
+  for (const [i, name] of names.entries()) {
+    const text = texts[i] ?? null;
     if (text === null) continue;
     nights.push({
       date: name.replace(/\.md$/, ""),
@@ -448,6 +342,7 @@ export async function readEvents(
   repo: string,
   limit = 50,
   display?: DisplayBranch | null,
+  onBranches?: CardBranch[],
 ): Promise<RepoEvent[]> {
   const format = "--format=%H%x09%cI%x09%an%x09%s%x09%D";
   const parse = (out: string, branchId: string | null): RepoEvent[] =>
@@ -479,16 +374,13 @@ export async function readEvents(
   for (const e of parse(onDefault, null)) events.set(e.sha, e);
 
   // Every card branch, done or not: a done branch's commits are still events.
-  const branches = await readCardBranches(repo);
+  const branches = onBranches ?? (await readCardBranches(repo));
   for (const c of branches) {
-    const branchRef =
-      c.where === "remote" ? await remoteRef(repo, c.branch) : c.branch;
-    if (!branchRef) continue;
     const out = await git(repo, [
       "log",
       `-n${limit}`,
       format,
-      branchRef,
+      c.ref,
       `^${ref}`,
     ]).catch(orNone(""));
     const id = c.card?.id ?? /T-\d{4,}/.exec(c.branch)?.[0] ?? null;
@@ -572,23 +464,6 @@ export async function readCardCommits(
         cardId: /\bT-\d{4,}\b/.exec(subject)?.[0] ?? null,
       };
     });
-}
-
-/**
- * A finished card's file on the display branch, else on the default branch,
- * parsed; null when it isn't a card.
- */
-export async function readDoneCard(
-  repo: string,
-  path: string,
-  display?: DisplayBranch | null,
-): Promise<Card | null> {
-  let text: string | null = null;
-  for (const ref of await doneRefs(repo, display)) {
-    text = await show(repo, ref, path);
-    if (text !== null) break;
-  }
-  return text === null ? null : parseCard(text);
 }
 
 /** The ref a live card's branch is read from: the local branch, or its remote-tracking copy. */
