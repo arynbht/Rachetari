@@ -19,11 +19,13 @@
 //                 "files": ["src/a.ts"], "criteria": [{ "text": "...", "check": "pnpm test" }],
 //                 "assumptions": [], "outOfScope": [], "constraints": [],
 //                 "skills": [], "stopAndAsk": [], "lines": 120,
-//                 "ui": true }],                                 // it adds or redesigns a screen
+//                 "ui": true,                                    // it adds or changes a screen
+//                 "redesign": true,                              // it replaces a design (implies ui)
+//                 "disciplines": ["security"] }],                // see skills.mjs, which fills "skills"
 //     "questions": [{ "card": "T-0101", "text": "...", "recommended": "..." }] }
 // The question that picks a look has "card": "look".
-// Exit: 0 ok; 1 the plan needs attention (a card over its limits, or a check only an eye
-// can make) or the reply is not understood; 2 bad arguments.
+// Exit: 0 ok; 1 the plan needs attention (a card over its limits, a check only an eye can
+// make, or a redesign not marked as one) or the reply is not understood; 2 bad arguments.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -130,6 +132,12 @@ const checkedByEye = (cards) =>
       .map((k) => ({ id: c.id, text: k.text })),
   );
 
+const OVERHAUL = /\b(redesign\w*|overhaul\w*|revamp\w*|new look|new design)\b/i;
+
+/** Cards that promise a new design but aren't marked as one: they come back as a recolor. */
+const halfRedesigns = (cards) =>
+  cards.filter((c) => !c.redesign && OVERHAUL.test(`${c.title}\n${c.why ?? ""}`)).map((c) => c.id);
+
 /** The groups of the risk paths a card touches. */
 const riskGroups = (plan, card) =>
   riskTier(card.files ?? [], plan.riskPaths).hits.map((h) => h.group);
@@ -204,16 +212,18 @@ export function sizeCheck(cards, budget = {}, reads = () => true) {
   }
   const tooBig = overLimits(cards);
   const byEye = checkedByEye(cards);
+  const unmarked = halfRedesigns(cards);
   return {
     kept: cards.filter((c) => kept.has(c.id)).map((c) => c.id),
     later,
     cut,
     tooBig,
     byEye,
+    unmarked,
     lines,
     toRead,
     minutes: readingMinutes(lines, budget),
-    ok: tooBig.length === 0 && byEye.length === 0,
+    ok: tooBig.length + byEye.length + unmarked.length === 0,
   };
 }
 
@@ -267,10 +277,21 @@ export function parseApproval(text, cardIds, needLook = []) {
 const bullets = (items, empty = "none") =>
   items && items.length > 0 ? items.map((i) => `- ${i}`).join("\n") : `- ${empty}`;
 
+const isScreen = (card) => Boolean(card.ui || card.redesign);
+
+/** The runner looks for this line, and sends back a card that has it and only changes colours. */
+const REDESIGN =
+  "Redesign: a new composition, not new colours. Layout, type, spacing and shape change; content and behaviour stay.";
+
+const constraintsOf = (card) => [
+  ...(card.redesign ? [REDESIGN] : []),
+  ...(card.constraints?.length ? card.constraints : card.redesign ? ["No new dependencies."] : []),
+];
+
 /** The card's skills, with DESIGN.md first on a UI card: preflight refuses it while that has no look. */
 function skillsOf(card) {
   const skills = card.skills ?? [];
-  if (!card.ui || skills.some((s) => s.includes("DESIGN.md"))) return skills;
+  if (!isScreen(card) || skills.some((s) => s.includes("DESIGN.md"))) return skills;
   return ["`DESIGN.md`: the look to build to", ...skills];
 }
 
@@ -320,7 +341,7 @@ ${bullets(card.outOfScope)}
 
 ## Constraints
 
-${bullets(card.constraints, "No new dependencies.")}
+${bullets(constraintsOf(card), "No new dependencies.")}
 
 ## Skills
 
@@ -391,6 +412,8 @@ function cardLines(kept, tiers) {
     const hits = tiers.get(c.id).hits.map((h) => `${h.file}: ${h.group}`);
     out.push(`### ${c.id} · ${c.title}`, "");
     if (hits.length > 0) out.push(`Risk: needs-you (${hits.join("; ")}).`, "");
+    if (c.redesign) out.push("A new design, not new colours: the run sends a recolor back.", "");
+    out.push(`Skills: ${skillsOf(c).map((s) => s.split(":")[0]).join(", ") || "none"}`, "");
     out.push("Assumptions", "", bullets(c.assumptions), "");
   }
   return out;
@@ -513,9 +536,10 @@ export function lookState(repo) {
 /** The plan's UI cards when a look is still to be picked. The ones cut to fit need none. */
 function cardsNeedingLook(plan) {
   const asked = (plan.questions ?? []).some((q) => q.card === LOOK);
-  if (!asked && lookState(".") === "ready") return [];
+  const ready = !asked && lookState(".") === "ready";
   const cut = new Set(sizeCheck(plan.cards, plan.budget, readByMe(plan)).cut.map((c) => c.id));
-  return plan.cards.filter((c) => c.ui && !cut.has(c.id)).map((c) => c.id);
+  const needs = (c) => (ready ? c.redesign : isScreen(c));
+  return plan.cards.filter((c) => needs(c) && !cut.has(c.id)).map((c) => c.id);
 }
 
 function main(argv) {

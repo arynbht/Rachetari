@@ -49,7 +49,7 @@ Named on purpose, so the session doesn't drift into them.
 
 ## Skills
 
-At most three, from `skills/INDEX.md`. Read these and no others.
+At most three, from `skills/INDEX.md` (a redesign has four). Read these and no others.
 
 - `<area>/<name>` — <why this card needs it>
 

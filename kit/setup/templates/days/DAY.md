@@ -10,6 +10,8 @@
 ### Must
 
 - <what has to be true tonight>
+<!-- For a new design, say "redesign" and which screens. You get three to choose from, and a
+     card that only changes the colours is sent back. -->
 
 ### Should
 

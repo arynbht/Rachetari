@@ -64,14 +64,19 @@ Day doc: $ARGUMENTS
    check, a `BACKLOG.md` line, a number. When there is none, add the question "Keep
    <card>? It fixes no measured problem" with the recommended answer "drop", unless the
    doc marks it Must. Agreeing is not the default: say when an idea doesn't earn its
-   place. Name at most three skills per card, and check each exists as
-   `skills/<name>/SKILL.md` or `.claude/skills/<name>/SKILL.md`. For one that doesn't,
-   add the question "Install <name> for <card>?" (recommended: yes, copied unchanged with
-   its license from `~/.claude/kit-skills/`) or drop it from the card. The runner's
-   preflight refuses a card whose skills are missing.
-   Mark a card that adds or redesigns a screen `"ui": true` and name the repo's design
-   skill on it (such as `ui/frontend-design`). The helper adds `DESIGN.md` beside it, and
-   preflight refuses the card while that file has no look in it.
+   place.
+   Mark a card that adds or changes a screen `"ui": true`. The helper adds `DESIGN.md` to
+   it, and preflight refuses the card while that file has no look in it. When I ask for a
+   redesign, an overhaul, a new look, or say that something looks bland or generic, mark
+   its cards `"redesign": true` instead. That is a new composition: what leads, the grid,
+   the type, the spacing and the shapes all change, and colour comes last. It is never a
+   recolor, and never a polish of the old page. Put a whole screen in one card (its markup
+   and its styles), name those files, and write criteria about the new composition. The run
+   sends back a card that only changes colours.
+   Say which disciplines a card is about when its files and words may not show it, as
+   `"disciplines"`: accessibility, cicd, cloud, data, development, documentation, hygiene,
+   legal, observability, performance, product, quality, security, testing, ux. The helper in
+   step 4 names its skills from that.
 
    Ideas: read the "## Ideas" section of `BACKLOG.md` and any `[idea]` line under
    "## Parked" (`/park --idea` writes them). Turn an idea into a card only when it fixes
@@ -85,15 +90,22 @@ Day doc: $ARGUMENTS
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards I read to
      the budget. It cuts could, then should, and any card that depends on a cut one, and
      lists what it cut. A must that does not fit is under `later`. It flags a card over
-     the limits (split it), and under `byEye` a check no run can make (make it a test, or
-     move it to step 7's list).
+     the limits (split it), under `byEye` a check no run can make (make it a test, or
+     move it to step 7's list), and under `unmarked` a redesign not marked as one.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" tier <plan.json>`: sets each card's risk tier
      from `riskPaths`: `needs-you` if any file matches, else `low`.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" look`, only when a card that wasn't cut is
      `"ui": true`. On `missing` or `unfilled`, do "Choosing a look" below before `render`.
-     Do it on `ready` too when the day document asks for a new or better look; otherwise
-     the UI cards build to `DESIGN.md` as it is.
+     Do it on `ready` too when a card is a `"redesign"`; otherwise the UI cards build to
+     `DESIGN.md` as it is.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`: writes the plan page.
+   - `node "${CLAUDE_SKILL_DIR}/skills.mjs" pick <plan.json>`, before `render`: names up to
+     three skills on every card, by discipline (a redesign gets the design ones), and prints
+     why. The builder and the reviewer get their text with the card. Read what it printed:
+     turn one down that doesn't fit with `"skipSkills"`, add `"disciplines"` where one is
+     missing, and run it again. If it finds no library, say so in step 6: the cards would
+     be built without skills. A security, accessibility or privacy card with no skill is a
+     mistake; fix it before you show me the plan.
    Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
 5. Write the page to `days/<date>-plan.md`. Write each kept and later card in format v2 (the
    helper's `renderCard`), and check it with `rachetari check-card <path>`; fix a card
@@ -105,7 +117,9 @@ Day doc: $ARGUMENTS
    `node "${CLAUDE_SKILL_DIR}/plan.mjs" approve <plan.json> "<my reply>"` reads it.
    Only the approved cards may run.
 7. On my approval, set the approved cards' `status:` to `ready`, write my answers into
-   them, and delete no others. Then commit the day doc, the plan files and the cards on
+   them, and delete no others. Run `node "${CLAUDE_SKILL_DIR}/skills.mjs" add <plan.json>`,
+   which copies the skills the cards name into the repo's `skills/`. Then commit the day
+   doc, the plan files, the cards, `skills/` and a changed `.prettierignore` on
    the integration branch (`rachetari.json` `integration`, default `develop`), and only
    those: `docs(plan): <date>, <n> cards`. A run reads the cards from that branch and
    won't start over uncommitted files. Never push it: the runner does. On another branch,
@@ -119,13 +133,18 @@ Day doc: $ARGUMENTS
 
 Screens built without a look I picked come out bland, so I choose from real pages first.
 
-- Read the repo's design skills as text (`skills/ui/`, else `~/.claude/kit-skills/ui/`).
-  Open that second folder with the Read tool, starting at `~/.claude/kit-skills/INDEX.md`:
-  shell commands may be refused outside the repo. Run no script or hook from them.
+- Read the design skills as text, all of them, before you draw: `redesign`, `impeccable`,
+  `taste`, `emil-design-eng` and `hallmark`, in `~/.claude/kit-skills/ui/` (or the repo's
+  `skills/ui/`). Open them with the Read tool: shell commands may be refused outside the
+  repo. Run no script or hook from them.
+- For a redesign, look at the page as it is first, and write one line on its composition:
+  what leads, the grid, the type, the density. None of the three may keep it.
 - Write three pages, `design/directions/1-<name>.html` to `3-<name>.html`. Each is one
   file that opens on its own, shows the day's main screen with this product's real words,
-  and works on a phone. Make them differ in layout, type and density as well as colour. If
-  two could be the same product with new paint, redo one.
+  and works on a phone. Make them differ in layout, type and density as well as colour.
+  Then run `node "${CLAUDE_SKILL_DIR}/looks.mjs" design/directions/*.html`, with
+  `--old <its HTML and stylesheets>` for a page they replace. It compares them with the
+  colours taken out. Redo a page it calls one design in two paints.
 - Add the question `{ "card": "look", "text": "Which look: 1 <name>, 2 <name>, 3 <name>,
   or a mix?", "recommended": "<one, and why>" }`, and give me the three paths with the plan
   page. I have to answer it in words: `approve` refuses a bare `go`. Never pick for me.

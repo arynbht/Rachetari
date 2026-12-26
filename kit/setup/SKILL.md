@@ -244,8 +244,9 @@ Never write `plan.json` or the map yourself.
 
 ### Skills library
 
-Show me `~/.claude/kit-skills/INDEX.md` and ask which areas this repo needs. Copy those
-into the repo's `skills/`, and always copy `quality/deslop` into `skills/quality/deslop/`
+Cards don't need this: `/plan` names the skills each card needs and copies those in. This is
+for skills I want in every session here. Show me `~/.claude/kit-skills/INDEX.md` and ask
+which. Copy those into the repo's `skills/`, and always copy `quality/deslop` into `skills/quality/deslop/`
 as well, whatever areas I pick, because `/done --sweep` runs it. List everything copied in
 `skills/INDEX.md`. If the library isn't installed on this machine, say so, say that deslop
 wasn't copied and `/done --sweep` will skip it, and carry on without it. Without this
