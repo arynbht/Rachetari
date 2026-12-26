@@ -3,13 +3,13 @@
 The present state of Rachetari, for whoever picks up next on any machine. Rewrite it;
 don't append. History lives in git and `DECISIONS.md`. See `docs/pstack-lessons.md` §1.
 
-Last written: 2026-12-26, cloud session, branch `claude/skills-used`.
+Last written: 2026-12-26, cloud session, branch `claude/installer-warning`.
 
 ## Capsule
 
-- One draft pull request, `claude/all-together` into `develop`, holds everything since
-  #144. It contains #145, #146 and #147, so merging it with a merge commit closes them too.
-- New in it, on top of those three:
+- Everything through #152 is merged into `develop` (2026-12-26). Its checks pass there, on
+  Linux and on Windows. The old branches are deleted: `develop`, `staging` and `main` are left.
+- New since #144:
   - A run carries on through the whole approved plan. It stops after three failures in a
     row. Finished cards are reviewed one by one (`review: "per-card"` is the default).
   - Approved cards on a risk path are built and left as pull requests (D-27). A card that
@@ -26,18 +26,13 @@ Last written: 2026-12-26, cloud session, branch `claude/skills-used`.
 - Then the new version on three cards of the same project: two risky ones and one that
   needs one of them. All three were built, reviewed and left as pull requests, in 6.5
   minutes for $2.32, with a stand-in for GitHub.
-- Checks: vitest 1236 passed, 3 skipped; the shell's 92 tests in the real app on Linux; types, lint, format
-  and boundaries clean.
-- Three draft PRs on top of it, which merge with each other in any order (combined: 1280
-  tests pass): `claude/monorepo-links` (#149, a card in a workspace is checked against its
-  own packages), `claude/stranger-wider` (#150, Firebase, and limits on codes, sign-up and
-  messages) and `claude/looks-tried` (what the trial below turned up).
+- Checks: vitest 1376 passed, 3 skipped; types, lint, format and boundaries clean.
 - The looks and website steps, tried with a real agent on a small made-up site: `/setup`
   added its 14 website lines; `/plan` drew three different looks, refused a bare "go", and
   wrote the picked one into `DESIGN.md`; three cards were built to it and merged in 188
   seconds for $1.47. Found and fixed: the installer left out the design skills, the CI file
   failed with no lockfile, and `/plan` wrote screenshot checks no builder can run.
-- `claude/skills-used`, on top of `claude/looks-tried`: every card gets the skills of its
+- Every card gets the skills of its
   discipline, and a redesign that is a recolor is refused (D-28). On the 25 cards of the
   earlier trial it names a fitting skill on all of them; before, 2 had one.
   - Tried on the same small site: "full design overhaul" and a booking form. Three looks
@@ -47,18 +42,17 @@ Last written: 2026-12-26, cloud session, branch `claude/skills-used`.
   - The run first refused the second redesign card wrongly: the first had already replaced
     the shared stylesheet. A redesign is now measured from the look its card was approved
     against, and that card then merged on a second run.
-  - Checks: vitest 1331 passed, 3 skipped; types, lint, format and boundaries clean.
-- UNTESTED: Windows for all of it; the scans on real GitHub; the stranger test on a real
+- `claude/installer-warning` (draft PR): the installer says when it left an old skills
+  folder alone, what that folder lacks and how to swap it.
+- UNTESTED: a run on Windows with real agents (the tests pass there); the scans on real GitHub; the stranger test on a real
   public site or a real Firebase project; a risky or stacked card on GitHub itself.
 
 ## Threads
 
-- [open PRs] The five above. #145 to #147 stay open for reading.
+- [open PRs] `claude/installer-warning`.
 - [waiting on owner] Packaging: Electron and Playwright out of the root install, a
   published `rachetari` command, one card store, the judge on `claude -p`.
-- [waiting on owner] 34 merged branches on origin to delete: this session may not (HTTP
-  403). `rachetari clean` finds the 17 that aren't `refit/*`, which it protects.
-- [queued] Two items (once #149 and #150 are in) in `BACKLOG.md`, "Next up".
+- [queued] Items 3 and 4 of `BACKLOG.md` (1 and 2 are done: #149, #150), "Next up".
 
 ## Owner's open calls
 
@@ -102,5 +96,5 @@ Last written: 2026-12-26, cloud session, branch `claude/skills-used`.
 
 ## Next move
 
-Merge `claude/all-together`, then the four on top of it, then run `node install.mjs` in the checkout. Then give `/plan`
-one real document and start the run.
+Merge `claude/installer-warning`. Then the first real run on the owner's own project: `/setup`
+again there, two or three small cards, `"deliver": "pr"`.

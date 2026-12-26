@@ -131,7 +131,8 @@ export function installSteps(pnpm, shell) {
       name: "Installing /setup and the commands for Claude",
       command: [process.execPath, join(ROOT, "kit", "install.mjs")],
       fix: "Check that you can write to the .claude folder in your home folder.",
-      note: /^left alone.*/m,
+      // Shown at the very end, where it isn't lost between the steps.
+      warning: /^Warning: [^]*/m,
     },
   ];
 }
@@ -149,7 +150,8 @@ function fail(reason, fix) {
   return 1;
 }
 
-function runStep({ name, command, fix, note, after }) {
+/** Runs one step and adds what it warns about to `warnings`. */
+function runStep({ name, command, fix, warning, after }, warnings) {
   process.stdout.write(`${name} ... `);
   const start = Date.now();
   const { ok, output } = run(command);
@@ -161,8 +163,8 @@ function runStep({ name, command, fix, note, after }) {
     return false;
   }
   after?.();
-  const said = note?.exec(output);
-  if (said) console.log(`  ${said[0]}`);
+  const said = warning?.exec(output);
+  if (said) warnings.push(said[0]);
   return true;
 }
 
@@ -186,8 +188,9 @@ function installAll(wantsShell) {
   for (const w of warnings) console.log(`Warning: ${w}`);
 
   const shell = wantsShell || existsSync(join(ROOT, "apps/desktop/out"));
+  const late = [];
   for (const step of installSteps(pnpm, shell)) {
-    if (!runStep(step)) return 1;
+    if (!runStep(step, late)) return 1;
   }
   if (checkCommand() !== 0) return 1;
 
@@ -196,6 +199,7 @@ function installAll(wantsShell) {
     console.log(
       `Open the desktop app from this folder with: ${pnpm.join(" ")} --filter ${DESKTOP} preview`,
     );
+  for (const w of late) console.log(`\n${w}`);
   return 0;
 }
 

@@ -46,7 +46,8 @@ runs `pnpm kit:install`. That last one copies `/setup` and the commands (`/card`
 `/done`, `/handoff`, `/pickup`, `/no-comments`, `/plan`) into `~/.claude/skills/` and
 stamps each copy, so `pnpm kit:install --check` can tell whether a machine is current.
 It also copies `skills/` to `~/.claude/kit-skills/`, the library `/setup` offers from and
-`/plan` picks each card's skills from. A folder of your own there is left alone.
+`/plan` picks each card's skills from. A folder of your own there is left alone,
+and the installer says what it lacks and how to swap it.
 
 `pnpm --filter @arynbht/rachetari-desktop preview` opens the desktop app. To work on
 Rachetari itself, run a plain `pnpm install`: the checks cover the desktop app too.

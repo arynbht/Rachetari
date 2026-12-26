@@ -1,10 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { installSteps } from "../install.mjs";
 
 import {
   SOURCE,
@@ -14,6 +16,7 @@ import {
   checkCommands,
   checkLibrary,
   defaultTarget,
+  foreignWarning,
   install,
   installCommands,
   installDir,
@@ -199,6 +202,61 @@ describe("command skills at user level", () => {
     expect(state()).toBe("foreign");
     expect(installLibrary({ target, library }).installed).toBe(false);
     expect(readFileSync(copy, "utf8")).toBe("mine");
+  });
+
+  describe("a folder the kit didn't put there", () => {
+    const setUp = () => {
+      const target = join(tmp, "by-hand");
+      const library = join(tmp, "whole");
+      for (const dir of [library, join(target, "kit-skills")]) mkdirSync(dir, { recursive: true });
+      writeFileSync(join(library, "map.json"), "{}");
+      writeFileSync(join(library, "ui.md"), "ui\n");
+      return { target, library, own: join(target, "kit-skills") };
+    };
+
+    it("says what a library lacks, what that stops, and how to swap it", () => {
+      const { target, library, own } = setUp();
+      writeFileSync(join(own, "ui.md"), "old");
+      mkdirSync(`${own}.old`);
+      const said = foreignWarning({ target, library });
+      expect(said).toMatch(/^Warning: this folder was NOT updated/);
+      expect(said).toContain("missing 1 of the library's 2 files, 1 out of date or changed.");
+      expect(said).toContain("/plan can't pick skills for your cards");
+      // The first backup name is taken, and mv would put the folder inside it.
+      expect(said).toContain(`mv "${own}" "${own}.old2"`);
+    });
+
+    it("says nothing about a library that has everything, line endings aside", () => {
+      const { target, library, own } = setUp();
+      writeFileSync(join(own, "map.json"), "{}");
+      writeFileSync(join(own, "ui.md"), "ui\r\n");
+      writeFileSync(join(own, "mine.md"), "extra");
+      expect(checkLibrary({ target, library }).state).toBe("foreign");
+      expect(foreignWarning({ target, library })).toBeUndefined();
+    });
+
+    it("moves a command's backup out of skills/, where Claude would still load it", () => {
+      const { target } = setUp();
+      const said = foreignWarning({ target, library: join(tmp, "none"), commands: ["plan"] });
+      expect(said).toContain(`mv "${join(target, "skills", "plan")}" "${join(target, "plan.old")}"`);
+    });
+
+    it("CLI: install and --check both end with it, and the swap clears it", () => {
+      const target = join(tmp, "cli-by-hand");
+      const own = join(target, "kit-skills");
+      mkdirSync(own, { recursive: true });
+      writeFileSync(join(own, "INDEX.md"), "old");
+      const run = (...a: string[]) =>
+        spawnSync(process.execPath, [script, "--target", target, ...a], { encoding: "utf8" });
+      const { warning } = installSteps(["pnpm"], false).at(-1) ?? {};
+      for (const r of [run(), run("--check")]) {
+        expect(r.status).toBe(0);
+        expect(warning?.exec(r.stdout)?.[0].trimEnd()).toMatch(/^Warning: .*[^]*leave it\.$/);
+      }
+      renameSync(own, `${own}.old`);
+      expect(run().stdout).not.toContain("Warning");
+      expect(run("--check").stdout).toMatch(/kit-skills: current\s*$/);
+    });
   });
 
   it("CLI: install writes the commands and --check exits 1 once one is stale", () => {
