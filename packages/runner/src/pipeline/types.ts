@@ -1,5 +1,6 @@
 import type { LinkFs } from "./link-deps.js";
 import type { AgentPermissionsConfig, Role } from "./permissions.js";
+import type { Turns } from "./turns.js";
 import type {
   GitResult,
   GitRunner,
@@ -63,6 +64,8 @@ export interface Finding {
   where?: string | undefined;
   /** A failing test or command that shows the problem. */
   evidence?: string | undefined;
+  /** The safety-floor rule it breaks (floor.ts); such a finding always blocks. */
+  rule?: string | undefined;
   text: string;
 }
 
@@ -79,6 +82,7 @@ export type DiffFindingKind =
   | "risk-path"
   | "test-deleted"
   | "test-skipped"
+  | "secret"
   | "ci-agent-config"
   | "out-of-scope";
 
@@ -87,7 +91,7 @@ export interface DiffFinding {
   path: string;
   detail: string;
   /**
-   * A migration the card's Files in scope name: the owner approved it with the card, so
+   * A risky file the card's Files in scope name: the owner approved it with the card, so
    * it is no stop. The card is delivered as a PR that names it.
    */
   forOwner?: true;
@@ -107,7 +111,7 @@ export interface ChecksReport {
   runs: CheckRun[];
   /** Diff detectors that mean stop and ask (everything but out-of-scope and forOwner). */
   stopAndAsk: DiffFinding[];
-  /** Findings the card planned (a migration in scope): delivered as a PR naming them. */
+  /** Findings the card planned (risky files it names): delivered as a PR naming them. */
   forOwner: DiffFinding[];
   /** Changed files outside Files in scope (evidence folders never count). */
   outOfScope: DiffFinding[];
@@ -208,12 +212,20 @@ export interface PipelineDeps {
   env: Readonly<Record<string, string | undefined>>;
   /** Optional event hook; a throwing listener never stops a run. */
   emit?: (event: RunEvent) => void;
+  /** Shared by the cards of a run that go side by side; absent for a card on its own. */
+  turns?: Turns;
 }
 
 /** A question a builder stopped on, and the owner's answer in their own words. */
 export interface OwnerAnswer {
   question: string;
   answer: string;
+}
+
+/** The unmerged card a card is built on, and its pull request. */
+export interface StackedOn {
+  branch: string;
+  url: string;
 }
 
 export interface CardRunInput {
@@ -245,7 +257,7 @@ export interface CardRunInput {
     agentPermissions?: AgentPermissionsConfig;
     /** rachetari.json `deliver`. */
     deliver?: "merge" | "pr";
-    /** rachetari.json `review`: judge at the end of the run (default) or per card. */
+    /** rachetari.json `review`: each card judged as soon as it is built (default), or all at the end. */
     review?: "end" | "per-card";
   };
   platform?: string;
@@ -254,6 +266,11 @@ export interface CardRunInput {
    * never merged into: every card on it is delivered as a PR.
    */
   base?: string;
+  /**
+   * Set when a card this one needs is still a pull request: this one is cut from that
+   * branch and measured against it, and always ends as a pull request into `base`.
+   */
+  stackedOn?: StackedOn;
   /** `pr`: a reviewed low card opens a PR instead of merging. Default `merge`. */
   deliver?: "merge" | "pr";
   maxTurns?: { builder: number; reviewer: number };

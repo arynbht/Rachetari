@@ -80,8 +80,8 @@ describe("renderWorkflow", () => {
   it("gates installs and checks on a docs-only PR, not the scan", () => {
     const text = renderWorkflow(node);
     const gate = "if: steps.scope.outputs.docs != 'true'";
-    // Set up pnpm, Set up Node, Install, lint, typecheck, test.
-    expect(text.split(gate).length - 1).toBe(6);
+    // Code scan, Set up pnpm, Set up Node, Install, Package scan, lint, typecheck, test.
+    expect(text.split(gate).length - 1).toBe(8);
     expect(text.indexOf("Secret scan")).toBeLessThan(text.indexOf(gate));
   });
 
@@ -98,6 +98,47 @@ describe("renderWorkflow", () => {
       expect(text.match(/^ {2}ci:$/gm)).toHaveLength(1);
       expect(text).toContain("runs-on: ubuntu-latest");
     }
+  });
+});
+
+describe("the scans of the safety floor", () => {
+  const audit = (files: Record<string, string>) =>
+    /name: Package scan[^]*?run: \|\n\s+(.*)/.exec(renderWorkflow(detectStack(repo(files))))?.[1];
+
+  it("scans code and packages before the checks, on every stack", () => {
+    for (const file of ["package.json", "pyproject.toml", "go.mod", "Cargo.toml"]) {
+      const text = renderWorkflow(detectStack(repo({ [file]: file === "package.json" ? pkg({ test: "x" }) : "" })));
+      const at = ["Secret scan", "Code scan", "Package scan", "name: test"].map((s) => text.indexOf(s));
+      expect(at, file).toEqual([...at].sort((a, b) => a - b));
+      expect(at, file).not.toContain(-1);
+    }
+  });
+
+  it("uses the package manager's own audit, for the packages that ship", () => {
+    expect(audit({ "package.json": pkg({}) })).toBe("npm audit --omit=dev --audit-level=high");
+    expect(audit({ "package.json": pkg({}), "pnpm-lock.yaml": "" })).toContain("pnpm audit --prod");
+    expect(audit({ "package.json": pkg({}), "yarn.lock": "" })).toContain("yarn audit --groups dependencies");
+    expect(audit({ "package.json": JSON.stringify({ packageManager: "yarn@4.5.0" }), "yarn.lock": "" })).toContain("yarn npm audit");
+  });
+
+  it("writes the code scan's rules once and never over the repo's own", () => {
+    const dir = repo({ "package.json": pkg({}) });
+    const rules = join(dir, ".github/semgrep.yml");
+    run(dir);
+    expect(readFileSync(rules, "utf8")).toContain("id: sec.inject.sql");
+    writeFileSync(rules, "mine\n");
+    run(dir);
+    expect(readFileSync(rules, "utf8")).toBe("mine\n");
+  });
+
+  it("has a scan for every attack that attacks.md says a scan looks for", () => {
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+    const listed = [...read("attacks.md").matchAll(/^\| `(sec\.[\w.]+)` \|.*\| ([^|]+) \|$/gm)]
+      .filter((m) => m[2]?.includes("scan"))
+      .map((m) => m[1]);
+    const rules = [...read("templates/semgrep.yml").matchAll(/- id: (sec\.[\w.]+)/g)].map((m) => m[1]);
+    // Two are other tools: gitleaks reads the repo, the package audit the versions.
+    expect(new Set([...rules, "sec.secrets.repo", "sec.packages.known"])).toEqual(new Set(listed));
   });
 });
 

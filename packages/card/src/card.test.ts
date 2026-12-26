@@ -173,6 +173,15 @@ describe("checkCard, v2", () => {
       codes(checkCard(V2.replace("## Assumptions", "## Notes"))),
     ).toContain("heading-missing");
   });
+  it("reads a ticked-off 'None.' as nothing to ask", () => {
+    const asks = (q: string) =>
+      parseCard(`# T-0001 · x\n\n## Questions for me\n\n- [ ] ${q}\n`).questions
+        .length;
+    expect(["None.", "none", "(none)", "(None.)"].map(asks)).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(asks("None of these fit, which one?")).toBe(1);
+  });
   it("flags empty criteria and a criterion with no check", () => {
     const none = V2.replace(/- \[.\] A[\s\S]*?(?=## Files)/, "");
     expect(codes(checkCard(none))).toContain("criteria-empty");

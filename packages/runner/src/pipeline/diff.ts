@@ -1,6 +1,8 @@
 import picomatch from "picomatch";
 
 import type { RachetariJson } from "../preflight/types.js";
+import { steersAgents } from "../preflight/steers.js";
+import { secretIn } from "./floor.js";
 import type { DiffFinding } from "./types.js";
 
 export interface ChangedFile {
@@ -26,13 +28,15 @@ export function parseNameStatus(out: string): ChangedFile[] {
   return files;
 }
 
-const TEST_FILE = /(^|\/)(__tests__\/|[^/]+\.(test|spec)\.[cm]?[jt]sx?$)/;
+const TEST_FILE =
+  /(^|\/)(__tests__\/|[^/]+\.(test|spec)\.[cm]?[jt]sx?$|test_[^/]*\.py$|[^/]+_test\.(py|go)$)/;
 const norm = (p: string) => p.split("\\").join("/");
 
 export const isTestFile = (path: string): boolean => TEST_FILE.test(norm(path));
 
+/** A skip in JS or TS, then Python (pytest, unittest), then Go. */
 const SKIP =
-  /\b(?:x(?:it|test|describe)|(?:it|test|describe)\.skip(?:If)?)\s*\(/;
+  /\b(?:x(?:it|test|describe)|(?:it|test|describe)\.skip(?:If)?)\s*\(|\bpytest\.(?:mark\.(?:skip|xfail)|skip\()|@(?:unittest\.)?skip(?:If|Unless)?\b|\b[tb]\.Skip(?:f|Now)?\(/;
 
 /**
  * Test files whose added lines skip a test (`it.skip(`, `xit(`, `describe.skipIf(`...),
@@ -58,6 +62,25 @@ export function detectSkippedTests(patch: string): DiffFinding[] {
   return found;
 }
 
+/** Files whose added lines hold a secret, read from a `-p` patch. Never quotes the secret. */
+export function detectSecrets(patch: string): DiffFinding[] {
+  const found: DiffFinding[] = [];
+  let file = ".";
+  for (const line of patch.split(/\r?\n/)) {
+    if (line.startsWith("+++ ")) file = line.slice(4).replace(/^b\//, "");
+    else if (line.startsWith("+")) {
+      const what = secretIn(line.slice(1));
+      if (what && !found.some((f) => f.path === file))
+        found.push({
+          kind: "secret",
+          path: file,
+          detail: `${what} was committed: replace it where it was made, then start the card again, since the branch's history keeps it`,
+        });
+    }
+  }
+  return found;
+}
+
 /** A scope entry is an exact file, a folder or a glob. */
 export function inScope(path: string, scope: string[]): boolean {
   const p = norm(path);
@@ -79,6 +102,9 @@ export const EVIDENCE_SCOPE = [
   "**/shots/**",
 ];
 
+/** The runner adds a card's parked notes here on delivery, which may be tried twice. */
+const RUNNER_WRITES = ["BACKLOG.md"];
+
 const GROUP_KIND: Record<string, DiffFinding["kind"]> = {
   dependencies: "dependency",
   migrations: "migration",
@@ -87,7 +113,11 @@ const GROUP_KIND: Record<string, DiffFinding["kind"]> = {
 
 type Matchers = ReadonlyArray<readonly [string, (p: string) => boolean]>;
 
-/** One finding per risk group the path matches; a migration in scope is `forOwner`. */
+/**
+ * One finding per risk group the path matches. It is `forOwner` when the card names the
+ * file, since the owner approved it with the card; a wide folder in scope names no risky
+ * file, except for migrations. What steers the agents always stops.
+ */
 function riskFindings(
   path: string,
   matchers: Matchers,
@@ -95,14 +125,20 @@ function riskFindings(
 ): DiffFinding[] {
   return matchers
     .filter(([, match]) => match(norm(path)))
-    .map(([group]) => {
+    .map(([group, match]) => {
       const kind = GROUP_KIND[group] ?? "risk-path";
-      const planned = kind === "migration" && inScope(path, filesInScope);
+      const planned =
+        !steersAgents(path) &&
+        filesInScope.some(
+          (s) =>
+            inScope(path, [s]) &&
+            (kind === "migration" || match(norm(s).replace(/^\.\//, ""))),
+        );
       return {
         kind,
         path,
         detail: planned
-          ? `a migration the card names (risk group "${group}")`
+          ? `the card names it (risk group "${group}")`
           : `matches risk group "${group}"`,
         ...(planned ? { forOwner: true as const } : {}),
       };
@@ -123,7 +159,7 @@ export const forOwnerLines = (found: DiffFinding[]): string[] =>
  * Detectors for the stop-and-ask diffs (CLAUDE.md rule 4) plus the scope check.
  * A path is reported once per matching risk group, so a file in two groups shows twice.
  * A changed test is no finding (rule 4: the commit names it); a deleted one is, and
- * `detectSkippedTests` finds a skipped one. A migration in Files in scope is `forOwner`.
+ * `detectSkippedTests` finds a skipped one. A risky file the card names is `forOwner`.
  */
 export function detectDiffFindings(
   files: ChangedFile[],
@@ -153,7 +189,7 @@ export function detectDiffFindings(
     if (
       norm(f.path) !== card &&
       !inScope(f.path, filesInScope) &&
-      !inScope(f.path, EVIDENCE_SCOPE)
+      !inScope(f.path, [...EVIDENCE_SCOPE, ...RUNNER_WRITES])
     )
       found.push({
         kind: "out-of-scope",

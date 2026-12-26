@@ -158,7 +158,7 @@ describe("runLoop", () => {
       {},
       {
         pf: (n) =>
-          n === 2
+          n === 2 || n > 3
             ? {
                 ok: false,
                 results: [
@@ -175,7 +175,9 @@ describe("runLoop", () => {
     );
     const sum = await runLoop(s.deps, input(["a", "b", "c"]));
     expect(sum.stopReason).toBe("review-budget");
-    expect(s.ran).toEqual(["a"]);
+    // Only the card the budget kept back waits for the next run.
+    expect(s.ran).toEqual(["a", "c"]);
+    expect(sum.state.cards[1]?.status).toBe("pending");
   });
 
   it("holds the card, not a clean budget stop, when rachetari.json can't be read", async () => {
@@ -659,13 +661,13 @@ describe("runLoop outcome classes (dinner test)", () => {
     expect(s.ran).toEqual(["a", "b"]);
   });
 
-  it("a PR-opened parent is not merged: the child waits", async () => {
+  it("a PR-opened parent is built on, not waited for (see stacked.test.ts)", async () => {
     const s = setup({ a: { kind: "pr-opened", url: "u" } });
     const sum = await run(s, [card("a"), dep("b", "a")]);
-    expect(s.ran).toEqual(["a"]);
-    expect(sum.cards[1]?.outcome).toMatchObject({
-      reason: "parent-held",
-      detail: "depends on a, which has a PR open, not merged",
+    expect(s.ran).toEqual(["a", "b"]);
+    expect(sum.state.cards[1]?.stackedOn).toEqual({
+      branch: "card/a",
+      url: "u",
     });
   });
 

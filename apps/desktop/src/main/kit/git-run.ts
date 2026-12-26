@@ -2,6 +2,7 @@
 // tree kill, and the read-only git calls built on them. source.ts re-exports
 // the public names; nothing here imports from source.ts.
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 
 import type { DisplayBranch } from "../../shared/ipc";
 
@@ -158,6 +159,37 @@ export async function show(
   return git(repo, ["show", `${ref}:${path}`]).catch(orNone(null));
 }
 
+/** How many files one `git cat-file` is asked for, well under MAX_OUTPUT. */
+const SHOW_BATCH = 200;
+
+/**
+ * Several files' text in one git call, in the order asked, each named
+ * `<ref>:<path>`; null for one that isn't there.
+ */
+export async function showAll(
+  repo: string,
+  specs: string[],
+): Promise<(string | null)[]> {
+  if (specs.length === 0) return [];
+  if (specs.length > SHOW_BATCH)
+    return [
+      ...(await showAll(repo, specs.slice(0, SHOW_BATCH))),
+      ...(await showAll(repo, specs.slice(SHOW_BATCH))),
+    ];
+  const mark = randomUUID();
+  // The mark is asked for after each file: "<mark> missing" ends its text.
+  const out = await git(repo, ["cat-file", "--batch=found"], "read", {
+    input: specs.map((s) => `${s}\n${mark}\n`).join(""),
+  });
+  const texts = out.split(`${mark} missing\n`);
+  return specs.map((_, i) => {
+    const text = texts[i] ?? "";
+    return text.startsWith("found\n")
+      ? text.slice("found\n".length).replace(/\n$/, "")
+      : null;
+  });
+}
+
 /** The default branch: origin's HEAD, else main or master, else the current branch. */
 export async function defaultBranch(repo: string): Promise<string> {
   const head = await git(repo, [
@@ -237,4 +269,12 @@ export async function displayBranch(repo: string): Promise<DisplayBranch> {
     return develop(LOCAL_DEVELOP);
   if (await isAncestor(repo, local, origin)) return develop(ORIGIN_DEVELOP);
   return develop(LOCAL_DEVELOP, true);
+}
+
+/** The display branch as given, or read now when it wasn't. */
+export async function shown(
+  repo: string,
+  display?: DisplayBranch | null,
+): Promise<DisplayBranch> {
+  return display ?? displayBranch(repo);
 }

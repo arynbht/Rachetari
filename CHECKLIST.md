@@ -1,6 +1,6 @@
 # Checklist
 
-Stage: Foundation — decided by `dev.conventional-commits`, `dev.precommit-hooks`, `repo.dependency-update-bot`, `repo.license.present`, `sec.secret-scanning.pre-commit`, "Complexity and file-length limits are set", "A dead-code check runs" and "`/done` runs the comment report", the eight failing foundation lines. Every foundation line from the old Repo checklist passes.
+Stage: Foundation — decided by `dev.conventional-commits`, `dev.precommit-hooks`, `repo.dependency-update-bot`, `sec.secret-scanning.pre-commit` and "A dead-code check runs", the five failing foundation lines. Every foundation line from the old Repo checklist passes.
 Last `/setup`: 2026-11-25, on card/T-0039.
 
 What must stay true for this repo, in fifteen sections. Every section stays, even one
@@ -85,7 +85,7 @@ rather than deleting it, so a re-run doesn't add it back.
 - [x] `repo.readme.present` README present · stage: foundation · check: `README.md` exists
 - [x] `repo.toolchain-pinned` Toolchain version pinned · stage: foundation · check: `.nvmrc`, `.node-version` and `"packageManager": "pnpm@10.32.1"` in `package.json`
 - [ ] `repo.dependency-update-bot` Dependency update bot configured · stage: foundation · check: look for `.github/dependabot.yml` or `renovate.json` (none)
-- [ ] `repo.license.present` LICENSE present · stage: foundation · check: look for `LICENSE` at the root (none, though `package.json` says `"license": "MIT"`)
+- [x] `repo.license.present` LICENSE present · stage: foundation · check: look for `LICENSE` at the root (there; `package.json` says `"license": "MIT"`)
 
 ## legal
 
@@ -122,7 +122,7 @@ rather than deleting it, so a re-run doesn't add it back.
 - [x] Lint fails on unused code · stage: foundation · check: `pnpm exec eslint --print-config packages/cli/src/cli.ts` (`@typescript-eslint/no-unused-vars` at 2, error) new
 - [x] Complexity and file-length limits are set · stage: foundation · check: `pnpm exec eslint --print-config packages/cli/src/cli.ts` (`complexity` at [2, 20] and `max-lines` at [2, { max: 500, skipBlankLines: true, skipComments: true }]; tests 800 lines and no complexity limit; today's larger files and functions held by named overrides in `eslint.config.js`) new
 - [ ] A dead-code check runs · stage: foundation · check: knip in a `package.json` script and in `.github/workflows/ci.yml`, then `pnpm exec knip` (no script or CI step names knip; `pnpm exec knip --version`: `Command "knip" not found`, so knip is missing) new
-- [ ] `/done` runs the comment report · stage: foundation · check: `.claude/skills/done/SKILL.md` calls `comment-report.mjs` and the script is beside it (nothing under `.claude/skills/` names `comment-report`; `.claude/skills/done/` holds only `SKILL.md`) new
+- [x] `/done` runs the comment report · stage: foundation · check: `.claude/skills/done/SKILL.md` calls `comment-report.mjs` and the script is beside it
 
 ## security
 
@@ -147,7 +147,7 @@ rather than deleting it, so a re-run doesn't add it back.
 ## ux
 
 - [x] `ux.design-system.adopted` Design tokens or component library adopted · stage: building · check: `apps/desktop/components.json` (shadcn/ui), `tailwind.config.ts` and the CSS variables in `src/renderer/index.css`
-- [ ] `ux.copy.guidelines` Copy and tone guidelines recorded · stage: building · check: look for copy guidelines in `DESIGN.md` or `docs/` (none; `DESIGN.md` still says there is no UI)
+- [ ] `ux.copy.guidelines` Copy and tone guidelines recorded · stage: building · check: look for copy guidelines in `DESIGN.md` or `docs/` (none)
 - [ ] `ux.responsive.breakpoints` Responsive breakpoints defined · stage: building · check: search `tailwind.config.ts` and `index.css` for `screens` or `@media` (none)
 - [ ] unchecked: `ux.flows.wireframes` Wireframes for key flows linked · stage: building · check: a person looks for wireframes of the key flows (only per-card screenshots in `docs/screenshots/`)
 - [ ] unchecked: `ux.states.designed` Empty, loading, error, and offline states designed · stage: building · check: a person reviews each view's empty, loading and error states

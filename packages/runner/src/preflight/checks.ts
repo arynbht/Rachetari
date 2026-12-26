@@ -3,6 +3,7 @@ import { dirname, join, parse } from "node:path";
 import picomatch from "picomatch";
 
 import { defaultCardValidator } from "./card.js";
+import { steersAgents } from "./steers.js";
 import type {
   CardValidator,
   CheckResult,
@@ -86,19 +87,22 @@ export function machineJsonPath(deps: PreflightDeps): string {
 }
 
 /**
- * A machine nobody has measured (`machine.json` is an opt-in of /setup): one card at a
- * time, while the CPU is under the limit. An agent's share of it isn't guessed, since a
- * wrong guess would hold cards. RAM is measured either way.
+ * A machine nobody has measured (`machine.json` is an opt-in of /setup): as many cards as
+ * a run ever takes, while the CPU is under the limit. An agent's share of it isn't
+ * guessed, since a wrong guess would hold cards. RAM is measured either way.
  */
 const UNMEASURED: MachineJson = {
   version: 1,
-  slots: 1,
+  slots: 3,
   limitPercent: 80,
   agent: { cpuPercent: 0, ramGb: 3 },
 };
 
 /** No card starts under this much free RAM (`.claude/rules/memory-limits.md`). */
 export const RAM_FLOOR_GB = 2;
+/** Under this much free RAM at most `LOW_RAM_CARDS` run at once (the same rule). */
+const LOW_RAM_GB = 4;
+const LOW_RAM_CARDS = 2;
 
 /**
  * A slot is free: machine.json's slots minus running agents, and the live CPU and RAM
@@ -142,9 +146,14 @@ export async function checkSlots(
           : "the most one card used this run"
       })`,
     );
+  if (ram < LOW_RAM_GB && usage.runningAgents >= LOW_RAM_CARDS)
+    return fail(
+      id,
+      `free RAM ${ram.toFixed(1)} GB is under ${LOW_RAM_GB.toFixed(1)} GB, so at most ${LOW_RAM_CARDS} cards at once`,
+    );
   return pass(
     id,
-    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free${measured === undefined ? "; this machine isn't measured, so one card at a time" : ""}`,
+    `${free} of ${machine.slots} slot(s) free; CPU ${Math.round(cpu)}%, RAM ${ram.toFixed(1)} GB free${measured === undefined ? "; this machine isn't measured, so its live CPU and RAM decide" : ""}`,
   );
 }
 
@@ -212,10 +221,44 @@ async function missingSkills(
   return missing;
 }
 
+/** The file a UI card names under "Skills" for its look; not a skill, and at the repo's root. */
+const DESIGN_FILE = "DESIGN.md";
+
 /**
- * The card is valid, approved, touches no risk path but migrations, and every skill it names exists
- * (trial F25: builders told to read skills that weren't there said nothing). The repo
- * is the folder that holds rachetari.json.
+ * Whether a DESIGN.md says anything: a line that isn't a heading, the `Status:` line, a
+ * comment, a `<placeholder>` or a label with nothing after it. The same rule as `/plan`'s
+ * (`designFilled` in kit/setup/templates/skills/plan/plan.mjs). Pure.
+ */
+export function designFilled(text: string): boolean {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/`[^`\n]*`/g, "code")
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*#|^Status:|<[^<>]+>/.test(l))
+    .some((l) => /[a-z0-9]/i.test(l.replace(/^[^:]*:\W*$/, "")));
+}
+
+/** Why a UI card has no look to build to, or undefined when DESIGN.md gives one. */
+async function lookProblem(
+  deps: PreflightDeps,
+  repoPath: string,
+): Promise<string | undefined> {
+  const path = join(repoPath, DESIGN_FILE);
+  const problem = !(await deps.fs.exists(path))
+    ? "the repo has none"
+    : designFilled(await deps.fs.readText(path))
+      ? undefined
+      : "it isn't filled in";
+  return (
+    problem &&
+    `the card builds to ${DESIGN_FILE}, but ${problem}; /plan helps you pick a look`
+  );
+}
+
+/**
+ * The card is valid, approved, doesn't touch what steers the agents, and every skill it names exists
+ * (trial F25: builders told to read skills that weren't there said nothing), and so does
+ * the look when it names DESIGN.md. The repo is the folder that holds rachetari.json.
  */
 export async function checkCard(
   deps: PreflightDeps,
@@ -231,19 +274,31 @@ export async function checkCard(
   if (!cfg || !cfg.riskPaths)
     return fail(id, `cannot read risk paths from ${rachetariJsonPath}`);
   for (const [group, globs] of Object.entries(cfg.riskPaths)) {
-    // A named migration is approved with the card (CLAUDE.md rule 4) and ends as a PR.
-    if (group === "migrations" || globs.length === 0) continue;
+    if (globs.length === 0) continue;
     const isRisk = picomatch(globs, { dot: true });
-    const hit = v.filesInScope.find((f) => isRisk(f));
+    // Any other risky file it names is approved with the card and ends as a PR.
+    const hit = v.filesInScope.find((f) => isRisk(f) && steersAgents(f));
     if (hit)
-      return fail(id, `"${hit}" is in risk path group "${group}"; needs you`);
+      return fail(
+        id,
+        `"${hit}" steers the agents (risk path group "${group}"); a run never changes it, so build this card in a session`,
+      );
   }
+  const repoPath = dirname(rachetariJsonPath);
   const names = skillNames(v.skills ?? []);
-  const missing = await missingSkills(deps, dirname(rachetariJsonPath), names);
+  const missing = await missingSkills(
+    deps,
+    repoPath,
+    names.filter((n) => n !== DESIGN_FILE),
+  );
   if (missing.length > 0)
     return fail(
       id,
       `the card names skills the repo doesn't have: ${missing.join(", ")} (looked in ${SKILL_DIRS.map((d) => `${d}/<name>/SKILL.md`).join(" and ")})`,
     );
-  return pass(id, "card is valid, approved and outside the risk paths");
+  if (names.includes(DESIGN_FILE)) {
+    const problem = await lookProblem(deps, repoPath);
+    if (problem) return fail(id, problem);
+  }
+  return pass(id, "card is valid and approved");
 }

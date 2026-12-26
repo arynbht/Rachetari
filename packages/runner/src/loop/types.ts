@@ -2,6 +2,7 @@ import type {
   CardRunInput,
   CardRunResult,
   FixRoundKind,
+  StackedOn,
   Gate,
   Outcome,
   OwnerAnswer,
@@ -19,8 +20,8 @@ import type { CleanupResult } from "./cleanup.js";
 import type { Leftover, ProcessTable, SweepResult } from "./leftovers.js";
 
 /**
- * Why a run ended. Only a budget (cards, time, review budget, usage limit) or having no
- * runnable card ends it; a held card never does.
+ * Why a run ended. Only a budget (cards, time, review budget, usage limit), cards failing
+ * one after another, or having no runnable card ends it; one held card never does.
  */
 export type StopReason =
   | "complete"
@@ -28,6 +29,8 @@ export type StopReason =
   | "card-cap"
   | "time-cap"
   | "usage-limit"
+  /** Cards in a row failed on their own; the next ones likely would too. */
+  | "failing"
   /** Develop diverged from origin, or resume found a merge it may not safely push. */
   | "develop-hold";
 
@@ -62,6 +65,8 @@ export interface CardState {
   /** Non-blocking review findings. */
   notes?: string[];
   lines?: number;
+  /** The unmerged card it is built on. */
+  stackedOn?: StackedOn;
   /** Builder's questions the owner answered; the card carries on in its own branch. */
   answers?: OwnerAnswer[];
   /** Pipeline retries after infrastructure trouble (at most one; preflight recovers once on its own). */
@@ -73,7 +78,7 @@ export interface CardState {
   sweep?: SweepResult;
 }
 
-/** The content of `.rachetari/run.json`. */
+/** The content of `.rachetari/run.json`. Up to `lanes` cards are `running` at once. */
 export interface RunState {
   v: 1;
   runId: string;
@@ -87,6 +92,8 @@ export interface RunState {
    * most free RAM a card has used this run, measured; preflight needs that much free.
    */
   usage: { cards: number; reviewableLines: number; agentRamGb?: number };
+  /** The most cards this run works on at once; a resume keeps it. */
+  lanes?: number;
   cards: CardState[];
   /** Stash entries the runner made of a dirty main checkout; listed for the owner. */
   stashes?: string[];
@@ -119,6 +126,8 @@ export interface LoopInput {
   /** Same shape as the per-card input's config (risk paths, models, commands). */
   config: CardRunInput["config"];
   limits?: { maxCards?: number; maxMinutes?: number };
+  /** The most cards at once, 1 to 3. Default: a resumed run's own, else 3. */
+  lanes?: number;
   validator?: CardValidator;
   machineJsonPath?: string;
   platform?: string;

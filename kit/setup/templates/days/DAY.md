@@ -39,7 +39,8 @@
 
 ## Today's review budget
 
-<!-- Leave blank to use rachetari.json's reviewBudget. -->
+<!-- What I will read today: pull requests only, not cards that merge by themselves.
+     Leave blank to use rachetari.json's reviewBudget. -->
 
 - Lines: 1500
 - Cards: 5

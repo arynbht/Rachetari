@@ -5,6 +5,11 @@ The fifteen sections of `CHECKLIST.md`, with every control from the old catalog
 `/setup` reads this file to fill `CHECKLIST.md`. It keeps the controls that apply to the
 repo's stack and type, and writes each one as a line that leads with the control's id.
 
+Twenty-one lines were added on 2026-12-25, after a search of the list for the mistakes that
+lead to fines and breaches found most of them missing. Their "Detect" says `floor` when the
+runner's reviewer blocks a card over it, `stranger` when `rachetari stranger` tries it on
+the running app, and `manual` when a person has to look.
+
 Only the list came over. Each row holds a control's id, its title as the catalog wrote
 it, its phase, and the kinds of detector the catalog ran for it; `any-of(...)` means the
 catalog passed the control when any one of those kinds matched. The detectors themselves
@@ -20,26 +25,32 @@ its control's phase, mapped as below. The owner can change a line's tag in
 | --- | --- | --- |
 | scaffold | foundation | 22 |
 | discovery | building | 3 |
-| requirements | building | 6 |
+| requirements | building | 8 |
 | design | building | 7 |
 | architecture | building | 5 |
-| build | building | 30 |
-| harden | hardening | 25 |
-| launch | hardening | 6 |
+| build | building | 35 |
+| harden | hardening | 27 |
+| launch | hardening | 18 |
 | operate | live | 7 |
 
-That makes 22 foundation, 51 building, 31 hardening and 7 live.
+That makes 22 foundation, 58 building, 45 hardening and 7 live, before the attacks below.
 
-## accessibility (6)
+## accessibility (12)
 
 | Id | Title | Phase | Detect |
 | --- | --- | --- | --- |
+| `a11y.captions` | Video has captions and audio has a transcript | launch | manual |
 | `a11y.ci.automated-checks` | Automated accessibility checks in CI (axe/Lighthouse) | build | file-matches |
 | `a11y.contrast.enforced` | Color contrast enforced in design tokens | design | manual |
+| `a11y.errors` | Form errors say in words what is wrong, and a screen reader hears them | build | manual |
+| `a11y.focus` | The keyboard focus is always visible and never trapped | build | floor, stranger |
 | `a11y.keyboard.manual-pass` | Keyboard-only manual pass recorded | build | manual |
+| `a11y.motion` | Reduced motion is honoured and nothing flashes more than three times a second | build | manual |
+| `a11y.name` | Every field, button, link and meaningful image has a name | build | floor, stranger |
 | `a11y.screen-reader.pass` | Screen-reader pass on key flows recorded | build | manual |
 | `a11y.statement.published` | Accessibility statement page published | launch | file-exists, reviewed |
 | `a11y.target.stated` | Accessibility target stated (WCAG 2.2 AA) | design | file-matches |
+| `a11y.zoom` | Usable at 200% zoom and 320 px wide | build | manual |
 
 ## cicd (14)
 
@@ -60,12 +71,13 @@ That makes 22 foundation, 51 building, 31 hardening and 7 live.
 | `ci.workflow-permissions` | Workflow token permissions declared | harden | file-yaml-path |
 | `ci.workflow.present` | CI workflow present | scaffold | file-exists |
 
-## cloud (7)
+## cloud (8)
 
 | Id | Title | Phase | Detect |
 | --- | --- | --- | --- |
 | `cloud.backups-restore-tested` | Backups configured and restore tested | harden | manual |
 | `cloud.cost-budget-alert` | Cost budget alert configured | operate | manual |
+| `cloud.environments-separate` | Test and production use different databases and keys | harden | manual |
 | `cloud.iac-plan-in-ci` | IaC plan runs in CI | harden | file-matches |
 | `cloud.iac-present` | Infrastructure as code present | architecture | file-exists |
 | `cloud.least-privilege-iam` | Least-privilege IAM reviewed | harden | manual |
@@ -122,17 +134,31 @@ That makes 22 foundation, 51 building, 31 hardening and 7 live.
 | `repo.security-policy.present` | SECURITY policy with a disclosure contact | scaffold | file-matches |
 | `repo.toolchain-pinned` | Toolchain version pinned | scaffold | any-of(file-exists, file-matches) |
 
-## legal (7)
+## legal (21)
 
 | Id | Title | Phase | Detect |
 | --- | --- | --- | --- |
+| `legal.accessibility.duty` | The accessibility law that applies is written down (ADA, European Accessibility Act) | launch | manual |
+| `legal.account.delete` | People can delete their account and take their data with them | launch | manual |
+| `legal.ai.disclosure` | People are told when an AI answers them or made what they see | launch | manual |
+| `legal.assets.rights` | Fonts, images, music and copied code may be used this way | launch | manual |
+| `legal.breach.plan` | Breach plan: who finds out, who is told and by when (72 hours under GDPR) | harden | manual |
+| `legal.children` | The youngest age is stated, and children's data needs a parent's consent (COPPA, GDPR) | requirements | manual |
 | `legal.cookie.consent` | Cookie consent for EU users with tracking | launch | file-matches |
 | `legal.data.inventory` | Data inventory and map maintained | requirements | manual |
 | `legal.data.retention` | Retention schedule and deletion job defined | requirements | manual |
 | `legal.dsar.process` | DSAR (data subject request) process documented | requirements | manual |
 | `legal.license-summary` | Third-party license summary | harden | file-exists, reviewed |
+| `legal.marketing.consent` | Marketing messages need opt-in, name the sender and stop in one step | launch | floor |
 | `legal.privacy.policy` | Privacy policy published | launch | file-matches, reviewed |
+| `legal.processors.agreements` | A data agreement with every service that handles personal data | launch | manual |
+| `legal.reviews.honest` | Reviews, numbers and deadlines shown are real | launch | floor |
+| `legal.sensitive.data` | Health, payment, biometric or money rules that apply are named or ruled out (HIPAA, PCI DSS) | requirements | manual |
+| `legal.subscription.cancel` | Price and renewal are shown before paying, and cancelling online is as easy as joining | launch | floor |
 | `legal.terms.published` | Terms of service published | launch | file-matches |
+| `legal.transfers` | Personal data leaving the EU or UK has a legal basis | launch | manual |
+| `legal.us.privacy` | US state privacy rights: opt-out of selling and sharing, and the browser's privacy signal is honoured | launch | manual |
+| `legal.user-content` | A way to report and take down what users post | launch | manual |
 
 ## observability (6)
 
@@ -179,7 +205,11 @@ That makes 22 foundation, 51 building, 31 hardening and 7 live.
 | `quality.tests.pass` | Tests pass | build | command |
 | `quality.typecheck.clean` | Typecheck passes | build | command |
 
-## security (10)
+## security (10, plus the attacks)
+
+Besides this table, take every row of `../attacks.md` that applies to the repo: its id, its
+"What stops it" as the title, and its "Looked for by" as the check. Basic and intermediate
+attacks are `building`, advanced ones `hardening`.
 
 | Id | Title | Phase | Detect |
 | --- | --- | --- | --- |

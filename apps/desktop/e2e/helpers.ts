@@ -20,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(here, "..");
 
 /** Path to the built main entry (the `e2e` script runs electron-vite build first). */
-const APP_MAIN = join(desktopRoot, "out", "main", "index.js");
+export const APP_MAIN = join(desktopRoot, "out", "main", "index.js");
 
 /** Absolute path to the axe-core UMD bundle, read and injected into the renderer. */
 const AXE_PATH = join(desktopRoot, "node_modules", "axe-core", "axe.min.js");

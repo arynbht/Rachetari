@@ -149,10 +149,25 @@ function questionsOf(lines: string[]): Question[] {
   // The template's placeholders: `<…>` alone, or its shape with `<question>`.
   return found.filter(
     (q) =>
-      q.text !== "(none)" &&
+      !/^\(?none\.?\)?\.?$/i.test(q.text) &&
       !/^<.*>$/.test(q.text) &&
       !/^<[^>]*>$/.test(questionParts(q.text).ask),
   );
+}
+
+/** The list with each item's wrapped lines (as Prettier keeps them) joined to it. */
+function unwrapped(lines: string[]): string[] {
+  const out: string[] = [];
+  let open = false;
+  for (const line of lines) {
+    if (open && !QUESTION_END.test(line)) {
+      out[out.length - 1] += ` ${line.trim()}`;
+      continue;
+    }
+    out.push(line);
+    open = QUESTION.test(line);
+  }
+  return out;
 }
 
 /** One `- [ ] A1: text · check: cmd` line as a criterion; null when it isn't one. */
@@ -246,7 +261,7 @@ export function parseCard(text: string): Card | null {
     gate: fm.risk ?? field(createdLine, "Gate"),
     dependsOn: cardIds(fm.depends_on),
     why: prose(s.get("Why")),
-    criteria: (s.get("Acceptance criteria") ?? [])
+    criteria: unwrapped(s.get("Acceptance criteria") ?? [])
       .map(criterionOf)
       .filter((c): c is Criterion => c !== null),
     filesInScope: listed("Files in scope"),

@@ -7,11 +7,15 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { checkCard } from "../../packages/card/src/index.js";
+import { designFilled as runnerDesignFilled } from "../../packages/runner/src/preflight/checks.js";
 
 import {
+  designFilled,
   globToRegExp,
+  lookState,
   mapStatus,
   parseApproval,
+  readByMe,
   renderCard,
   renderPlan,
   riskTier,
@@ -110,13 +114,28 @@ describe("sizeCheck", () => {
     const r = sizeCheck(cards, { lines: 300, cards: 5 });
     expect(r.kept).toEqual(["T-1", "T-2"]);
   });
-  it("reports a must that does not fit instead of dropping it quietly", () => {
-    const r = sizeCheck([card("T-1", { lines: 300 }), card("T-2", { lines: 300 })], {
-      lines: 400,
-      cards: 5,
-    });
-    expect(r.mustCut).toEqual(["T-2"]);
-    expect(r.ok).toBe(false);
+  it("keeps a must that does not fit for the next run, with what needs it", () => {
+    const cards = [
+      card("T-1", { lines: 300 }),
+      card("T-2", { lines: 300 }),
+      card("T-3", { lines: 10, dependsOn: ["T-2"] }),
+    ];
+    const r = sizeCheck(cards, { lines: 400, cards: 5 });
+    expect(r.kept).toEqual(["T-1"]);
+    expect(r.later.map((c) => c.reason)).toEqual(["over the 400-line budget (600)", "needs T-2"]);
+    expect(r).toMatchObject({ cut: [], ok: true });
+  });
+  it("counts only the cards I read, so a long plan that merges by itself is one run", () => {
+    const cards = Array.from({ length: 24 }, (_, i) => card(`T-${i + 1}`));
+    cards[3] = card("T-4", { files: ["src/auth/x.ts"] });
+    cards[4] = card("T-5", { files: [".claude/agents/b.md"] }); // refused by the run: nothing to read
+    const budget = { lines: 1500, cards: 5 };
+    const plan = { cards, riskPaths: { ...riskPaths, ci: [".claude/**"] } };
+    const r = sizeCheck(cards, budget, readByMe(plan));
+    expect(r).toMatchObject({ toRead: 1, lines: 100, later: [], cut: [] });
+    expect(r.kept).toHaveLength(24);
+    // When every card opens a pull request, I read them all.
+    expect(sizeCheck(cards, budget, readByMe({ ...plan, deliver: "pr" })).toRead).toBe(5);
   });
   it("flags a card over the per-card limits", () => {
     const r = sizeCheck(
@@ -205,6 +224,7 @@ describe("renderPlan and the CLI", () => {
   const plan = {
     date: "2026-12-09",
     budget: { lines: 250, cards: 5, minutes: 10 },
+    deliver: "pr",
     riskPaths,
     cards: [
       card("T-0001", { assumptions: ["A is stable."] }),
@@ -217,7 +237,13 @@ describe("renderPlan and the CLI", () => {
     const page = renderPlan(plan);
     expect(page).toContain("200 of 250 lines");
     expect(page).toContain("about 8 of 10 min");
-    expect(page).toContain("Needs you (risk path): T-0002.");
+    expect(page).toContain("2 card(s); 0 merge by themselves.");
+    expect(page).toContain("You merge these (risk path): T-0002.");
+    expect(page).not.toContain("won't build");
+    const steering = [card("T-0001", { files: ["CLAUDE.md"] }), card("T-0002", { dependsOn: ["T-0001"] })];
+    expect(renderPlan({ ...plan, riskPaths: { ci: ["CLAUDE.md"] }, cards: steering })).toMatch(
+      /The run won't build these .* in a session: T-0001, T-0002\./,
+    );
     expect(page).toContain("- T-0003 (could, 100 lines): over the 250-line budget (300).");
     expect(page).toContain("T-0002: Which provider? Recommended: none.");
     expect(page).toContain("A is stable.");
@@ -237,6 +263,82 @@ describe("renderPlan and the CLI", () => {
     ]);
     expect(run("approve", file, "nope").status).toBe(1);
     expect(run("bogus").status).toBe(2);
+  });
+});
+
+describe("a look before UI cards", () => {
+  const plan = {
+    date: "2026-12-26",
+    budget: { lines: 150, cards: 5 },
+    deliver: "pr",
+    cards: [card("T-0001"), card("T-0002", { ui: true, lines: 50 }), card("T-0003", { ui: true, priority: "could" })],
+    questions: [{ card: "look", text: "Which look: 1 Ledger, 2 Poster, 3 Desk, or a mix?", recommended: "2" }],
+  };
+  const repo = (design?: string) => {
+    const dir = mkdtempSync(join(tmpdir(), "plan-look-"));
+    writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
+    if (design !== undefined) writeFileSync(join(dir, "DESIGN.md"), design);
+    return dir;
+  };
+  const approve = (dir: string, reply: string) =>
+    JSON.parse(spawnSync(process.execPath, [script, "approve", "plan.json", reply], { cwd: dir, encoding: "utf8" }).stdout);
+
+  it("tells a real DESIGN.md from an empty one, by the same rule as preflight", () => {
+    const empty = [
+      "",
+      "Status: draft\n\n# Design\n\n## Colour\n",
+      "# Design\n\n- Accent: <colour>\n- **Type:**\n\n---\n",
+      "# Design\n\n<!-- Say what the\nscreens look like. -->\n\n<the idea in a sentence>\n",
+    ];
+    const real = ["# Design\n\n- Accent: #d9480f\n", "Buttons use `<Button>`.\r\n", "- **Type:** Figtree\n"];
+    for (const f of [designFilled, runnerDesignFilled]) {
+      for (const text of empty) expect(f(text), text).toBe(false);
+      for (const text of real) expect(f(text), text).toBe(true);
+    }
+  });
+
+  it("prints whether the repo has a look", () => {
+    expect(lookState(repo())).toBe("missing");
+    expect(lookState(repo("# Design\n"))).toBe("unfilled");
+    const r = spawnSync(process.execPath, [script, "look", repo("Warm paper, one red.\n")], { encoding: "utf8" });
+    expect(r.stdout.trim()).toBe("ready");
+  });
+
+  it("refuses a bare go for a UI card until I say which look, or DESIGN.md has one", () => {
+    const dir = repo();
+    for (const reply of ["go", "go except T-1", "go except look", "go except look:"])
+      expect(approve(dir, reply).ok, reply).toBe(false);
+    expect(approve(dir, "go").error).toContain("go except look:");
+    expect(approve(dir, "go except look: 2 with the type of 1; T-1")).toEqual({
+      ok: true,
+      approved: ["T-0002", "T-0003"],
+      excluded: ["T-0001"],
+      answers: { look: "2 with the type of 1" },
+    });
+    // T-0003 was cut to fit, so with T-0002 held back no screen is built.
+    expect(approve(dir, "go except T-2").ok).toBe(true);
+    const { questions, ...unasked } = plan;
+    const ready = repo("Warm paper, one red.\n");
+    // It has a look, and the plan asks for a new one all the same.
+    expect(questions).toHaveLength(1);
+    expect(approve(ready, "go").ok).toBe(false);
+    writeFileSync(join(ready, "plan.json"), JSON.stringify(unasked));
+    expect(approve(ready, "go").ok).toBe(true);
+  });
+
+  it("asks on the plan page how to answer", () => {
+    const page = renderPlan(plan);
+    expect(page).toContain("- look: Which look: 1 Ledger, 2 Poster, 3 Desk, or a mix? Recommended: 2.");
+    expect(page).toContain("Approve with `go except look: <1, 2, 3 or a mix>`");
+  });
+
+  it("names DESIGN.md first under a UI card's skills, once, and on no other card", () => {
+    const skills = (o: Record<string, unknown>) =>
+      checkCard(renderCard(card("T-0001", o), { date: "2026-12-26" })).card.skills;
+    const design = "`ui/frontend-design`";
+    expect(skills({ ui: true, skills: [design] })).toEqual(["`DESIGN.md`: the look to build to", design]);
+    expect(skills({ ui: true, skills: ["`DESIGN.md`"] })).toEqual(["`DESIGN.md`"]);
+    expect(skills({ skills: [design] })).toEqual([design]);
   });
 });
 

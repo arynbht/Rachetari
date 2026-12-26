@@ -462,14 +462,14 @@ what that foreman did by hand. Do them in this order; each is one branch and one
 **Status and order (owner, 2026-12-21).** Built in the postmortem's order
 (`docs/pilots-postmortem.md`, "Recommendations"):
 
-| Package                               | State                                                                                                                                                                                                                                                                          |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 4.13 Fix round after a review block   | Built in #128 (dinner test PR 1)                                                                                                                                                                                                                                               |
-| 4.14 A held card holds its dependents | Built in #128 (`depends_on`, the `blocked` hold class)                                                                                                                                                                                                                         |
-| 4.15 PR mode for low cards            | Built on `claude/hopeful-lovelace-mqxzmi`: `deliver` in `rachetari.json`, the kit validator and the run plan                                                                                                                                                                   |
-| 4.18 The judge at the end of the run  | Built on `claude/hopeful-lovelace-mqxzmi` (unit tests; a real run is still UNTESTED): `review` in `rachetari.json`, default `end`                                                                                                                                              |
-| 4.16 Lanes                            | Next. SCOPE rule 3 now allows lanes by default. First, machine care tracks leftover processes for one card at a time (one shared `roots` set in `loop/recovery.ts`, and `sweepEarlier` kills earlier cards' leftovers), so it must track per card before two cards run at once |
-| 4.17 Stacked cards                    | After 4.16. The scope check diffs against `develop`, so a child built on its parent's branch must diff against the parent                                                                                                                                                      |
+| Package                               | State                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4.13 Fix round after a review block   | Built in #128 (dinner test PR 1)                                                                                                                                                                                                                                                                                                                        |
+| 4.14 A held card holds its dependents | Built in #128 (`depends_on`, the `blocked` hold class)                                                                                                                                                                                                                                                                                                  |
+| 4.15 PR mode for low cards            | Built on `claude/hopeful-lovelace-mqxzmi`: `deliver` in `rachetari.json`, the kit validator and the run plan                                                                                                                                                                                                                                            |
+| 4.18 The judge at the end of the run  | Built on `claude/hopeful-lovelace-mqxzmi` (unit tests; a real run is still UNTESTED): `review` in `rachetari.json`, default `per-card` since 2026-12-26                                                                                                                                                                                                 |
+| 4.16 Lanes                            | Built (4.16): up to three cards at once, `--lanes 1` for one. Cards that depend on each other or whose files in scope may overlap wait; one queue for git writes and one for deliveries; leftover processes are tracked per card. State stays in one `run.json`. Not built: a dev-server port per agent, and `heavy.mjs` around the runner's own checks |
+| 4.17 Stacked cards                    | Built: a card whose parent is an open pull request is built on its branch, measured against it, and always ends as a pull request                                                                                                                                                                                                                       |
 
 - **4.13 Fix round after a review block (F21).**
   - On a blocking verdict, a **fresh** builder gets the card, the diff and the reviewer's
@@ -589,6 +589,9 @@ only because it answers a failing the postmortem measured. Order: 4.19 and 4.20 
     refuses a card whose named skill or design file is missing (postmortem rec 2, F25).
   - Check: the owner keeps the direction, and the UI cards built on it pass review
     without a "generic" note.
+  - State: built in `/plan` (`plan.mjs look`, `"ui": true` cards, a pick in words) and in
+    preflight. The check above, with a real agent, is UNTESTED, and so is the Open Design
+    trial.
 - **4.23 Checklist lines per kind of repo** (from Claude SEO and Coolify; postmortem
   failing 8).
   - `/setup` adds SEO and AI-search lines to `CHECKLIST.md` for repos that serve a
@@ -596,6 +599,8 @@ only because it answers a failing the postmortem measured. Order: 4.19 and 4.20 
   - The CD template (3.5) gains a Coolify target only when a repo deploys to one.
   - Check: `/setup`'s smoke test on a web scratch repo adds the lines; on a library
     scratch repo it adds none.
+  - State: the lines are built (`kit/setup/website.mjs`). Left out: the Claude SEO plugin
+    offer and the Coolify target.
 
 ### Phase 5: Planning from a day document
 

@@ -1,0 +1,197 @@
+# Code scan (written by /setup). CI runs it on every PR and push:
+#   semgrep scan --error --metrics=off --config .github/semgrep.yml
+# Each rule's name is the attack it stops: kit/setup/attacks.md in Rachetari says how it is
+# used. A finding that is safe gets `// nosemgrep: <rule>` with the reason on the line above.
+rules:
+  - id: sec.inject.sql
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: 'A database query is built from text. Pass the values as parameters ($1, ?) and take sort and column names from a fixed list.'
+    patterns:
+      - pattern-either:
+          - pattern: '$DB.$RUN(`...${$X}...`, ...)'
+          - pattern: '$DB.$RUN($A + $B, ...)'
+          - pattern: '$DB.$RUN({sql: `...${$X}...`, ...}, ...)'
+      - metavariable-regex:
+          metavariable: $RUN
+          regex: '^(query|execute|exec|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe|prepare)$'
+      - metavariable-regex:
+          metavariable: $DB
+          regex: '(?i).*(db|sql|pool|client|conn|knex|prisma|tx|trx|turso).*'
+  - id: sec.inject.command
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text runs as a command or as code. Use execFile with a list of arguments; never eval.
+    pattern-either:
+      - pattern: 'eval($X)'
+      - pattern: 'new Function(..., $X)'
+      - patterns:
+          - pattern-either:
+              - pattern: 'exec(`...${$X}...`, ...)'
+              - pattern: 'execSync(`...${$X}...`, ...)'
+              - pattern: 'exec($A + $B, ...)'
+              - pattern: 'execSync($A + $B, ...)'
+  - id: sec.inject.html
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text goes into the page as HTML. Show it as text (textContent, or plain JSX), or clean it with a maintained library first.
+    patterns:
+      - pattern-either:
+          - pattern: '$EL.innerHTML = `...${$X}...`'
+          - pattern: '$EL.innerHTML = $A + $B'
+          - pattern: '$EL.outerHTML = `...${$X}...`'
+          - pattern: '$EL.insertAdjacentHTML($P, `...${$X}...`)'
+          - pattern: 'document.write(`...${$X}...`)'
+          - patterns:
+              - pattern: '<$TAG dangerouslySetInnerHTML={{__html: $X}} />'
+              - pattern-not: '<$TAG dangerouslySetInnerHTML={{__html: "..."}} />'
+              - pattern-not: '<$TAG dangerouslySetInnerHTML={{__html: $CLEAN.sanitize(...)}} />'
+  - id: sec.secrets.browser
+    languages: [regex]
+    severity: ERROR
+    message: A secret key is named as one the browser gets (NEXT_PUBLIC_, VITE_, REACT_APP_, EXPO_PUBLIC_). Read it on the server only, and replace the key if this was ever deployed.
+    pattern-regex: '\b(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|PUBLIC)_[A-Z0-9_]*(SECRET|SERVICE_ROLE|PRIVATE_KEY|PASSWORD|OPENAI|ANTHROPIC)[A-Z0-9_]*'
+  - id: sec.path
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A file path comes from the request. Look the file up by an id the server made, or check that the resolved path is still inside the folder.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: '$REQ.query'
+          - pattern: '$REQ.params'
+          - pattern: '$REQ.body'
+          - pattern: '$REQ.headers'
+    pattern-sanitizers:
+      - pattern: path.basename(...)
+      - pattern: basename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: 'fs.$F($X, ...)'
+              - pattern: '$R.sendFile($X, ...)'
+              - pattern: 'readFile($X, ...)'
+              - pattern: 'writeFile($X, ...)'
+              - pattern: 'createReadStream($X, ...)'
+              - pattern: 'createWriteStream($X, ...)'
+          - focus-metavariable: $X
+  - id: sec.ssrf
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The server fetches an address from the request. Allow known hosts only, and refuse private addresses.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: '$REQ.query'
+          - pattern: '$REQ.params'
+          - pattern: '$REQ.body'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: 'fetch($X, ...)'
+              - pattern: 'axios.get($X, ...)'
+              - pattern: 'axios($X, ...)'
+              - pattern: 'got($X, ...)'
+          # A fixed host with a value further on is fine.
+          - metavariable-regex:
+              metavariable: $X
+              regex: '^(?![`"'']https?://[\w.-]+/)'
+          - focus-metavariable: $X
+  - id: sec.token
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A token is read without a check, checked with a secret written in the code, or allowed to have no signature.
+    pattern-either:
+      - patterns:
+          - pattern: jwt.decode(...)
+      - pattern: 'jwt.verify($T, "...", ...)'
+      - pattern: 'jwt.sign($P, "...", ...)'
+      - pattern: |
+          jwt.verify($T, $K, {algorithms: [..., "none", ...]}, ...)
+  - id: sec.logs.private
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A password, token, email or address goes into the logs. Leave it out, or log an id instead.
+    patterns:
+      - pattern-either:
+          - pattern: 'console.$L(..., $X, ...)'
+          - pattern: 'logger.$L(..., $X, ...)'
+      - metavariable-regex:
+          metavariable: $X
+          regex: '(?i)^(.*\.)?(password|passwd|token|accessToken|refreshToken|secret|apiKey|authorization|email|phone|ip|ssn|cardNumber)$'
+  - id: sec.deserialize
+    languages: [python]
+    severity: ERROR
+    message: This format can run code when it is loaded. Use JSON, or yaml.safe_load.
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: pickle.load(...)
+      - patterns:
+          - pattern: yaml.load(...)
+          - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+  - id: sec.inject.sql-python
+    languages: [python]
+    severity: ERROR
+    message: A database query is built from text. Pass the values as parameters.
+    pattern-either:
+      - pattern: '$C.execute(f"...{$X}...", ...)'
+      - pattern: '$C.execute("..." % $X, ...)'
+      - pattern: '$C.execute("..." + $X, ...)'
+      - pattern: '$C.execute("...".format(...), ...)'
+  - id: sec.inject.command-python
+    languages: [python]
+    severity: ERROR
+    message: Text runs as a command or as code. Pass a list of arguments, without shell=True.
+    pattern-either:
+      - pattern: 'os.system(f"...{$X}...")'
+      - pattern: 'os.system("..." + $X)'
+      - patterns:
+          - pattern: 'subprocess.$F($CMD, ..., shell=True, ...)'
+          - pattern-not: 'subprocess.$F("...", ..., shell=True, ...)'
+      - patterns:
+          - pattern: 'eval($X)'
+          - pattern-not: eval("...")
+  - id: sec.xml
+    languages: [python]
+    severity: ERROR
+    message: This XML parser can read files named inside the XML. Use defusedxml.
+    pattern-either:
+      - pattern: lxml.etree.XMLParser(..., resolve_entities=True, ...)
+      - pattern: xml.sax.make_parser(...)
+  - id: sec.prototype
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: 'Request data is merged deep into an object. Check it against a schema first, so `__proto__` can''t pass.'
+    pattern-either:
+      - pattern: '_.merge($A, <... $REQ.body ...>)'
+      - pattern: 'lodash.merge($A, <... $REQ.body ...>)'
+      - pattern: 'merge($A, <... $REQ.body ...>)'
+  - id: sec.regex
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A pattern is built from the request. Escape it, or search with includes().
+    pattern-either:
+      - pattern: 'new RegExp(<... $REQ.query ...>, ...)'
+      - pattern: 'new RegExp(<... $REQ.body ...>, ...)'
+      - pattern: 'new RegExp(<... $REQ.params ...>, ...)'
+  - id: sec.supply.ci
+    languages: [yaml]
+    severity: ERROR
+    paths:
+      include: ["/.github/workflows/*"]
+    message: 'This workflow runs a pull request''s own code with your secrets. Use `pull_request`, not `pull_request_target`, to check out its code.'
+    patterns:
+      - pattern-regex: 'ref:\s*\$\{\{\s*github\.(event\.pull_request\.head\.|head_ref)[^\n]*'
+      - pattern-inside: |
+          on:
+            ...
+            pull_request_target: ...
+            ...
+          ...
+  - id: privacy.consent
+    languages: [regex]
+    severity: ERROR
+    message: 'A tracker is loaded by address. Load it only after the visitor agrees, then add `nosemgrep` with a pointer to that check.'
+    pattern-regex: '(googletagmanager\.com/gt|google-analytics\.com/(ga|analytics)|connect\.facebook\.net|static\.hotjar\.com|clarity\.ms/tag|analytics\.tiktok\.com|snap\.licdn\.com)'
+    paths:
+      exclude: ["*.md", "*semgrep.yml", "*.test.*"]

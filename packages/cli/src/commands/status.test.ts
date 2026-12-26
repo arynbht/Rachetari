@@ -73,6 +73,20 @@ describe("rachetari status (refit 4.20)", () => {
     expect(text).toMatch(/T-3\s+low\s+waiting\n/);
   });
 
+  it("shows every card being worked on, each at its own step", () => {
+    const at = (id: string, step: "run" | "pre-checked") =>
+      ({ card: card(id), status: "running", step }) as const;
+    const cards = [
+      at("T-1", "run"),
+      at("T-2", "pre-checked"),
+      at("T-3", "run"),
+    ];
+    const text = statusText({ ...state, cards }, events, 0);
+    expect(text).toMatch(/T-1\s+low\s+run\s/);
+    expect(text).toMatch(/T-2\s+low\s+pre-checked\s/);
+    expect(text).toMatch(/T-3\s+low\s+run\n/);
+  });
+
   it("says so when there is no run", () => {
     expect(statusText(undefined, undefined, 0)).toContain("no run yet");
   });

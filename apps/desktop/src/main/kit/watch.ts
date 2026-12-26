@@ -1,16 +1,14 @@
 // A repo's kit files: the watcher the Now hub polls with. Each tick reads a
-// cheap fingerprint and reads the kit whole only when that changed (or every
-// FULL_READ_EVERY ticks, to be safe). The runner's two files change with every
-// step of a run and cost little to read, so each tick reads them. It only reads
-// (through the file source) and never fetches; it tells its listener when what
-// it read changed, or when a read failed.
-import { stat } from "node:fs/promises";
-import { join } from "node:path";
-
+// cheap fingerprint (fingerprint.ts, no git process) and reads the kit whole
+// only when that changed (or every FULL_READ_EVERY ticks, to be safe). The
+// runner's two files change with every step of a run and cost little to read,
+// so each tick reads them. It only reads (through the file source) and never
+// fetches; it tells its listener when what it read changed, or when a read
+// failed.
 import type { DisplayBranch } from "../../shared/ipc";
 import type { RunView } from "../../shared/run";
 import { readCardFiles } from "./card-files";
-import { git } from "./git-run";
+import { kitFingerprint } from "./fingerprint";
 import { readRun, type RunAlive } from "./run";
 import {
   displayBranch,
@@ -19,6 +17,7 @@ import {
   type LiveCard,
   type Night,
   readBacklog,
+  readCardBranches,
   readDoneCards,
   readEvents,
   readLiveCards,
@@ -66,15 +65,18 @@ export async function readKit(
   alive?: RunAlive,
 ): Promise<KitSnapshot> {
   const display = await displayBranch(repo);
-  const files = await readCardFiles(repo, display.ref);
+  const [files, branches] = await Promise.all([
+    readCardFiles(repo, display.ref),
+    readCardBranches(repo),
+  ]);
   const [cards, backlog, done, nights, skills, events, map, run] =
     await Promise.all([
-      readLiveCards(repo, display, files),
+      readLiveCards(repo, display, files, branches),
       readBacklog(repo, display),
       readDoneCards(repo, display, files),
       readNights(repo, display),
       readSkills(repo, display),
-      readEvents(repo, 50, display),
+      readEvents(repo, 50, display, branches),
       hasMap(repo),
       readRun(repo, lastRun, alive),
     ]);
@@ -82,28 +84,10 @@ export async function readKit(
 }
 
 /**
- * Everything readKit's answer can depend on, cheaply: every ref and HEAD (all
- * the git reads), and the two working-tree reads (the checked-out CARD.md and
- * the floorplan map). Equal fingerprints mean an equal kit but for its `run`,
- * which every tick reads.
+ * A full read every this many ticks (5 minutes for the repo on show), even when
+ * the fingerprint held: a net under a change the file times didn't show.
  */
-export async function kitFingerprint(repo: string): Promise<string> {
-  const fileMark = (path: string) =>
-    stat(join(repo, path)).then(
-      (s) => `${s.size}:${s.mtimeMs}`,
-      () => "none",
-    );
-  const [refs, head, card, map] = await Promise.all([
-    git(repo, ["for-each-ref", "--format=%(objectname) %(refname)"]),
-    git(repo, ["symbolic-ref", "-q", "HEAD"]).catch(() => "detached"),
-    fileMark("CARD.md"),
-    fileMark(join("floorplan", "index.html")),
-  ]);
-  return [refs, head, card, map].join("\n");
-}
-
-/** A full read every this many ticks, even when the fingerprint held. */
-export const FULL_READ_EVERY = 10;
+export const FULL_READ_EVERY = 150;
 
 export type KitEvent =
   | { kind: "snapshot"; snapshot: KitSnapshot }

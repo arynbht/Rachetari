@@ -114,7 +114,7 @@ describe("the file source's time limits", { timeout: 30_000 }, () => {
 
     const started = Date.now();
     await expect(readLiveCards(clone)).rejects.toThrow(
-      `git show timed out after ${LIMIT_MS / 1000} s`,
+      `git cat-file timed out after ${LIMIT_MS / 1000} s`,
     );
     expect(Date.now() - started).toBeLessThan(6_000);
     await connectionsClosed();
@@ -131,7 +131,7 @@ describe("the file source's time limits", { timeout: 30_000 }, () => {
     expect(events).toEqual([
       {
         kind: "error",
-        message: `git show timed out after ${LIMIT_MS / 1000} s`,
+        message: `git cat-file timed out after ${LIMIT_MS / 1000} s`,
       },
     ]);
   });

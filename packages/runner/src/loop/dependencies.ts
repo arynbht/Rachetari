@@ -1,6 +1,7 @@
 import { parseCard } from "@arynbht/rachetari-card";
 
 import { holdClass } from "../pipeline/hold-class.js";
+import type { StackedOn } from "../pipeline/types.js";
 import type { GitRunner } from "../preflight/types.js";
 import type { CardState, LoopCard } from "./types.js";
 
@@ -93,8 +94,9 @@ export async function waitsOnOrigin(
 }
 
 /**
- * Why a card may not run yet: a card it depends on is not merged (held, PR open, not run,
- * or outside the run and not on the base). A card is never built without its parent.
+ * Why a card may not run yet: a card it depends on is held, has not run, or is outside the
+ * run and not on the base. A card is never built without its parent; one whose pull request
+ * is open is built on (`stackOn`).
  */
 export async function dependencyProblem(
   git: GitRunner,
@@ -104,16 +106,52 @@ export async function dependencyProblem(
   for (const dep of cs.card.dependsOn ?? []) {
     const inRun = at.cards.find((c) => c.card.cardId === dep);
     if (inRun) {
-      if (inRun.outcome?.kind === "merged") continue;
-      const why = !inRun.outcome
-        ? "has not run"
-        : inRun.outcome.kind === "pr-opened"
-          ? "has a PR open, not merged"
-          : `is held (${holdClass(inRun.outcome) ?? inRun.outcome.kind})`;
+      const o = inRun.outcome;
+      if (o?.kind === "merged" || o?.kind === "pr-opened") continue;
+      const why = !o ? "has not run" : `is held (${holdClass(o) ?? o.kind})`;
       return `depends on ${dep}, which ${why}`;
     }
     if (!(await mergedOnBase(git, at.repoPath, at.base, dep)))
       return `depends on ${dep}, which is not in this run and not merged into ${at.base}`;
   }
   return undefined;
+}
+
+/**
+ * The branch to build a card on when cards it depends on are open pull requests: the one
+ * that already holds the work of all the others. A problem when none does.
+ */
+export async function stackOn(
+  git: GitRunner,
+  at: { repoPath: string; cards: CardState[] },
+  cs: CardState,
+): Promise<{ on?: StackedOn; problem?: string }> {
+  const parents = at.cards.flatMap(({ card, outcome }) =>
+    (cs.card.dependsOn ?? []).includes(card.cardId) && outcome
+      ? [{ branch: `card/${card.cardId}`, outcome }]
+      : [],
+  );
+  const open = parents.flatMap(({ branch, outcome }) =>
+    outcome.kind === "pr-opened" ? [{ branch, url: outcome.url }] : [],
+  );
+  if (open.length === 0) return {};
+  const holds = async (branch: string, commit: string) =>
+    (
+      await git.run(
+        ["merge-base", "--is-ancestor", commit, branch],
+        at.repoPath,
+      )
+    ).code === 0;
+  for (const on of open) {
+    let all = true;
+    for (const { branch, outcome } of parents)
+      all &&= await holds(
+        on.branch,
+        outcome.kind === "merged" ? outcome.sha : branch,
+      );
+    if (all) return { on };
+  }
+  return {
+    problem: `needs work from more than one branch; merge ${open.map((o) => o.url).join(" and ")}, then start a new run`,
+  };
 }

@@ -68,6 +68,15 @@ describe("low-card merge: fetch and fast-forward check before pushing develop", 
     expect(ff).toBeLessThan(cmds.findIndex((c) => c.includes("--no-ff")));
   });
 
+  it("holds when develop moved after the card's checks, so nothing unchecked is pushed", async () => {
+    const { r, cmds } = await run([
+      originAhead,
+      [(a) => a[0] === "merge-base" && a[2] === "develop", { code: 1 }],
+    ]);
+    expect(r.outcome).toMatchObject({ kind: "held", reason: "push-failed" });
+    expect(cmds).not.toContain("push origin develop");
+  });
+
   it("checks the card against the fetched origin/develop before delivering", async () => {
     const { cmds } = await run([]);
     expect(cmds).toContain("merge --no-edit origin/develop");

@@ -9,6 +9,7 @@ import {
 import {
   detectDiffFindings,
   detectSkippedTests,
+  isTestFile,
   inScope,
   parseNameStatus,
 } from "./diff.js";
@@ -97,6 +98,23 @@ describe("detectDiffFindings", () => {
   });
 });
 
+describe("risky files the card names", () => {
+  const planned = (path: string, scope: string[]) =>
+    detectDiffFindings(
+      [{ status: "M", path }],
+      { auth: ["**/auth/**"], ciAgentConfig: [".github/**", ".claude/**"] },
+      scope,
+    ).map((f) => f.forOwner ?? false);
+  it.each([
+    ["the file itself", "src/auth/a.ts", "src/auth/a.ts", true],
+    ["a glob for it", ".github/workflows/ci.yml", ".github/**", true],
+    ["only a wide folder", "src/auth/a.ts", "src/", false],
+    ["the agents' settings", ".claude/settings.json", ".claude/**", false],
+  ])("%s", (_name, path, scope, forOwner) => {
+    expect(planned(path, [scope])).toEqual([forOwner]);
+  });
+});
+
 describe("detectSkippedTests", () => {
   it("finds added skips, once per file, and ignores removed ones", () => {
     const patch = [
@@ -117,6 +135,34 @@ describe("detectSkippedTests", () => {
       ["test-skipped:src/a.test.ts", "test-skipped:src/c.test.ts"],
     );
   });
+});
+
+describe("Python and Go tests", () => {
+  it.each([
+    "tests/test_api.py",
+    "app/api_test.py",
+    "pkg/store_test.go",
+    "src/a.test.ts",
+  ])("%s is a test file", (p) => expect(isTestFile(p)).toBe(true));
+  it.each(["src/latest_api.py", "src/contest.go", "conftest.py"])(
+    "%s is not",
+    (p) => expect(isTestFile(p)).toBe(false),
+  );
+
+  it.each([
+    "@pytest.mark.skip(reason='later')",
+    "@pytest.mark.skipif(True)",
+    "    pytest.skip('later')",
+    "@unittest.skip('later')",
+    '\tt.Skip("later")',
+    "\tt.SkipNow()",
+  ])("sees the skip in %s", (line) =>
+    expect(detectSkippedTests(`+++ b/x\n+${line}`)).toHaveLength(1),
+  );
+  it.each(["rows.skip(2)", "@skipper", "list.Skip(1)"])(
+    "leaves %s alone",
+    (line) => expect(detectSkippedTests(`+++ b/x\n+${line}`)).toEqual([]),
+  );
 });
 
 describe("trimOutput", () => {

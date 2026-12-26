@@ -340,3 +340,21 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
 - **How the skills were used:** their text only, as D-20 says. None of their scripts ran
   and nothing was copied in from them. The Emil Kowalski skills are `skills/motion/`.
 - **Reverse:** revert the Phase 7 PRs; put the freeze lines back in `SCOPE.md`.
+
+## D-27 · owner, 2026-12-26 · A run carries on through the whole approved plan
+
+- **Question:** Whether a run should go on into the next part of an approved plan by itself,
+  and whether each card should be reviewed as soon as it is built.
+- **Chose:** both. The owner: "Yes, continue".
+- **How:** there are no parts. The review budget now counts only what the owner reads,
+  which is open pull requests, so cards that merge by themselves never stop a run. When it
+  is full, only cards that would open another pull request wait for the next run.
+- **Kept safe by:** a run ends when three cards in a row fail for a reason of their own.
+- **Risky cards too.** Asked whether runs should build approved cards on a risk path and
+  leave them as pull requests, the owner: "Just go through and work on everything you've
+  listed as unbuilt". They were refused, approved or not. Still refused: a card that changes
+  what steers the agents, since the reviewer would run with the card's own version of it.
+- **Replaces:** "A run stops when its reviewable lines or card count reach my budget", and
+  the judge at the end as the default (2026-12-21).
+- **Reverse:** `"review": "end"` in `rachetari.json` for the order; `--max-cards` for a
+  run that stops after a number of cards.

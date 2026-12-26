@@ -161,16 +161,29 @@ describe("checkSlots", () => {
     });
     expect((await checkSlots(deps, usage)).status).toBe("pass");
   });
-  it("runs one card at a time on a machine nobody has measured", async () => {
+  it("takes up to three cards on a machine nobody has measured, while CPU and RAM allow", async () => {
     const r = await checkSlots(fakeDeps(), usage, MJ);
     expect(r.status).toBe("pass");
-    expect(r.reason).toContain("one card at a time");
+    expect(r.reason).toContain("isn't measured");
     const spike = fakeDeps({ cpu: 70 });
     expect((await checkSlots(spike, usage, MJ)).status).toBe("pass");
-    const busy = { ...usage, runningAgents: 1 };
-    expect((await checkSlots(fakeDeps(), busy, MJ)).status).toBe("fail");
+    const at = (runningAgents: number) =>
+      checkSlots(fakeDeps(), { ...usage, runningAgents }, MJ);
+    expect((await at(2)).status).toBe("pass");
+    expect((await at(3)).status).toBe("fail");
     const low = fakeDeps({ freeRamGb: 1.5 });
     expect((await checkSlots(low, usage, MJ)).reason).toContain("RAM");
+  });
+  it("takes a third card only with 4 GB of RAM free", async () => {
+    const at = (freeRamGb: number, runningAgents: number) =>
+      checkSlots(
+        fakeDeps({ files, freeRamGb }),
+        { ...usage, runningAgents },
+        MJ,
+      );
+    expect((await at(3.9, 1)).status).toBe("pass");
+    expect((await at(3.9, 2)).reason).toContain("at most 2 cards at once");
+    expect((await at(4, 2)).status).toBe("pass");
   });
   it("fails when machine.json is unreadable or newer", async () => {
     expect(
@@ -280,49 +293,48 @@ describe("checkCard", () => {
       (await checkCard(fakeDeps({ files }), RJ, template)).reason,
     ).toContain("not approved");
   });
-  it("fails a card whose scope touches a risk path", async () => {
-    const card = goodCard.replace(
-      "- `src/a.ts`\n",
-      "- `src/auth/login.ts`\n- `package.json`\n",
-    );
-    const r = await checkCard(fakeDeps({ files }), RJ, card);
-    expect(r.status).toBe("fail");
-    expect(r.reason).toContain("auth");
-  });
-  it("passes a migration the card names, unless another risk group has it too", async () => {
-    const card = goodCard.replace(
-      "- `src/a.ts`\n",
-      "- `db/migrations/2.sql`\n",
-    );
-    const check = (riskPaths: Record<string, string[]>) =>
+  it("passes a risky file the card names, and refuses one that steers the agents", async () => {
+    const check = (file: string) =>
       checkCard(
         fakeDeps({
           files: {
             ...files,
-            [RJ]: JSON.stringify({ ...rachetari, riskPaths }),
+            [RJ]: JSON.stringify({
+              ...rachetari,
+              riskPaths: {
+                auth: ["**/auth/**"],
+                ciAgentConfig: [".github/**", ".claude/**", "rachetari.json"],
+              },
+            }),
           },
         }),
         RJ,
-        card,
+        goodCard.replace("- `src/a.ts`\n", `- \`${file}\`\n`),
       );
-    const migrations = ["**/migrations/**"];
-    expect((await check({ migrations })).status).toBe("pass");
-    const both = await check({ migrations, billing: ["db/**"] });
-    expect(both.reason).toContain('risk path group "billing"');
+    for (const file of ["src/auth/login.ts", ".github/workflows/ci.yml"])
+      expect((await check(file)).status).toBe("pass");
+    for (const file of [".claude/agents/reviewer.md", "rachetari.json"]) {
+      const r = await check(file);
+      expect(r.status).toBe("fail");
+      expect(r.reason).toContain(`"${file}" steers the agents`);
+    }
   });
   it("uses an injected validator", async () => {
     const validator = {
       validate: () => ({
         valid: true,
         approved: true,
-        filesInScope: ["db/a.sql"],
+        filesInScope: [".claude/settings.json"],
         problems: [],
       }),
     };
     const deps = fakeDeps({
       files: {
         ...files,
-        [RJ]: JSON.stringify({ ...rachetari, riskPaths: { m: ["**/*.sql"] } }),
+        [RJ]: JSON.stringify({
+          ...rachetari,
+          riskPaths: { m: [".claude/**"] },
+        }),
       },
     });
     expect((await checkCard(deps, RJ, "", validator)).status).toBe("fail");
@@ -407,5 +419,26 @@ describe("checkCard, named skills (trial F25)", () => {
       },
     });
     expect((await checkCard(deps, RJ, card)).status).toBe("pass");
+  });
+
+  it("fails a card that names DESIGN.md while the repo has no look in it", async () => {
+    const card = withSkills("- `DESIGN.md`: the look to build to");
+    const check = (design: Record<string, string>) =>
+      checkCard(fakeDeps({ files: { ...files, ...design } }), RJ, card);
+    const missing = await check({});
+    expect(missing.status).toBe("fail");
+    expect(missing.reason).toContain("DESIGN.md, but the repo has none");
+    const unfilled = await check({
+      [`${REPO}/DESIGN.md`]: "# Design\n\n## Colour\n\n- <colour>\n",
+    });
+    expect(unfilled.status).toBe("fail");
+    expect(unfilled.reason).toContain("it isn't filled in");
+    const real = await check({
+      [`${REPO}/DESIGN.md`]: "# Design\n\n- Accent: #d9480f\n",
+    });
+    expect(real.status).toBe("pass");
+    expect((await checkCard(fakeDeps({ files }), RJ, goodCard)).status).toBe(
+      "pass",
+    );
   });
 });

@@ -7,18 +7,22 @@
 // Usage: node plan.mjs size|tier|render <plan.json>
 //        node plan.mjs approve <plan.json> "<reply>"
 //        node plan.mjs map [<repo dir>]   whether floorplan/ has a map, and how stale
+//        node plan.mjs look [<repo dir>]  whether DESIGN.md says what screens look like
 //
 // plan.json:
 //   { "date": "2026-12-09",
 //     "budget": { "lines": 1500, "cards": 5, "minutes": 45 },   // rachetari.json reviewBudget, or the day doc's
+//     "deliver": "merge",                                        // rachetari.json deliver; "pr": I read every card
 //     "riskPaths": { "auth": ["**/auth/**"] },                   // rachetari.json riskPaths
 //     "cards": [{ "id": "T-0101", "title": "feat(x): ...", "why": "...",
 //                 "priority": "must|should|could", "dependsOn": ["T-0100"],
 //                 "files": ["src/a.ts"], "criteria": [{ "text": "...", "check": "pnpm test" }],
 //                 "assumptions": [], "outOfScope": [], "constraints": [],
-//                 "skills": [], "stopAndAsk": [], "lines": 120 }],
+//                 "skills": [], "stopAndAsk": [], "lines": 120,
+//                 "ui": true }],                                 // it adds or redesigns a screen
 //     "questions": [{ "card": "T-0101", "text": "...", "recommended": "..." }] }
-// Exit: 0 ok; 1 the plan needs attention (a card over its limits, a must cut) or the
+// The question that picks a look has "card": "look".
+// Exit: 0 ok; 1 the plan needs attention (a card over its limits) or the
 // reply is not understood; 2 bad arguments.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -112,48 +116,89 @@ function overLimits(cards) {
   return out;
 }
 
+/** The groups of the risk paths a card touches. */
+const riskGroups = (plan, card) =>
+  riskTier(card.files ?? [], plan.riskPaths).hits.map((h) => h.group);
+
+/** What steers the agents: a run never changes it (the runner's `preflight/steers.ts`). */
+const STEERS_AGENTS = [
+  "**/.claude/**",
+  "**/.claude",
+  "**/CLAUDE.md",
+  "**/CLAUDE.local.md",
+  "**/AGENTS.md",
+  "**/.mcp.json",
+  "**/rachetari.json",
+];
+
+/** Whether a run refuses the card: it touches a risk path that steers the agents. */
+export const refusedByRun = (plan) => (card) => {
+  const steering = riskTier(card.files ?? [], { steering: STEERS_AGENTS }).hits;
+  return riskTier(steering.map((h) => h.file), plan.riskPaths).hits.length > 0;
+};
+
 /**
- * Fits cards to the budget. Order: must, then should, then could, each in the order
- * given. A card needed by a higher-priority card takes that priority. A card is cut
- * when it would pass the lines or cards cap, or needs a cut card. A cut must is
- * reported in `mustCut` (the owner decides; it is never silently dropped).
+ * Whether I read a card's pull request: it touches a risk path, or every card opens one
+ * (rachetari.json `deliver: "pr"`). The others merge by themselves or are refused, and
+ * cost no reading.
  */
-export function sizeCheck(cards, budget = {}) {
+export const readByMe = (plan) => (card) =>
+  !refusedByRun(plan)(card) && (plan.deliver === "pr" || riskGroups(plan, card).length > 0);
+
+/**
+ * Fits cards to the budget, which is my reading: only a card `reads` says I read counts.
+ * Order: must, then should, then could, each in the order given. A card needed by a
+ * higher-priority card takes that priority. Over the lines or cards cap, a must goes in
+ * `later` (planned and approved now, started by the next run) and any other is cut. A card
+ * goes where a card it needs went.
+ */
+export function sizeCheck(cards, budget = {}, reads = () => true) {
   const maxLines = budget.lines ?? Infinity;
   const maxCards = budget.cards ?? Infinity;
   const byId = new Map(cards.map((c) => [c.id, c]));
   const eff = effectiveRanks(cards, byId);
   const kept = new Set();
+  const later = [];
   const cut = [];
   let lines = 0;
+  let toRead = 0;
   for (const c of judgingOrder(cards, byId, eff)) {
     const n = c.lines ?? 0;
-    const missing = (c.dependsOn ?? []).find((d) => byId.has(d) && !kept.has(d));
-    const reasons = [
-      [missing, `needs ${missing}, which was cut`],
-      [kept.size + 1 > maxCards, `over the ${maxCards}-card cap`],
-      [lines + n > maxLines, `over the ${maxLines}-line budget (${lines + n})`],
-    ];
-    const reason = reasons.find(([hit]) => hit)?.[1];
-    if (reason) cut.push({ id: c.id, priority: c.priority, lines: n, reason });
+    const row = (reason) => ({ id: c.id, priority: c.priority, lines: n, reason });
+    const needs = c.dependsOn ?? [];
+    const gone = needs.find((d) => cut.some((x) => x.id === d));
+    const waits = needs.find((d) => later.some((x) => x.id === d));
+    const mine = reads(c);
+    const over = !mine
+      ? undefined
+      : toRead + 1 > maxCards
+        ? `over the ${maxCards}-card cap`
+        : lines + n > maxLines
+          ? `over the ${maxLines}-line budget (${lines + n})`
+          : undefined;
+    if (gone) cut.push(row(`needs ${gone}, which was cut`));
+    else if (over && eff.get(c.id) !== 0) cut.push(row(over));
+    else if (waits) later.push(row(`needs ${waits}`));
+    else if (over) later.push(row(over));
     else {
       kept.add(c.id);
-      lines += n;
+      if (mine) {
+        toRead += 1;
+        lines += n;
+      }
     }
   }
-  const keptCards = cards.filter((c) => kept.has(c.id));
-  const mustCut = cut.filter((c) => eff.get(c.id) === 0).map((c) => c.id);
   const tooBig = overLimits(cards);
   const perMinute = budget.lines && budget.minutes ? budget.lines / budget.minutes : null;
   return {
-    kept: keptCards.map((c) => c.id),
+    kept: cards.filter((c) => kept.has(c.id)).map((c) => c.id),
+    later,
     cut,
-    mustCut,
     tooBig,
     lines,
-    cards: keptCards.length,
+    toRead,
     minutes: perMinute ? Math.ceil(lines / perMinute) : null,
-    ok: mustCut.length === 0 && tooBig.length === 0,
+    ok: tooBig.length === 0,
   };
 }
 
@@ -162,13 +207,17 @@ const numOf = (id) => {
   return m ? Number(m[1]) : null;
 };
 
+const LOOK = "look";
+const PICK_A_LOOK = 'say which look in words: "go except look: <1, 2, 3 or a mix>"';
+
 /**
  * Reads the one-approval reply: `go`, or `go except T-3; T-5: <answer>`. Each item
  * after `except` is a card to hold back, or `<id>: <answer>` to answer that card's
- * question and approve it. Ids match by number (T-3 is T-0003). Returns
+ * question and approve it. Ids match by number (T-3 is T-0003). `look: <answer>` picks
+ * the look, and approving any card in `needLook` without it is refused. Returns
  * `{ ok, approved, excluded, answers }` or `{ ok: false, error }`.
  */
-export function parseApproval(text, cardIds) {
+export function parseApproval(text, cardIds, needLook = []) {
   const bad = (error) => ({ ok: false, error });
   const m = /^\s*go\b\s*(?:except\b(.*))?$/is.exec(text ?? "");
   if (!m) return bad('say "go", or "go except T-3; T-5: <answer>"');
@@ -183,8 +232,9 @@ export function parseApproval(text, cardIds) {
     if (item === "") continue;
     const colon = item.indexOf(":");
     const idText = (colon === -1 ? item : item.slice(0, colon)).trim();
-    const id = byNum.get(numOf(idText));
+    const id = /^look$/i.test(idText) ? LOOK : byNum.get(numOf(idText));
     if (!id) return bad(`"${idText}" is not a card in this plan`);
+    if (id === LOOK && colon === -1) return bad(PICK_A_LOOK);
     if (colon === -1) excluded.push(id);
     else {
       const answer = item.slice(colon + 1).trim();
@@ -195,11 +245,19 @@ export function parseApproval(text, cardIds) {
   const dup = excluded.find((id) => id in answers);
   if (dup) return bad(`${dup} is both held back and answered`);
   const held = new Set(excluded);
+  if (!answers[LOOK] && needLook.some((id) => !held.has(id))) return bad(PICK_A_LOOK);
   return { ok: true, approved: cardIds.filter((id) => !held.has(id)), excluded, answers };
 }
 
 const bullets = (items, empty = "none") =>
   items && items.length > 0 ? items.map((i) => `- ${i}`).join("\n") : `- ${empty}`;
+
+/** The card's skills, with DESIGN.md first on a UI card: preflight refuses it while that has no look. */
+function skillsOf(card) {
+  const skills = card.skills ?? [];
+  if (!card.ui || skills.some((s) => s.includes("DESIGN.md"))) return skills;
+  return ["`DESIGN.md`: the look to build to", ...skills];
+}
 
 /** One card in format v2 (packages/card), status `draft` until it is approved. */
 export function renderCard(card, { date, tier, status = "draft", source = "plan" } = {}) {
@@ -251,7 +309,7 @@ ${bullets(card.constraints, "No new dependencies.")}
 
 ## Skills
 
-${bullets(card.skills)}
+${bullets(skillsOf(card))}
 
 ## Stop and ask
 
@@ -294,9 +352,9 @@ function questionLines(qs) {
   return [...rows, ""];
 }
 
-function cutLines(size) {
-  if (size.cut.length === 0) return ["Nothing.", ""];
-  const rows = size.cut.map(
+function reasonLines(list) {
+  if (list.length === 0) return ["Nothing.", ""];
+  const rows = list.map(
     (c) => `- ${c.id} (${c.priority ?? "should"}, ${c.lines} lines): ${c.reason}.`,
   );
   return [...rows, ""];
@@ -326,33 +384,55 @@ function cardLines(kept, tiers) {
 /** The plan page: summary against the budget, questions first, then each card. */
 export function renderPlan(plan) {
   const budget = plan.budget ?? {};
-  const size = sizeCheck(plan.cards, budget);
+  const size = sizeCheck(plan.cards, budget, readByMe(plan));
   const cardById = new Map(plan.cards.map((c) => [c.id, c]));
-  const kept = size.kept.map((id) => cardById.get(id));
+  const kept = [...size.kept, ...size.later.map((c) => c.id)].map((id) => cardById.get(id));
   const tiers = new Map(
     plan.cards.map((c) => [c.id, riskTier(c.files ?? [], plan.riskPaths)]),
   );
   const mins = size.minutes === null ? "" : ` · about ${size.minutes} of ${budget.minutes} min`;
-  const needs = kept.filter((c) => tiers.get(c.id).tier === "needs-you");
+  const refused = new Set(kept.filter(refusedByRun(plan)).map((c) => c.id));
+  // The run also holds a card that needs a refused one.
+  for (let n = -1; n !== refused.size; ) {
+    n = refused.size;
+    for (const c of kept) if ((c.dependsOn ?? []).some((d) => refused.has(d))) refused.add(c.id);
+  }
+  const risky = kept.filter(
+    (c) => !refused.has(c.id) && tiers.get(c.id).tier === "needs-you",
+  );
+  const alone = size.kept.filter((id) => !refused.has(id) && !readByMe(plan)(cardById.get(id)));
   return [
     `# Plan · ${plan.date}`,
     "",
-    `Review estimate: ${size.lines} of ${lead(budget.lines)} lines · ${size.cards} of ${lead(budget.cards)} cards${mins}.`,
+    `${kept.length} card(s); ${alone.length} merge by themselves.`,
     "",
-    ...(needs.length > 0
-      ? [`Needs you (risk path): ${needs.map((c) => c.id).join(", ")}.`, ""]
+    `For you to read: ${size.lines} of ${lead(budget.lines)} lines · ${size.toRead} of ${lead(budget.cards)} cards${mins}.`,
+    "",
+    ...(risky.length > 0
+      ? [`You merge these (risk path): ${risky.map((c) => c.id).join(", ")}.`, ""]
+      : []),
+    ...(refused.size > 0
+      ? [
+          `The run won't build these (they change what steers the agents, or need a card that does). Build them with me in a session: ${[...refused].join(", ")}.`,
+          "",
+        ]
       : []),
     "## Questions before starting",
     "",
     ...questionLines(plan.questions ?? []),
+    ...(size.later.length > 0
+      ? ["## Started by the next run, once you have read this one's", "", ...reasonLines(size.later)]
+      : []),
     "## Cut to fit",
     "",
-    ...cutLines(size),
+    ...reasonLines(size.cut),
     ...size.tooBig.flatMap((c) => [`Too big, split: ${c.id} (${c.why}).`, ""]),
     "## Cards",
     "",
     ...cardLines(kept, tiers),
-    "Approve with `go`, or `go except T-3; T-5: <answer>`.",
+    (plan.questions ?? []).some((q) => q.card === LOOK)
+      ? "Approve with `go except look: <1, 2, 3 or a mix>`. Add `; T-3` to hold a card back, or `; T-5: <answer>`."
+      : "Approve with `go`, or `go except T-3; T-5: <answer>`.",
     "",
   ].join("\n");
 }
@@ -393,19 +473,52 @@ export function mapStatus(repo) {
   };
 }
 
+/**
+ * Whether a DESIGN.md says anything: a line that isn't a heading, the `Status:` line, a
+ * comment, a `<placeholder>` or a label with nothing after it. The runner's preflight has
+ * the same rule (packages/runner/src/preflight/checks.ts, `designFilled`).
+ */
+export function designFilled(text) {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/`[^`\n]*`/g, "code")
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*#|^Status:|<[^<>]+>/.test(l))
+    .some((l) => /[a-z0-9]/i.test(l.replace(/^[^:]*:\W*$/, "")));
+}
+
+/** Whether the repo's DESIGN.md gives a look to build to: `ready`, `unfilled` or `missing`. */
+export function lookState(repo) {
+  const file = join(repo, "DESIGN.md");
+  if (!existsSync(file)) return "missing";
+  return designFilled(readFileSync(file, "utf8")) ? "ready" : "unfilled";
+}
+
+/** The plan's UI cards when a look is still to be picked. The ones cut to fit need none. */
+function cardsNeedingLook(plan) {
+  const asked = (plan.questions ?? []).some((q) => q.card === LOOK);
+  if (!asked && lookState(".") === "ready") return [];
+  const cut = new Set(sizeCheck(plan.cards, plan.budget, readByMe(plan)).cut.map((c) => c.id));
+  return plan.cards.filter((c) => c.ui && !cut.has(c.id)).map((c) => c.id);
+}
+
 function main(argv) {
   const [cmd, file, reply] = argv;
   if (cmd === "map") {
     console.log(JSON.stringify(mapStatus(resolve(file ?? ".")), null, 2));
     return 0;
   }
+  if (cmd === "look") {
+    console.log(lookState(resolve(file ?? ".")));
+    return 0;
+  }
   if (!["size", "tier", "render", "approve"].includes(cmd) || !file) {
-    console.error('usage: node plan.mjs size|tier|render <plan.json> | approve <plan.json> "<reply>" | map [<repo dir>]');
+    console.error('usage: node plan.mjs size|tier|render <plan.json> | approve <plan.json> "<reply>" | map|look [<repo dir>]');
     return 2;
   }
   const plan = JSON.parse(readFileSync(resolve(file), "utf8"));
   if (cmd === "size") {
-    const r = sizeCheck(plan.cards, plan.budget);
+    const r = sizeCheck(plan.cards, plan.budget, readByMe(plan));
     console.log(JSON.stringify(r, null, 2));
     return r.ok ? 0 : 1;
   }
@@ -420,7 +533,7 @@ function main(argv) {
     console.log(renderPlan(plan));
     return 0;
   }
-  const r = parseApproval(reply, plan.cards.map((c) => c.id));
+  const r = parseApproval(reply, plan.cards.map((c) => c.id), cardsNeedingLook(plan));
   console.log(JSON.stringify(r, null, 2));
   return r.ok ? 0 : 1;
 }

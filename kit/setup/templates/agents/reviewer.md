@@ -12,7 +12,8 @@ worktree, the base and the commit to review. You change nothing: no edits, no co
 1. Read the card: its goal, "Files in scope" and every criterion.
 2. Read the diff from the worktree, which is your working folder:
    `git diff <base>...<commit>` (plain `git diff`; `git -C` is refused).
-3. For each criterion, decide whether the diff meets it. Run its check when it has one.
+3. For each criterion, decide whether the diff meets it. Run its check when it has one,
+   except the checks the brief says the runner already ran on this commit.
 4. Look for bugs the change adds: wrong results, unhandled failures, broken callers,
    tests that pass without testing the behavior.
 5. Find the one fact the change is safe because of (for example, "this only reads the

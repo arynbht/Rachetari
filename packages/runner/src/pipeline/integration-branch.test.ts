@@ -9,7 +9,8 @@ import {
   fakeProc,
   ok,
 } from "./fakes.js";
-import { mergeLow, runCard } from "./run-card.js";
+import { mergeLow } from "./merge-low.js";
+import { runCard } from "./run-card.js";
 import type { CardRunInput, PrOpener, ProcessSpec } from "./types.js";
 import { assertNotProtected } from "./worktree.js";
 

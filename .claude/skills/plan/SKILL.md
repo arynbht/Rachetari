@@ -26,18 +26,33 @@ Day doc: $ARGUMENTS
 
 1. Read the day doc (if the argument is empty, the newest file in `days/`), then
    `DESIGN.md`, `CONSTRAINTS.md`, `CHECKLIST.md` and `BACKLOG.md`, and `rachetari.json`
-   for `riskPaths` and `reviewBudget`. Read code only to name files, after the map. If
+   for `riskPaths`, `reviewBudget` and `deliver`. Read code only to name files, after the map. If
    the doc has no "Must" item or its sections are still placeholders, stop and say so.
    Then write, for the top of your reply in step 6, two or three sentences on what I want
    the day to achieve, in your own words. If you can't, the doc is unclear: say what is
    missing.
 2. Split the outcome into cards, "Must" first. Each card has at most 10 files, at most 5
    criteria and about 300 lines or fewer, and every criterion has a check that can be
-   run. Prefer a vertical slice (migration, schema, route, component and their tests in
-   one card) to a chain of cards that each touch one layer. Take "What done means" and "What not to touch" into the criteria and "Out of
-   scope". Use "Decisions already made" instead of asking about them again. With a map,
+   run. The runner runs lint, typecheck and the tests on every card, so don't write a
+   criterion that only says they pass; name what they don't cover, such as a build. Before
+   you fix a card's files, search the tests for ones that record the output it changes
+   (snapshots, digests, golden files, exact counts) and put those in its files too: the
+   runner stops a card that needs a file you left out. Prefer a vertical slice (migration,
+   schema, route, component and their tests in one card) to a chain of cards that each
+   touch one layer. Take "What done means" and "What not to touch" into the criteria and
+   "Out of scope". Use "Decisions already made" instead of asking about them again. With a map,
    keep each card inside one part where you can; a card that crosses parts depends on
    the card that changes the flow between them, and its "Why" names the parts.
+   The runner works on up to three cards at once, but never two that name the same file
+   or folder. So name files, not folders, and give a file that many cards need to one
+   early card.
+
+   Plan the whole document in one go, however long it is: the run carries on through
+   every approved card. The budget is my reading, so only cards that end in a pull request
+   count (a risk path, or every card with `deliver: "pr"`), so keep risky files in as few
+   cards as you can. A run refuses a card that changes `.claude/`, `CLAUDE.md`, `AGENTS.md`
+   or `rachetari.json`, and stops one that needs a new package: tell me which those are. A must over it stays in the
+   plan, approved with the rest, and the next run starts it.
 3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
    (must, should, could) and an estimate of lines changed. List the questions that would
    change a card, each with a recommended answer, and put them all in one batch, not one
@@ -51,6 +66,9 @@ Day doc: $ARGUMENTS
    add the question "Install <name> for <card>?" (recommended: yes, copied unchanged with
    its license from Rachetari's `skills/` folder) or drop it from the card. The runner's
    preflight refuses a card whose skills are missing.
+   Mark a card that adds or redesigns a screen `"ui": true` and name the repo's design
+   skill on it (such as `ui/frontend-design`). The helper adds `DESIGN.md` beside it, and
+   preflight refuses the card while that file has no look in it.
 
    Ideas: read the "## Ideas" section of `BACKLOG.md` and any `[idea]` line under
    "## Parked" (`/park --idea` writes them). Turn an idea into a card only when it fixes
@@ -61,15 +79,19 @@ Day doc: $ARGUMENTS
 4. Write the cards to `days/<date>-plan.json` (never `floorplan/plan.json`, which is
    floorplan's) and run the helper. It does the arithmetic, so don't
    do it by hand:
-   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards to the
-     budget. It cuts could, then should, and any card that depends on a cut one, and
-     lists what it cut. It flags a card over the limits (split it) and a must that does
-     not fit (tell me, don't drop it).
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards I read to
+     the budget. It cuts could, then should, and any card that depends on a cut one, and
+     lists what it cut. A must that does not fit is under `later`. It flags a card over
+     the limits (split it).
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" tier <plan.json>`: sets each card's risk tier
      from `riskPaths`: `needs-you` if any file matches, else `low`.
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" look`, only when a card that wasn't cut is
+     `"ui": true`. On `missing` or `unfilled`, do "Choosing a look" below before `render`.
+     Do it on `ready` too when the day document asks for a new or better look; otherwise
+     the UI cards build to `DESIGN.md` as it is.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`: writes the plan page.
    Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
-5. Write the page to `days/<date>-plan.md`. Write each kept card in format v2 (the
+5. Write the page to `days/<date>-plan.md`. Write each kept and later card in format v2 (the
    helper's `renderCard`), and check it with `rachetari check-card <path>`; fix a card
    that has errors.
    Do not create branches: the runner does.
@@ -86,3 +108,21 @@ Day doc: $ARGUMENTS
    don't switch; say that the cards have to reach the integration branch first.
    End with how to start: "Start a run" on the shell's Now, or `rachetari run` to see the
    plan and `rachetari run --go` to start it. Don't start it yourself.
+
+## Choosing a look
+
+Screens built without a look I picked come out bland, so I choose from real pages first.
+
+- Read the repo's design skills as text (`skills/ui/`, else `~/.claude/kit-skills/ui/`).
+  Run no script or hook from them.
+- Write three pages, `design/directions/1-<name>.html` to `3-<name>.html`. Each is one
+  file that opens on its own, shows the day's main screen with this product's real words,
+  and works on a phone. Make them differ in layout, type and density as well as colour. If
+  two could be the same product with new paint, redo one.
+- Add the question `{ "card": "look", "text": "Which look: 1 <name>, 2 <name>, 3 <name>,
+  or a mix?", "recommended": "<one, and why>" }`, and give me the three paths with the plan
+  page. I have to answer it in words: `approve` refuses a bare `go`. Never pick for me.
+- Only when `approve` accepts my reply, write the pick into `DESIGN.md`: the idea in a
+  sentence, colours by what they mean, type, spacing, shape, motion, what this look never
+  does, and which page it came from, with the values that page uses. Commit it and
+  `design/directions/` with the plan.

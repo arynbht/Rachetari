@@ -1,11 +1,19 @@
 // The shell frame: the window, the header, the tab bar and the theme.
+import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 import { expect, test } from "@playwright/test";
 
-import { closeApp, launchApp, runAxe, type LaunchedApp } from "./helpers";
+import {
+  APP_MAIN,
+  closeApp,
+  launchApp,
+  runAxe,
+  type LaunchedApp,
+} from "./helpers";
 
 const TABS = ["Now", "Cards", "Health", "History", "Map"];
 
@@ -85,4 +93,22 @@ test("the theme button cycles dark, light and system, and the theme applies", as
   await expect(theme).toHaveText("Theme: Dark");
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(await runAxe(page)).toEqual([]);
+});
+
+test("a second shell shows the first one and closes", async () => {
+  const { app, userDataDir } = launched;
+  const electron = await app.evaluate(() => process.execPath);
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]?.minimize(),
+  );
+  const { stderr } = await promisify(execFile)(
+    electron,
+    [APP_MAIN, `--user-data-dir=${userDataDir}`, "--no-sandbox"],
+    { env: { ...process.env, RACHETARI_E2E: "1" }, timeout: 20_000 },
+  );
+  expect(stderr).toContain("the shell is already open");
+  const windows = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().map((w) => w.isMinimized()),
+  );
+  expect(windows).toEqual([false]);
 });

@@ -1,4 +1,5 @@
 import { holdClass } from "../pipeline/hold-class.js";
+import { opensPr } from "./repush.js";
 import type { CardRunInput, Outcome, RunEvent } from "../pipeline/types.js";
 import type { GitRunner, PreflightInput } from "../preflight/types.js";
 import { orderByDependencies } from "./dependencies.js";
@@ -25,6 +26,10 @@ export const sumLines = (numstat: string): number =>
 
 export const delivered = (o: Outcome | undefined): boolean =>
   o?.kind === "merged" || o?.kind === "pr-opened";
+
+/** Held for a reason of its own that another card could meet too, not for the owner. */
+export const isFailure = (o: Outcome | undefined): boolean =>
+  o !== undefined && ["infra", "check", "review"].includes(holdClass(o) ?? "");
 
 export function announceOutcome(
   emit: (e: RunEvent) => void,
@@ -57,19 +62,60 @@ export function limitStop(
   return undefined;
 }
 
-export function preflightInput(
+/** The size a card is planned at (`/plan`): what one that isn't done yet may still add. */
+const PLANNED_LINES = 300;
+
+/**
+ * What waits for the owner to read: the pull requests this run opened, and the cards on
+ * their way to one, at the planned size or the largest so far, so starting one more can't
+ * pass the review budget. A card that merges by itself never adds to it, and never waits
+ * for it.
+ */
+function toRead(
   input: LoopInput,
+  base: string,
   state: RunState,
   cs: CardState,
+): { cards: number; reviewableLines: number } {
+  const byPr = (c: CardState) =>
+    c.stackedOn !== undefined || opensPr(input.config, base, c.card.gate);
+  if (!byPr(cs)) return { cards: 0, reviewableLines: 0 };
+  const opened = state.cards.filter((c) => c.outcome?.kind === "pr-opened");
+  const landing = state.cards.filter(
+    (c) => c !== cs && c.status === "running" && !c.outcome && byPr(c),
+  ).length;
+  const sizes = opened.map((c) => c.lines ?? 0);
+  return {
+    cards: opened.length + landing,
+    reviewableLines:
+      sizes.reduce((a, b) => a + b, 0) +
+      landing * Math.max(PLANNED_LINES, ...sizes),
+  };
+}
+
+/** What a run that ended on a full review budget tells the owner. */
+export function keptBack(state: RunState): string {
+  const ids = state.cards
+    .filter((c) => c.status === "pending")
+    .map((c) => c.card.cardId);
+  return `the open pull requests are as much as you read at once; merge them, then start a new run for ${ids.join(", ")}`;
+}
+
+/** `going` is how many cards run in the other lanes. */
+export function preflightInput(
+  input: LoopInput,
+  base: string,
+  state: RunState,
+  cs: CardState,
+  going: number,
 ): PreflightInput {
   return {
     repoPath: input.repoPath,
     rachetariJsonPath: input.rachetariJsonPath,
     cardText: cs.card.cardText,
     usage: {
-      runningAgents: 0,
-      reviewableLines: state.usage.reviewableLines,
-      cards: state.usage.cards,
+      runningAgents: going,
+      ...toRead(input, base, state, cs),
       ...(state.usage.agentRamGb !== undefined
         ? { agentRamGb: state.usage.agentRamGb }
         : {}),
@@ -97,6 +143,7 @@ export function cardRunInput(
     ...(cs.answers ? { answers: cs.answers } : {}),
     config: input.config,
     base,
+    ...(cs.stackedOn ? { stackedOn: cs.stackedOn } : {}),
     ...(input.config.deliver ? { deliver: input.config.deliver } : {}),
     ...(input.platform ? { platform: input.platform } : {}),
   };
@@ -160,7 +207,7 @@ export async function cardLines(
   const range =
     cs.outcome?.kind === "merged"
       ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
-      : [`${base}...card/${cs.card.cardId}`];
+      : [`${cs.stackedOn?.branch ?? base}...card/${cs.card.cardId}`];
   const numstat = await git.run(["diff", "--numstat", ...range], repoPath);
   if (numstat.code !== 0) return 0;
   const rows = numstat.stdout

@@ -97,7 +97,7 @@ describe("call limits", { timeout: 30_000 }, () => {
   });
 
   it("kills a call that runs past its limit", async () => {
-    process.env[CALL_TIMEOUT_ENV] = "0.005";
+    process.env[CALL_TIMEOUT_ENV] = "0.05";
     const child = await hanging();
     const call = spawnWithLimit(process.execPath, child.argv, { input: "" });
     const pids = child.pids();
@@ -105,11 +105,11 @@ describe("call limits", { timeout: 30_000 }, () => {
     expect(err).toBeInstanceOf(CallTimeoutError);
     expect(err).toMatchObject({
       limit: "call",
-      minutes: 0.005,
+      minutes: 0.05,
       env: CALL_TIMEOUT_ENV,
     });
     expect((err as Error).message).toBe(
-      "a claude call ran past its 0.005-minute limit (RACHETARI_CALL_TIMEOUT_MINUTES) and was killed",
+      "a claude call ran past its 0.05-minute limit (RACHETARI_CALL_TIMEOUT_MINUTES) and was killed",
     );
     const [pid] = await pids;
     expect(await gone(pid!)).toBe(true);
@@ -118,7 +118,7 @@ describe("call limits", { timeout: 30_000 }, () => {
   it.runIf(process.platform === "win32")(
     "kills the call's whole process tree on Windows",
     async () => {
-      process.env[CALL_TIMEOUT_ENV] = "0.01";
+      process.env[CALL_TIMEOUT_ENV] = "0.05";
       const child = await hanging(true);
       const call = spawnWithLimit(process.execPath, child.argv, { input: "" });
       const pids = child.pids();
@@ -131,7 +131,7 @@ describe("call limits", { timeout: 30_000 }, () => {
     delete process.env[CALL_TIMEOUT_ENV];
     const child = await hanging();
     const err = await withTimeBudget(
-      { minutes: 0.005, env: "RACHETARI_TASK_BUDGET_MINUTES" },
+      { minutes: 0.05, env: "RACHETARI_TASK_BUDGET_MINUTES" },
       async () => {
         expect(budgetSpent()).toBeUndefined();
         return spawnWithLimit(process.execPath, child.argv, { input: "" });
@@ -139,7 +139,7 @@ describe("call limits", { timeout: 30_000 }, () => {
     ).catch((e: unknown) => e);
     expect(err).toMatchObject({
       limit: "budget",
-      minutes: 0.005,
+      minutes: 0.05,
       env: "RACHETARI_TASK_BUDGET_MINUTES",
     });
     expect((err as Error).message).toMatch(

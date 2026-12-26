@@ -1,7 +1,8 @@
 # `machine.json` and the heavy lock
 
-Optional: without this file the runner takes one card at a time, while
-the CPU is under 80% and 2 GB of RAM is free.
+Optional: without this file the runner takes up to three cards at once, while the CPU is
+under 80% and 2 GB of RAM is free (4 GB for a third card). With it, `slots` can only lower
+that: a run never takes more than three.
 
 Per-device settings: how many agents this machine runs while CPU and RAM stay under
 80%, and how many Vitest workers each test run gets (refit plan section 3, work
