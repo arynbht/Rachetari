@@ -1,28 +1,9 @@
 import { join, resolve } from "node:path";
 
 import type { GitRunner } from "../preflight/types.js";
+import { dropLinkFolder, type LinkFs, linkFolder } from "./workspace-links.js";
 
-/**
- * The file operations the dependency link needs. All are optional on `PipelineDeps.fs`:
- * a deps set without them links nothing and says so.
- */
-export interface LinkFs {
-  /** True when something (a folder, a file, a link, even a dangling one) is at `path`. */
-  exists(path: string): Promise<boolean>;
-  symlink(
-    target: string,
-    path: string,
-    type: "dir" | "junction",
-  ): Promise<void>;
-  /** True when `path` is itself a symlink or junction (lstat, never followed). */
-  isLink(path: string): Promise<boolean>;
-  /** Removes the link itself, never what it points to. */
-  unlink(path: string): Promise<void>;
-  /** Appends text to a file, creating it. */
-  appendText(path: string, text: string): Promise<void>;
-  /** Names (not paths) in a folder; empty when it does not exist. Without it, only the root is linked. */
-  listDir(path: string): Promise<string[]>;
-}
+export type { LinkFs };
 
 export type LinkResult =
   /**
@@ -71,7 +52,8 @@ const whyMissing = async (exists: LinkFs["exists"], repoPath: string) =>
  * Makes the main checkout's `node_modules` visible in a card worktree, so the runner's own
  * checks find `tsc`, `vitest` and the rest. In a workspace (pnpm, npm, yarn) each package
  * folder one or two levels down with its own `node_modules` (`packages/*`, `apps/*`) is
- * linked to the same place in the worktree too, when the worktree has that folder. A
+ * linked to the same place in the worktree too, when the worktree has that folder. The
+ * workspace's own packages lead to the worktree (`linkFolder`), not the main checkout. A
  * junction on Windows (needs no admin), a plain directory symlink elsewhere. Never
  * installs anything. A failure is reported, not thrown.
  */
@@ -83,6 +65,7 @@ export async function linkDependencies(
 ): Promise<LinkResult> {
   const { exists, symlink } = fs;
   if (!exists || !symlink) return { status: "unsupported" };
+  const links = { ...fs, exists, symlink };
   const type = platform === "win32" ? "junction" : "dir";
   try {
     let rootLinked = false;
@@ -92,7 +75,7 @@ export async function linkDependencies(
     if (!(await exists(target))) why = await whyMissing(exists, repoPath);
     else if (await exists(path)) why = `${path} already exists`;
     else {
-      await symlink(target, path, type);
+      await linkFolder(links, { repoPath, worktree, rel: "" }, type);
       rootLinked = true;
     }
     const packages: string[] = [];
@@ -104,7 +87,7 @@ export async function linkDependencies(
         continue;
       if (await exists(to)) continue;
       try {
-        await symlink(from, to, type);
+        await linkFolder(links, { repoPath, worktree, rel }, type);
         packages.push(rel);
       } catch (e) {
         failed.push(`${rel}: ${(e as Error).message}`);
@@ -135,9 +118,9 @@ export function linkNote(link: LinkResult): string | undefined {
 
 /**
  * Removes the worktree's `node_modules` links (the root one and any workspace package's,
- * one or two levels down) only where each is a link, and only the link itself, so a later
- * `git worktree remove` has no junction to follow into the main checkout. A real folder
- * is left alone. Returns true when a link was removed.
+ * one or two levels down) only where each is a link or a folder of links made here, and
+ * only the link itself, so a later `git worktree remove` has no junction to follow into
+ * the main checkout. Any other real folder is left alone. Returns true when a link was removed.
  */
 export async function unlinkDependencies(
   fs: Partial<LinkFs> | undefined,
@@ -148,8 +131,8 @@ export async function unlinkDependencies(
   let removed = false;
   const drop = async (path: string): Promise<void> => {
     try {
-      if (!(await isLink(path))) return;
-      await unlink(path);
+      if (await isLink(path)) await unlink(path);
+      else if (!(await dropLinkFolder(fs, path))) return;
       removed = true;
     } catch {
       // A link that can't be checked or removed is left; `worktree remove` then refuses.

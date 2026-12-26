@@ -1,10 +1,13 @@
 import {
   access,
   appendFile,
+  cp,
   lstat,
   mkdir,
   readdir,
   readFile,
+  realpath,
+  rm,
   symlink,
   unlink,
   writeFile,
@@ -69,6 +72,12 @@ export function createRealRunEnv(): RunEnv {
         await mkdir(dirname(p), { recursive: true });
         await appendFile(p, text, "utf8");
       },
+      realPath: (p) => realpath(p),
+      makeDir: async (p) => {
+        await mkdir(p, { recursive: true });
+      },
+      copyDir: (from, to) => cp(from, to, { recursive: true }),
+      removeDir: (p) => rm(p, { recursive: true, force: true }),
       listDir: (p) =>
         readdir(p).catch((e: NodeJS.ErrnoException) => {
           if (e.code === "ENOENT") return [];

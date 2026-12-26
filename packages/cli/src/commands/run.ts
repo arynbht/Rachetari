@@ -68,7 +68,7 @@ export interface RunFlags {
 /** Every effect `rachetari run` has, so tests use fakes. `createRealRunEnv` builds the real set. */
 export interface RunEnv {
   fs: PreflightDeps["fs"] &
-    Partial<Pick<LinkFs, "symlink" | "isLink" | "unlink" | "appendText">> & {
+    Partial<LinkFs> & {
       /** File names (not paths) in a folder; empty when it does not exist. */
       listDir(path: string): Promise<string[]>;
       /** Writes a whole file, creating its folder (the fast lane's card). */
