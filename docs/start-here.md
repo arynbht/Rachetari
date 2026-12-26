@@ -5,17 +5,20 @@ of it waiting.
 
 ## 1. Once per machine
 
-You need Node 22, pnpm, git, the `claude` command signed in, and the `gh` command signed in
-(for cards that end as pull requests). In your Rachetari checkout:
+You need Node 22 or newer, pnpm, git, the `claude` command signed in, and the `gh` command
+signed in (for cards that end as pull requests). In your Rachetari checkout:
 
 ```sh
-pnpm install
-pnpm build
-npm install -g ./packages/cli
-pnpm kit:install
+node install.mjs
 ```
 
-`rachetari --help` should now answer in any folder.
+It says what it is doing, and stops with what to do if something is missing. `rachetari --help` should then answer in any folder.
+
+- **With the desktop app**: `node install.mjs --shell`. It downloads Electron too, and
+  takes about 600 MB more on disk.
+- **To update**: `node install.mjs --update`. It gets the newest version of the branch you
+  are on and installs it again. If the checkout has changes of its own it stops and leaves
+  them alone.
 
 ## 2. Once per project
 

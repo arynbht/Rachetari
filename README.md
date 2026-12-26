@@ -27,23 +27,28 @@ What's here:
 
 ## Install on a machine
 
-Once per machine, and again after pulling a change:
+Once per machine:
 
 ```sh
-pnpm install
-pnpm build
-npm install -g ./packages/cli
-pnpm kit:install
+node install.mjs            # the rachetari command and /setup
+node install.mjs --shell    # the same, and the desktop app
+node install.mjs --update   # fast-forward this checkout, then the same steps
 ```
 
-`npm install -g` links the `rachetari` command to this checkout, so a later `pnpm build`
-updates it too. `pnpm kit:install` copies `/setup` and the commands (`/card`, `/park`,
+It needs Node 22, git and pnpm (or corepack), and warns when `claude` or `gh` is missing.
+It is safe to run again. `--update` refuses a checkout with local changes, or one that
+can't fast-forward, and changes nothing. Once the desktop app was built here, later runs
+keep it up to date without `--shell`.
+
+What it does: installs the packages, builds, links the `rachetari` command to this
+checkout with `npm install -g ./packages/cli` (so a later `pnpm build` updates it too), and
+runs `pnpm kit:install`. That last one copies `/setup` and the commands (`/card`, `/park`,
 `/done`, `/handoff`, `/pickup`, `/no-comments`, `/plan`) into `~/.claude/skills/` and
 stamps each copy, so `pnpm kit:install --check` can tell whether a machine is current.
 Copy `skills/` to `~/.claude/kit-skills/` too if you want the library `/setup` offers from.
 
-The shell: `pnpm --filter @arynbht/rachetari-desktop build` once, then
-`pnpm --filter @arynbht/rachetari-desktop preview` opens it.
+`pnpm --filter @arynbht/rachetari-desktop preview` opens the desktop app. To work on
+Rachetari itself, run a plain `pnpm install`: the checks cover the desktop app too.
 
 Then, in any repo, run `/setup`. Without overwriting anything, it writes a minimal kit:
 the `CLAUDE.md` section, the card template and backlog, the commands, the runner's role
