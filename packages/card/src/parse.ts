@@ -221,10 +221,13 @@ function criterionOf(item: Item): Criterion | null {
   };
 }
 
+/** A box that says there is nothing to ask. */
+const NONE = /^\(?none\.?\)?\.?$/i;
+
 function questionsOf(section: Section | undefined): Question[] {
   const out: Question[] = [];
   for (const it of listItems(section)) {
-    if (it.box === null || it.text === "(none)" || isPlaceholder(it.text))
+    if (it.box === null || NONE.test(it.text) || isPlaceholder(it.text))
       continue;
     // A question's template shape with a placeholder ask is not a question.
     if (/^<[^>]*>\s+(?:[—–]\s+)?Recommended:/.test(it.text)) continue;

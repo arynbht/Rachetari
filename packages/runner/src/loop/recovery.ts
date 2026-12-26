@@ -7,11 +7,11 @@ import { findLeftovers, sweepLeftovers } from "./leftovers.js";
 import { createRamUse } from "./ram-use.js";
 import type { CardState, LoopDeps, RunState } from "./types.js";
 
-const RAM_WAIT_MS = 60_000;
+const SLOT_WAIT_MS = 60_000;
 
 export interface MachineTrouble {
   dirty?: boolean;
-  lowRam?: boolean;
+  noSlot?: boolean;
   dropWork?: boolean;
 }
 
@@ -160,9 +160,11 @@ export function createMachineCare(ctx: {
       did.push(
         await turns.git(() => stashMainCheckout(deps, repoPath, state, cs)),
       );
-    if (trouble.lowRam) {
-      await wait(RAM_WAIT_MS);
-      did.push(`waited ${RAM_WAIT_MS / 1000}s for free RAM`);
+    if (trouble.noSlot) {
+      await wait(SLOT_WAIT_MS);
+      did.push(
+        `waited ${SLOT_WAIT_MS / 1000}s for this machine to have room (free RAM or CPU)`,
+      );
     }
     if (trouble.dropWork) {
       await turns.git(() =>

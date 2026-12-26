@@ -128,15 +128,25 @@ const NEEDS_YOU_ASK: Record<NeedsYouItem["kind"], string> = {
   unreadable: "its card can't be read",
 };
 
+function showWindow(): BrowserWindow | null {
+  if (mainWindow?.isMinimized()) mainWindow.restore();
+  mainWindow?.show();
+  mainWindow?.focus();
+  return mainWindow;
+}
+
 /** Bring the window up on a Needs-you item (a clicked notification). */
 function focusItem(focus: NowFocus): void {
-  const window = mainWindow;
-  if (!window) return;
-  if (window.isMinimized()) window.restore();
-  window.show();
-  window.focus();
-  window.webContents.send(IpcChannel.NowFocus, focus);
+  showWindow()?.webContents.send(IpcChannel.NowFocus, focus);
 }
+
+/** Two shells would overwrite each other's list of repos: a second one shows the first. */
+const isOnlyShell = app.requestSingleInstanceLock();
+if (!isOnlyShell) {
+  process.stderr.write("[main] the shell is already open; showing that one\n");
+  app.quit();
+}
+app.on("second-instance", showWindow);
 
 /**
  * Notifications raised under E2E, which shows none on the desktop: the suite
@@ -589,6 +599,7 @@ function registerIpcHandlers(): void {
 
 app.whenReady().then(
   () => {
+    if (!isOnlyShell) return;
     // Enforce a CSP on every response. Strict in prod; dev loosens only enough for
     // Vite's inline bootstrap + HMR websocket (see contentSecurityPolicy). The Docs
     // screen renders arbitrary repo Markdown, so even dev keeps a policy backstop.

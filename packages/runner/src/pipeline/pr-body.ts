@@ -23,6 +23,7 @@ export function prBody(
   rounds: FixRoundKind[],
   notes: string[],
   forOwner: DiffFinding[] = [],
+  parked: string[] = [],
 ): string {
   const { on } = input;
   const lines = [
@@ -45,6 +46,8 @@ export function prBody(
       "Notes from review (not blocking):",
       ...notes.map((n) => `- ${n}`),
     );
+  if (parked.length > 0)
+    lines.push("", "Noticed on the way, for BACKLOG.md:", ...parked);
   lines.push(
     "",
     "The criteria and their evidence are in the card file on this branch.",

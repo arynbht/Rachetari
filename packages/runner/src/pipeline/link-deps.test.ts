@@ -9,7 +9,7 @@ import {
   fakeProc,
   ok,
 } from "./fakes.js";
-import { linkDependencies, unlinkDependencies } from "./link-deps.js";
+import { linkDependencies, linkNote, unlinkDependencies } from "./link-deps.js";
 import { runCard } from "./run-card.js";
 import type { ProcessSpec, RunEvent } from "./types.js";
 import { worktreePath } from "./worktree.js";
@@ -40,6 +40,13 @@ describe("linkDependencies", () => {
     const r = await linkDependencies(fs, repo, wt, "linux");
     expect(r.status).toBe("none");
     expect(fs.symlinks).toEqual([]);
+  });
+  it("says so only when the project has a package.json", async () => {
+    const plain = await linkDependencies(fakeLinkFs(), repo, wt, "linux");
+    expect(linkNote(plain)).toBeUndefined();
+    const fs = fakeLinkFs({ dirs: [`${repo}/package.json`] });
+    const missing = await linkDependencies(fs, repo, wt, "linux");
+    expect(linkNote(missing)).toMatch(/not linked: .*does not exist/);
   });
   it("does nothing when the worktree already has one", async () => {
     const fs = fakeLinkFs({

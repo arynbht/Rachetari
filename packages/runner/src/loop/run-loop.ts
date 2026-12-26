@@ -2,11 +2,11 @@ import { emitSafely } from "../pipeline/emit.js";
 import {
   attachCard,
   buildCard,
-  mergeLow,
   runCard,
   type BuildResult,
   type CardSession,
 } from "../pipeline/run-card.js";
+import { mergeLow } from "../pipeline/merge-low.js";
 import type {
   CardRunInput,
   CardRunResult,
@@ -291,7 +291,7 @@ export async function runLoop(
       note(cs.card.cardId, `preflight: ${detail}`);
       await care.recoverMachine(cs, {
         dirty: failed.some((r) => r.id === "clean-checkout"),
-        lowRam: failed.some((r) => r.id === "slots"),
+        noSlot: failed.some((r) => r.id === "slots"),
       });
     }
   };

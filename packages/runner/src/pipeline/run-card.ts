@@ -1,12 +1,7 @@
 import { invokeAgent, DEFAULT_ROLE_MODELS } from "./agent.js";
 import { describeChecks, failureTail } from "./checks.js";
 import { CHECKS_FOR, createCardChecks } from "./card-checks.js";
-import {
-  mayRepush,
-  opensPr,
-  REPUSH_BRANCH,
-  syncDevelop,
-} from "../loop/repush.js";
+import { opensPr, REPUSH_BRANCH } from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
 import { emitSafely } from "./emit.js";
 import type {
@@ -14,7 +9,6 @@ import type {
   CardRunInput,
   CardRunResult,
   FixRoundKind,
-  HeldReason,
   Outcome,
   PipelineDeps,
   Role,
@@ -31,15 +25,16 @@ import {
 import { withFloor } from "./floor.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
 import { cutFrom, diffBase } from "./diff-base.js";
+import { held } from "./hold-class.js";
 import { mergeBaseIn } from "./integrate.js";
+import { mergeLow } from "./merge-low.js";
 import { markCardDone } from "./mark-done.js";
 import { describeFinding, prBody } from "./pr-body.js";
 import { diffHold, stoppedLine } from "./diff-hold.js";
 import { takeScreenshots } from "./screenshots.js";
 import { answersBrief, openWorktree } from "./answered.js";
 import { ALONE } from "./turns.js";
-import { assertNotProtected, attachedWorktree } from "./worktree.js";
-import { userChanges } from "../preflight/checks.js";
+import { attachedWorktree } from "./worktree.js";
 
 const DEFAULT_TURNS = { builder: 60, reviewer: 30 };
 const MINUTE = 60_000;
@@ -47,12 +42,6 @@ const MINUTE = 60_000;
 function emit(deps: PipelineDeps, event: RunEvent): void {
   emitSafely(deps.emit, event);
 }
-
-const held = (reason: HeldReason, detail: string): Outcome => ({
-  kind: "held",
-  reason,
-  detail,
-});
 
 /** How a card is delivered once reviewed: `low` cards merge, or open a PR. */
 export type Delivery = "merge" | "pr";
@@ -419,14 +408,15 @@ function openSession(
           .filter(Boolean)
           .join("\n"),
       );
-    const about = await markCardDone(deps, input, cwd);
-    if (byPr || again.forOwner.length > 0)
+    const toOwner = byPr || again.forOwner.length > 0;
+    const { title, parked } = await markCardDone(deps, input, cwd, !toOwner);
+    if (toOwner)
       return turns.git(() =>
         openPullRequest(deps, {
           cwd,
           branch,
           base: target,
-          title: `card ${input.cardId}${about ? `: ${about}` : ""}`,
+          title: `card ${input.cardId}${title ? `: ${title}` : ""}`,
           body: prBody(
             {
               cardPath: input.cardPath,
@@ -439,6 +429,7 @@ function openSession(
             fixRoundKinds,
             notes,
             again.forOwner,
+            parked,
           ),
         }),
       );
@@ -489,66 +480,4 @@ async function openPullRequest(
   return pr.ok
     ? { kind: "pr-opened", url: pr.url }
     : held("pr-failed", pr.error);
-}
-
-/**
- * The low-card merge: a local `merge --no-ff` into the integration branch (default
- * develop), then a push. This is not `gh pr merge`. It refuses any other base, main and
- * staging unless one is the integration branch, and needs the base checked out and clean.
- */
-export async function mergeLow(
-  deps: PipelineDeps,
-  repoPath: string,
-  branch: string,
-  base: string,
-  integration: string = REPUSH_BRANCH,
-): Promise<Outcome> {
-  if (!mayRepush(base, integration))
-    return held(
-      "preflight",
-      `refusing to merge into ${base}: only the integration branch ${integration} is merged locally`,
-    );
-  try {
-    assertNotProtected(base, integration);
-  } catch (e) {
-    return held("preflight", (e as Error).message);
-  }
-  const cur = await deps.git.run(
-    ["rev-parse", "--abbrev-ref", "HEAD"],
-    repoPath,
-  );
-  if (cur.stdout.trim() !== base)
-    return held(
-      "develop-not-checked-out",
-      `main checkout is on ${cur.stdout.trim()}`,
-    );
-  const dirty = await deps.git.run(["status", "--porcelain"], repoPath);
-  const changed = userChanges(dirty.stdout);
-  if (changed.length > 0)
-    return held(
-      "develop-not-checked-out",
-      `main checkout has uncommitted changes, first: ${changed[0]}`,
-    );
-  const sync = await syncDevelop(deps.git, {
-    repoPath,
-    base,
-    fastForward: true,
-    integration,
-  });
-  if (sync.status !== "up-to-date" && sync.status !== "fast-forwarded")
-    return held("push-failed", `not pushing ${base}: ${sync.detail}`);
-  const m = await deps.git.run(
-    ["merge", "--no-ff", "--no-edit", branch],
-    repoPath,
-  );
-  if (m.code !== 0) {
-    await deps.git.run(["merge", "--abort"], repoPath);
-    return held("merge-conflict", m.stdout.trim().slice(0, 300));
-  }
-  const p = await deps.git.run(["push", "origin", base], repoPath);
-  if (p.code !== 0) return held("push-failed", p.stderr.trim().slice(0, 300));
-  const sha = (
-    await deps.git.run(["rev-parse", "HEAD"], repoPath)
-  ).stdout.trim();
-  return { kind: "merged", sha };
 }

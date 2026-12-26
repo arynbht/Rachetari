@@ -28,13 +28,15 @@ export function parseNameStatus(out: string): ChangedFile[] {
   return files;
 }
 
-const TEST_FILE = /(^|\/)(__tests__\/|[^/]+\.(test|spec)\.[cm]?[jt]sx?$)/;
+const TEST_FILE =
+  /(^|\/)(__tests__\/|[^/]+\.(test|spec)\.[cm]?[jt]sx?$|test_[^/]*\.py$|[^/]+_test\.(py|go)$)/;
 const norm = (p: string) => p.split("\\").join("/");
 
 export const isTestFile = (path: string): boolean => TEST_FILE.test(norm(path));
 
+/** A skip in JS or TS, then Python (pytest, unittest), then Go. */
 const SKIP =
-  /\b(?:x(?:it|test|describe)|(?:it|test|describe)\.skip(?:If)?)\s*\(/;
+  /\b(?:x(?:it|test|describe)|(?:it|test|describe)\.skip(?:If)?)\s*\(|\bpytest\.(?:mark\.(?:skip|xfail)|skip\()|@(?:unittest\.)?skip(?:If|Unless)?\b|\b[tb]\.Skip(?:f|Now)?\(/;
 
 /**
  * Test files whose added lines skip a test (`it.skip(`, `xit(`, `describe.skipIf(`...),
@@ -99,6 +101,9 @@ export const EVIDENCE_SCOPE = [
   "**/ui-shots/**",
   "**/shots/**",
 ];
+
+/** The runner adds a card's parked notes here on delivery, which may be tried twice. */
+const RUNNER_WRITES = ["BACKLOG.md"];
 
 const GROUP_KIND: Record<string, DiffFinding["kind"]> = {
   dependencies: "dependency",
@@ -184,7 +189,7 @@ export function detectDiffFindings(
     if (
       norm(f.path) !== card &&
       !inScope(f.path, filesInScope) &&
-      !inScope(f.path, EVIDENCE_SCOPE)
+      !inScope(f.path, [...EVIDENCE_SCOPE, ...RUNNER_WRITES])
     )
       found.push({
         kind: "out-of-scope",

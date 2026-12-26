@@ -61,6 +61,12 @@ async function packageFolders(
   return out;
 }
 
+/** Why there is nothing to link; empty for a project that has no dependencies at all. */
+const whyMissing = async (exists: LinkFs["exists"], repoPath: string) =>
+  (await exists(join(repoPath, "package.json")))
+    ? `${join(repoPath, DEPS)} does not exist`
+    : "";
+
 /**
  * Makes the main checkout's `node_modules` visible in a card worktree, so the runner's own
  * checks find `tsc`, `vitest` and the rest. In a workspace (pnpm, npm, yarn) each package
@@ -83,7 +89,7 @@ export async function linkDependencies(
     let why = "";
     const target = join(repoPath, DEPS);
     const path = join(worktree, DEPS);
-    if (!(await exists(target))) why = `${target} does not exist`;
+    if (!(await exists(target))) why = await whyMissing(exists, repoPath);
     else if (await exists(path)) why = `${path} already exists`;
     else {
       await symlink(target, path, type);
@@ -119,6 +125,7 @@ export async function linkDependencies(
 
 /** The note a run shows for a link result, or undefined when there is nothing to say. */
 export function linkNote(link: LinkResult): string | undefined {
+  if (link.status === "none" && link.detail === "") return undefined;
   if (link.status === "none" || link.status === "failed")
     return `dependencies not linked: ${link.detail}`;
   if (link.status === "linked" && link.detail)

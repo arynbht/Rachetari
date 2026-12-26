@@ -30,6 +30,12 @@ const CLASS_OF: Record<HeldReason, HoldClass> = {
   "parent-held": "blocked",
 };
 
+export const held = (reason: HeldReason, detail: string): Outcome => ({
+  kind: "held",
+  reason,
+  detail,
+});
+
 /** The class of a held or stopped outcome; undefined for merged and PR-opened cards. */
 export function holdClass(o: Outcome): HoldClass | undefined {
   if (o.kind === "held") return CLASS_OF[o.reason] ?? "infra";
