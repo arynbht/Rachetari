@@ -124,9 +124,10 @@ describe("sizeCheck", () => {
   });
   it("counts only the cards I read, so a long plan that merges by itself is one run", () => {
     const cards = Array.from({ length: 24 }, (_, i) => card(`T-${i + 1}`));
-    cards[3] = card("T-4", { files: ["src/auth/x.ts"] });
+    cards[3] = card("T-4", { files: ["db/migrations/1.sql"] });
+    cards[4] = card("T-5", { files: ["src/auth/x.ts"] }); // refused by the run: nothing to read
     const budget = { lines: 1500, cards: 5 };
-    const plan = { cards, riskPaths };
+    const plan = { cards, riskPaths: { ...riskPaths, migrations: ["**/migrations/**"] } };
     const r = sizeCheck(cards, budget, readByMe(plan));
     expect(r).toMatchObject({ toRead: 1, lines: 100, later: [], cut: [] });
     expect(r.kept).toHaveLength(24);
@@ -219,7 +220,7 @@ describe("renderCard", () => {
 describe("renderPlan and the CLI", () => {
   const plan = {
     date: "2026-12-09",
-    budget: { lines: 250, cards: 5, minutes: 10 },
+    budget: { lines: 150, cards: 5, minutes: 10 },
     deliver: "pr",
     riskPaths,
     cards: [
@@ -231,11 +232,11 @@ describe("renderPlan and the CLI", () => {
   };
   it("shows the estimate, the cut, the questions and the risk", () => {
     const page = renderPlan(plan);
-    expect(page).toContain("200 of 250 lines");
-    expect(page).toContain("about 8 of 10 min");
+    expect(page).toContain("100 of 150 lines");
+    expect(page).toContain("about 7 of 10 min");
     expect(page).toContain("2 card(s); 0 merge by themselves.");
-    expect(page).toContain("Needs you (risk path): T-0002.");
-    expect(page).toContain("- T-0003 (could, 100 lines): over the 250-line budget (300).");
+    expect(page).toMatch(/The run won't build these .* in a session: T-0002\./);
+    expect(page).toContain("- T-0003 (could, 100 lines): over the 150-line budget (200).");
     expect(page).toContain("T-0002: Which provider? Recommended: none.");
     expect(page).toContain("A is stable.");
   });

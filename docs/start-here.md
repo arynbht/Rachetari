@@ -41,10 +41,12 @@ Merge that branch into `develop`, and push `develop`.
    - the shell, on Now: **Start a run**, read the plan, **Start the run**;
    - a terminal in the project: `rachetari run` shows the plan, `rachetari run --go`
      starts it.
-4. Leave it. Low-risk cards merge into `develop` after their checks and a review. The
-   others open a pull request for you. The run carries on through every approved card, so
-   one long document is one run. It leaves cards for the next run only when the open pull
-   requests reach your `reviewBudget`, and it stops when three cards in a row fail.
+4. Leave it. Low-risk cards merge into `develop` after their checks and a review. One
+   with a migration opens a pull request for you. A card on another risk path (packages,
+   CI, sign-in, personal data) is held: build it with Claude in a session. The run
+   carries on through every approved card, so one long document is one run. It leaves
+   cards for the next run only when the open pull requests reach your `reviewBudget`, and
+   it stops when three cards in a row fail.
 5. Come back to what needs you, on Now or with `rachetari status`:
    - **a question**: answer it on Now, then **Resume the run**. In a terminal, write after
      `Answer:` in `.rachetari/questions.md`, then `rachetari run --resume --go`;

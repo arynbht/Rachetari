@@ -113,12 +113,21 @@ function overLimits(cards) {
   return out;
 }
 
+/** The groups of the risk paths a card touches. */
+const riskGroups = (plan, card) =>
+  riskTier(card.files ?? [], plan.riskPaths).hits.map((h) => h.group);
+
+/** Whether a run refuses the card: it touches a risk path other than migrations. */
+export const refusedByRun = (plan) => (card) =>
+  riskGroups(plan, card).some((g) => g !== "migrations");
+
 /**
- * Whether I read a card's pull request: it touches a risk path, or every card opens one
- * (rachetari.json `deliver: "pr"`). The others merge by themselves and cost no reading.
+ * Whether I read a card's pull request: it has a migration, or every card opens one
+ * (rachetari.json `deliver: "pr"`). The others merge by themselves or are refused, and
+ * cost no reading.
  */
 export const readByMe = (plan) => (card) =>
-  plan.deliver === "pr" || riskTier(card.files ?? [], plan.riskPaths).tier === "needs-you";
+  !refusedByRun(plan)(card) && (plan.deliver === "pr" || riskGroups(plan, card).length > 0);
 
 /**
  * Fits cards to the budget, which is my reading: only a card `reads` says I read counts.
@@ -353,16 +362,25 @@ export function renderPlan(plan) {
     plan.cards.map((c) => [c.id, riskTier(c.files ?? [], plan.riskPaths)]),
   );
   const mins = size.minutes === null ? "" : ` · about ${size.minutes} of ${budget.minutes} min`;
-  const needs = kept.filter((c) => tiers.get(c.id).tier === "needs-you");
+  const refused = new Set(kept.filter(refusedByRun(plan)).map((c) => c.id));
+  // The run also holds a card that needs a refused one.
+  for (let n = -1; n !== refused.size; ) {
+    n = refused.size;
+    for (const c of kept) if ((c.dependsOn ?? []).some((d) => refused.has(d))) refused.add(c.id);
+  }
+  const alone = size.kept.filter((id) => !refused.has(id) && !readByMe(plan)(cardById.get(id)));
   return [
     `# Plan · ${plan.date}`,
     "",
-    `${kept.length} card(s); ${size.kept.length - size.toRead} merge by themselves.`,
+    `${kept.length} card(s); ${alone.length} merge by themselves.`,
     "",
     `For you to read: ${size.lines} of ${lead(budget.lines)} lines · ${size.toRead} of ${lead(budget.cards)} cards${mins}.`,
     "",
-    ...(needs.length > 0
-      ? [`Needs you (risk path): ${needs.map((c) => c.id).join(", ")}.`, ""]
+    ...(refused.size > 0
+      ? [
+          `The run won't build these (a risk path, or they need a card that has one). Build them with me in a session: ${[...refused].join(", ")}.`,
+          "",
+        ]
       : []),
     "## Questions before starting",
     "",
