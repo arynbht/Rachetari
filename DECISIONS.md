@@ -374,7 +374,9 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
   builder's and the reviewer's brief, so neither has to choose to open them.
 - **A recolor is refused, not advised against:** `/plan` compares the looks it draws, and
   the page they replace, with the colours taken out. The run does the same to a redesign
-  card's diff and sends it back when only colours changed.
+  card's diff and sends it back when only colours changed. It measures from the look the
+  card was approved against, so the second page of an overhaul isn't refused because the
+  first already replaced the stylesheet.
 - **Kept from D-20:** text only. No script, hook or installer of theirs is in the library.
 - **Reverse:** drop the `skills.mjs pick` line from `/plan`; a card that names no skill is
   built as before.
