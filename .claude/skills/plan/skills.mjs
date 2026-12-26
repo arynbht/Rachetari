@@ -155,7 +155,7 @@ function sharedPages(library, folder) {
 const INDEX = `# Skills
 
 Copied from the Rachetari library by \`/plan\`, for the cards that name them. A card names at
-most three under "Skills"; the builder and the reviewer get their text with the card.
+most three under "Skills" (a redesign, four); the builder and the reviewer get their text.
 `;
 
 /** Copies the named skills the repo doesn't have. One that is there is left as it is. */
