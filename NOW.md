@@ -3,38 +3,35 @@
 The present state of Rachetari, for whoever picks up next on any machine. Rewrite it;
 don't append. History lives in git and `DECISIONS.md`. See `docs/pstack-lessons.md` §1.
 
-Last written: 2026-12-25, cloud session, branch `claude/ready-to-use`.
+Last written: 2026-12-26, cloud session, branch `claude/three-cards-at-once`.
 
 ## Capsule
 
-- The system has been run for real, start to finish, on a small new project with real
-  Claude agents: `/setup`, `/plan`, `rachetari run`, a question answered and resumed from
-  the shell, a merge conflict rebuilt, the fast lane, a run killed halfway and resumed, a
-  card delivered as a pull request and squash-merged. How to use it: `docs/start-here.md`.
-- `claude/ready-to-use` holds every open pull request (#132, #133, #134, #135, #137 to
-  #142) and the fixes that trial led to. `develop` stops at #130.
-- Checks on 2026-12-25: vitest 1033 passed, 3 skipped; lint, types, format and boundaries
-  clean; the window tests are in the pull request.
-- UNTESTED: Windows for what this branch adds (starting and stopping a run from the shell,
-  `npm`/`pnpm` checks started as `.cmd`); a real `gh pr create` from the trial, where a
-  stand-in answered; `/plan` with the floorplan plugin.
+- `develop` holds everything up to #144. Three draft pull requests sit on it, one topic
+  each: a quiet shell with faster lint and types (#145), the safety floor with
+  `rachetari stranger`, and up to three cards at once.
+- All three merged together: vitest 1161 passed, 3 skipped; lint, types, format and
+  boundaries clean.
+- Timed on six real cards: 989 s one at a time, 509 s with three lanes, 480 s with
+  `review: "per-card"` too, one run of each. Most of the rest is the agents thinking.
+- A 53-item document became 24 cards in two runs, in 8 minutes.
+- UNTESTED: Windows for all three; the scans on real GitHub; the stranger test on a real
+  public site; starting the second run of a big plan from its plan file.
 
 ## Threads
 
-- [open PR] `claude/ready-to-use` into `develop` (draft). Merging it closes the others.
-- [open PRs] #132 to #135 and #137 to #142, the same work one topic at a time, for reading.
-- [waiting on owner] The Windows crash test in #132.
+- [open PRs] The three above, all drafts into `develop`. They merge in any order.
 - [waiting on owner] Packaging: Electron and Playwright out of the root install, a
   published `rachetari` command, one card store, the judge on `claude -p`.
 - [parked] The `runLoop` split, after the first real run on an owner's project.
-- [built, on `work/lanes`] Refit 4.16 lanes: up to three cards at once.
 - [planned, not started] Refit 4.17 stacked cards, 4.21 to 4.23.
 - [planned, not started] Remote cleanup: old branches on origin.
 
 ## Owner's open calls
 
-- Mark the `claude/ready-to-use` pull request ready and merge it? Settings deny both to
-  sessions.
+- Make `review: "per-card"` the default? A card that depends on another starts minutes
+  sooner. The ruling of 2026-12-21 made `"end"` the default.
+- Let a run carry on by itself into the next part of a big plan, once it is approved?
 - Add `staging` to the ruleset that blocks deleting and force-pushing.
 - In GitHub settings, allow only merge commits for PRs into `staging` and `main`, so
   promotions stop conflicting. PRs into `develop` can use any merge button.
@@ -61,8 +58,11 @@ Last written: 2026-12-25, cloud session, branch `claude/ready-to-use`.
 - "Work on testing, improving, and finalizing the rachetari system so I can start,
   finally, after 2 months, use it on actual projects"
 
+- "The goal, ultimately, is that I can give a giant doc of everything I want to do, and the
+  Rachetari system just takes it, makes the cards, breaks it down into sections, and then
+  gets it done as efficiently and quickly as possible."
+
 ## Next move
 
-Merge the `claude/ready-to-use` pull request, then follow `docs/start-here.md` on a real
-project with two or three small cards and `"deliver": "pr"`. What goes wrong there decides
-what is built next.
+Merge the three pull requests and run `pnpm install` once in each checkout. Then give
+`/plan` one real document and run its first part.
