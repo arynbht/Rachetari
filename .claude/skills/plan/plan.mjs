@@ -11,6 +11,7 @@
 // plan.json:
 //   { "date": "2026-12-09",
 //     "budget": { "lines": 1500, "cards": 5, "minutes": 45 },   // rachetari.json reviewBudget, or the day doc's
+//     "deliver": "merge",                                        // rachetari.json deliver; "pr": I read every card
 //     "riskPaths": { "auth": ["**/auth/**"] },                   // rachetari.json riskPaths
 //     "cards": [{ "id": "T-0101", "title": "feat(x): ...", "why": "...",
 //                 "priority": "must|should|could", "dependsOn": ["T-0100"],
@@ -18,7 +19,7 @@
 //                 "assumptions": [], "outOfScope": [], "constraints": [],
 //                 "skills": [], "stopAndAsk": [], "lines": 120 }],
 //     "questions": [{ "card": "T-0101", "text": "...", "recommended": "..." }] }
-// Exit: 0 ok; 1 the plan needs attention (a card over its limits, a must cut) or the
+// Exit: 0 ok; 1 the plan needs attention (a card over its limits) or the
 // reply is not understood; 2 bad arguments.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -113,47 +114,66 @@ function overLimits(cards) {
 }
 
 /**
- * Fits cards to the budget. Order: must, then should, then could, each in the order
- * given. A card needed by a higher-priority card takes that priority. A card is cut
- * when it would pass the lines or cards cap, or needs a cut card. A cut must is
- * reported in `mustCut` (the owner decides; it is never silently dropped).
+ * Whether I read a card's pull request: it touches a risk path, or every card opens one
+ * (rachetari.json `deliver: "pr"`). The others merge by themselves and cost no reading.
  */
-export function sizeCheck(cards, budget = {}) {
+export const readByMe = (plan) => (card) =>
+  plan.deliver === "pr" || riskTier(card.files ?? [], plan.riskPaths).tier === "needs-you";
+
+/**
+ * Fits cards to the budget, which is my reading: only a card `reads` says I read counts.
+ * Order: must, then should, then could, each in the order given. A card needed by a
+ * higher-priority card takes that priority. Over the lines or cards cap, a must goes in
+ * `later` (planned and approved now, started by the next run) and any other is cut. A card
+ * goes where a card it needs went.
+ */
+export function sizeCheck(cards, budget = {}, reads = () => true) {
   const maxLines = budget.lines ?? Infinity;
   const maxCards = budget.cards ?? Infinity;
   const byId = new Map(cards.map((c) => [c.id, c]));
   const eff = effectiveRanks(cards, byId);
   const kept = new Set();
+  const later = [];
   const cut = [];
   let lines = 0;
+  let toRead = 0;
   for (const c of judgingOrder(cards, byId, eff)) {
     const n = c.lines ?? 0;
-    const missing = (c.dependsOn ?? []).find((d) => byId.has(d) && !kept.has(d));
-    const reasons = [
-      [missing, `needs ${missing}, which was cut`],
-      [kept.size + 1 > maxCards, `over the ${maxCards}-card cap`],
-      [lines + n > maxLines, `over the ${maxLines}-line budget (${lines + n})`],
-    ];
-    const reason = reasons.find(([hit]) => hit)?.[1];
-    if (reason) cut.push({ id: c.id, priority: c.priority, lines: n, reason });
+    const row = (reason) => ({ id: c.id, priority: c.priority, lines: n, reason });
+    const needs = c.dependsOn ?? [];
+    const gone = needs.find((d) => cut.some((x) => x.id === d));
+    const waits = needs.find((d) => later.some((x) => x.id === d));
+    const mine = reads(c);
+    const over = !mine
+      ? undefined
+      : toRead + 1 > maxCards
+        ? `over the ${maxCards}-card cap`
+        : lines + n > maxLines
+          ? `over the ${maxLines}-line budget (${lines + n})`
+          : undefined;
+    if (gone) cut.push(row(`needs ${gone}, which was cut`));
+    else if (over && eff.get(c.id) !== 0) cut.push(row(over));
+    else if (waits) later.push(row(`needs ${waits}`));
+    else if (over) later.push(row(over));
     else {
       kept.add(c.id);
-      lines += n;
+      if (mine) {
+        toRead += 1;
+        lines += n;
+      }
     }
   }
-  const keptCards = cards.filter((c) => kept.has(c.id));
-  const mustCut = cut.filter((c) => eff.get(c.id) === 0).map((c) => c.id);
   const tooBig = overLimits(cards);
   const perMinute = budget.lines && budget.minutes ? budget.lines / budget.minutes : null;
   return {
-    kept: keptCards.map((c) => c.id),
+    kept: cards.filter((c) => kept.has(c.id)).map((c) => c.id),
+    later,
     cut,
-    mustCut,
     tooBig,
     lines,
-    cards: keptCards.length,
+    toRead,
     minutes: perMinute ? Math.ceil(lines / perMinute) : null,
-    ok: mustCut.length === 0 && tooBig.length === 0,
+    ok: tooBig.length === 0,
   };
 }
 
@@ -294,9 +314,9 @@ function questionLines(qs) {
   return [...rows, ""];
 }
 
-function cutLines(size) {
-  if (size.cut.length === 0) return ["Nothing.", ""];
-  const rows = size.cut.map(
+function reasonLines(list) {
+  if (list.length === 0) return ["Nothing.", ""];
+  const rows = list.map(
     (c) => `- ${c.id} (${c.priority ?? "should"}, ${c.lines} lines): ${c.reason}.`,
   );
   return [...rows, ""];
@@ -326,9 +346,9 @@ function cardLines(kept, tiers) {
 /** The plan page: summary against the budget, questions first, then each card. */
 export function renderPlan(plan) {
   const budget = plan.budget ?? {};
-  const size = sizeCheck(plan.cards, budget);
+  const size = sizeCheck(plan.cards, budget, readByMe(plan));
   const cardById = new Map(plan.cards.map((c) => [c.id, c]));
-  const kept = size.kept.map((id) => cardById.get(id));
+  const kept = [...size.kept, ...size.later.map((c) => c.id)].map((id) => cardById.get(id));
   const tiers = new Map(
     plan.cards.map((c) => [c.id, riskTier(c.files ?? [], plan.riskPaths)]),
   );
@@ -337,7 +357,9 @@ export function renderPlan(plan) {
   return [
     `# Plan · ${plan.date}`,
     "",
-    `Review estimate: ${size.lines} of ${lead(budget.lines)} lines · ${size.cards} of ${lead(budget.cards)} cards${mins}.`,
+    `${kept.length} card(s); ${size.kept.length - size.toRead} merge by themselves.`,
+    "",
+    `For you to read: ${size.lines} of ${lead(budget.lines)} lines · ${size.toRead} of ${lead(budget.cards)} cards${mins}.`,
     "",
     ...(needs.length > 0
       ? [`Needs you (risk path): ${needs.map((c) => c.id).join(", ")}.`, ""]
@@ -345,9 +367,12 @@ export function renderPlan(plan) {
     "## Questions before starting",
     "",
     ...questionLines(plan.questions ?? []),
+    ...(size.later.length > 0
+      ? ["## Started by the next run, once you have read this one's", "", ...reasonLines(size.later)]
+      : []),
     "## Cut to fit",
     "",
-    ...cutLines(size),
+    ...reasonLines(size.cut),
     ...size.tooBig.flatMap((c) => [`Too big, split: ${c.id} (${c.why}).`, ""]),
     "## Cards",
     "",
@@ -405,7 +430,7 @@ function main(argv) {
   }
   const plan = JSON.parse(readFileSync(resolve(file), "utf8"));
   if (cmd === "size") {
-    const r = sizeCheck(plan.cards, plan.budget);
+    const r = sizeCheck(plan.cards, plan.budget, readByMe(plan));
     console.log(JSON.stringify(r, null, 2));
     return r.ok ? 0 : 1;
   }

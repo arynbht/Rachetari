@@ -165,7 +165,7 @@ function renderPlan(p: Plan, go: boolean, failed: boolean): string {
     `repo: ${p.repoPath}`,
     `base: ${p.base}${p.resume ? " (resuming .rachetari/run.json)" : ""}`,
     `limits: ${p.limits.maxCards ?? "none"} card(s), ${p.limits.maxMinutes ?? "none"} minute(s)`,
-    `review: ${p.mode.review === "end" ? "at the end (build and pre-check every card first)" : "per card"}; low cards: ${p.mode.deliver === "pr" ? "open a PR" : "merge into the base"}${p.base !== p.integration ? ` (${p.base} is not the integration branch ${p.integration}, so every card opens a PR)` : mayRepush(p.base, p.integration) ? "" : ` (${p.base} is a release branch, so every card opens a PR)`}`,
+    `review: ${p.mode.review === "end" ? "at the end (build and pre-check every card first)" : "each card as soon as it is built"}; low cards: ${p.mode.deliver === "pr" ? "open a PR" : "merge into the base"}${p.base !== p.integration ? ` (${p.base} is not the integration branch ${p.integration}, so every card opens a PR)` : mayRepush(p.base, p.integration) ? "" : ` (${p.base} is a release branch, so every card opens a PR)`}`,
     p.lanes === 1
       ? "lanes: one card at a time"
       : `lanes: up to ${p.lanes} cards at once, fewer while this machine is short of CPU or RAM; cards whose files in scope overlap wait for each other`,
@@ -476,7 +476,7 @@ export async function runRun(
       limits,
       lanes,
       mode: {
-        review: config.review ?? "end",
+        review: config.review ?? "per-card",
         deliver: base === integration ? (config.deliver ?? "merge") : "pr",
       },
     };

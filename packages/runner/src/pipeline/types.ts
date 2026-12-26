@@ -248,7 +248,7 @@ export interface CardRunInput {
     agentPermissions?: AgentPermissionsConfig;
     /** rachetari.json `deliver`. */
     deliver?: "merge" | "pr";
-    /** rachetari.json `review`: judge at the end of the run (default) or per card. */
+    /** rachetari.json `review`: each card judged as soon as it is built (default), or all at the end. */
     review?: "end" | "per-card";
   };
   platform?: string;

@@ -136,10 +136,10 @@ get a review packet per card and a digest.
 4. A fresh reviewer that didn't see the build judges the diff against the card. Its
    verdict covers one commit. A blocking finding needs a failing test or command. It gets
    one fix round by a fresh builder and a fresh re-review; a second block holds the card.
-   **The judge runs at the end** (owner, 2026-12-21): every runnable card is first built
-   and pre-checked (steps 1 to 3), then all pre-checked cards are reviewed in one batch,
-   then delivered. Nobody waits on a reviewer between builds, and the reviewers share one
-   warm prompt cache. `"review": "per-card"` in `rachetari.json` keeps the old order.
+   **Each card is judged as soon as it is built** (owner, 2026-12-26), so a card that needs
+   it can start. This replaces the ruling of 2026-12-21 that the judge runs at the end,
+   when one card ran at a time; `"review": "end"` in `rachetari.json` keeps that order:
+   every runnable card is built and pre-checked, then all are reviewed in one batch.
 5. `develop` is merged into the card and the checks run again. Then a `needs-you` card
    waits as a PR for me, and a `low` card does too when `rachetari.json` says
    `"deliver": "pr"`; with `"deliver": "merge"` a `low` card merges into `develop`.
@@ -148,8 +148,12 @@ get a review packet per card and a digest.
 
 **Limits**
 
-- **The review budget sets the size of a run, not the machine.** A run stops when its
-  reviewable lines or card count reach my budget.
+- **The review budget is my reading, and a run carries on through everything I approved**
+  (owner, 2026-12-26). Only a card that ends in a pull request counts. When the open pull
+  requests reach my budget, the cards that would add one wait for the next run and the
+  rest go on.
+- **A run ends when three cards in a row fail** for a reason of their own, since the next
+  would likely fail too. Questions for me don't count.
 - **Width.** Lanes by default: as many as the machine's slots allow, at most 3, for cards
   whose files in scope don't overlap. It drops to 2 while the machine has under 4 GB free
   (owner, 2026-12-02; one lane stopped being the default on 2026-12-21, after the WorkStep

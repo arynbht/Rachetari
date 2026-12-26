@@ -1,7 +1,12 @@
 import { invokeAgent, DEFAULT_ROLE_MODELS } from "./agent.js";
 import { describeChecks, failureTail } from "./checks.js";
 import { CHECKS_FOR, createCardChecks } from "./card-checks.js";
-import { mayRepush, REPUSH_BRANCH, syncDevelop } from "../loop/repush.js";
+import {
+  mayRepush,
+  opensPr,
+  REPUSH_BRANCH,
+  syncDevelop,
+} from "../loop/repush.js";
 import { parseVerdict } from "./review.js";
 import { emitSafely } from "./emit.js";
 import type {
@@ -393,10 +398,12 @@ function openSession(
   };
 
   const deliver = async (reviewedSha: string): Promise<Outcome> => {
-    const byPr =
-      gate === "needs-you" ||
-      input.deliver === "pr" ||
-      !mayRepush(base, integration);
+    const { deliver: how } = input;
+    const byPr = opensPr(
+      { integration, ...(how && { deliver: how }) },
+      base,
+      gate,
+    );
     const conflict = await turns.git(() =>
       mergeBaseIn(deps.git, { cwd, base, ontoLocal: !byPr }),
     );

@@ -149,7 +149,10 @@ describe("cards side by side", () => {
     };
     const later = card("d", { dependsOn: ["a"] });
     const cards = [card("a"), card("b"), card("c"), later];
-    const sum = await go(w, input(cards, { config: { riskPaths: {} } }));
+    const sum = await go(
+      w,
+      input(cards, { config: { riskPaths: {}, review: "end" } }),
+    );
     const builds = ["a", "b", "c"].map((i) => w.span(i)!);
     const judges = ["a", "b", "c"].map((i) => w.span(`judge ${i}`)!);
     expect(mostAtOnce(builds)).toBe(3);
@@ -174,7 +177,8 @@ describe("one lane", () => {
     expect(mostAtOnce(w.spans)).toBe(1);
     expect(sum.state.lanes).toBe(1);
     expect(w.usages.map((u) => u.runningAgents)).toEqual([0, 0, 0]);
-    expect(w.usages.map((u) => u.reviewableLines)).toEqual([0, 100, 200]);
+    // They merge by themselves, so there is nothing for the owner to read.
+    expect(w.usages.map((u) => u.reviewableLines)).toEqual([0, 0, 0]);
     const order = w.events.map((e) => ("cardId" in e ? e.cardId : e.type));
     expect(order.join("")).toMatch(/^a+b+c+run-stopped$/);
   });
@@ -217,8 +221,13 @@ describe("budgets with cards going", () => {
 
   it("counts the lines cards going may still add, and stops where one lane does", async () => {
     const run = async (lanes: number) => {
-      const w = laneWorld({ preflight: spentAt(400) });
-      const sum = await go(w, input(five, { lanes }));
+      const pr: Outcome = { kind: "pr-opened", url: "u" };
+      const w = laneWorld({
+        preflight: spentAt(400),
+        outcomes: { a: pr, b: pr, c: pr, d: pr, e: pr },
+      });
+      const forOwner = five.map((c) => ({ ...c, gate: "needs-you" as const }));
+      const sum = await go(w, input(forOwner, { lanes }));
       return { w, sum };
     };
     const one = await run(1);

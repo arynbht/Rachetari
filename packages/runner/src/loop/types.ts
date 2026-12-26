@@ -19,8 +19,8 @@ import type { CleanupResult } from "./cleanup.js";
 import type { Leftover, ProcessTable, SweepResult } from "./leftovers.js";
 
 /**
- * Why a run ended. Only a budget (cards, time, review budget, usage limit) or having no
- * runnable card ends it; a held card never does.
+ * Why a run ended. Only a budget (cards, time, review budget, usage limit), cards failing
+ * one after another, or having no runnable card ends it; one held card never does.
  */
 export type StopReason =
   | "complete"
@@ -28,6 +28,8 @@ export type StopReason =
   | "card-cap"
   | "time-cap"
   | "usage-limit"
+  /** Cards in a row failed on their own; the next ones likely would too. */
+  | "failing"
   /** Develop diverged from origin, or resume found a merge it may not safely push. */
   | "develop-hold";
 

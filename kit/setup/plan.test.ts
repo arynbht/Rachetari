@@ -12,6 +12,7 @@ import {
   globToRegExp,
   mapStatus,
   parseApproval,
+  readByMe,
   renderCard,
   renderPlan,
   riskTier,
@@ -110,13 +111,27 @@ describe("sizeCheck", () => {
     const r = sizeCheck(cards, { lines: 300, cards: 5 });
     expect(r.kept).toEqual(["T-1", "T-2"]);
   });
-  it("reports a must that does not fit instead of dropping it quietly", () => {
-    const r = sizeCheck([card("T-1", { lines: 300 }), card("T-2", { lines: 300 })], {
-      lines: 400,
-      cards: 5,
-    });
-    expect(r.mustCut).toEqual(["T-2"]);
-    expect(r.ok).toBe(false);
+  it("keeps a must that does not fit for the next run, with what needs it", () => {
+    const cards = [
+      card("T-1", { lines: 300 }),
+      card("T-2", { lines: 300 }),
+      card("T-3", { lines: 10, dependsOn: ["T-2"] }),
+    ];
+    const r = sizeCheck(cards, { lines: 400, cards: 5 });
+    expect(r.kept).toEqual(["T-1"]);
+    expect(r.later.map((c) => c.reason)).toEqual(["over the 400-line budget (600)", "needs T-2"]);
+    expect(r).toMatchObject({ cut: [], ok: true });
+  });
+  it("counts only the cards I read, so a long plan that merges by itself is one run", () => {
+    const cards = Array.from({ length: 24 }, (_, i) => card(`T-${i + 1}`));
+    cards[3] = card("T-4", { files: ["src/auth/x.ts"] });
+    const budget = { lines: 1500, cards: 5 };
+    const plan = { cards, riskPaths };
+    const r = sizeCheck(cards, budget, readByMe(plan));
+    expect(r).toMatchObject({ toRead: 1, lines: 100, later: [], cut: [] });
+    expect(r.kept).toHaveLength(24);
+    // When every card opens a pull request, I read them all.
+    expect(sizeCheck(cards, budget, readByMe({ ...plan, deliver: "pr" })).toRead).toBe(5);
   });
   it("flags a card over the per-card limits", () => {
     const r = sizeCheck(
@@ -205,6 +220,7 @@ describe("renderPlan and the CLI", () => {
   const plan = {
     date: "2026-12-09",
     budget: { lines: 250, cards: 5, minutes: 10 },
+    deliver: "pr",
     riskPaths,
     cards: [
       card("T-0001", { assumptions: ["A is stable."] }),
@@ -217,6 +233,7 @@ describe("renderPlan and the CLI", () => {
     const page = renderPlan(plan);
     expect(page).toContain("200 of 250 lines");
     expect(page).toContain("about 8 of 10 min");
+    expect(page).toContain("2 card(s); 0 merge by themselves.");
     expect(page).toContain("Needs you (risk path): T-0002.");
     expect(page).toContain("- T-0003 (could, 100 lines): over the 250-line budget (300).");
     expect(page).toContain("T-0002: Which provider? Recommended: none.");

@@ -42,7 +42,9 @@ Merge that branch into `develop`, and push `develop`.
    - a terminal in the project: `rachetari run` shows the plan, `rachetari run --go`
      starts it.
 4. Leave it. Low-risk cards merge into `develop` after their checks and a review. The
-   others open a pull request for you.
+   others open a pull request for you. The run carries on through every approved card, so
+   one long document is one run. It leaves cards for the next run only when the open pull
+   requests reach your `reviewBudget`, and it stops when three cards in a row fail.
 5. Come back to what needs you, on Now or with `rachetari status`:
    - **a question**: answer it on Now, then **Resume the run**. In a terminal, write after
      `Answer:` in `.rachetari/questions.md`, then `rachetari run --resume --go`;
@@ -71,5 +73,7 @@ For one small change without a plan: `rachetari fast "fix the typo in the footer
 | `sets no command for the … check`               | Run `/setup` again, or add the command to `commands` in `rachetari.json`. |
 | `free RAM … is under …`                         | Close something, then resume.                                             |
 | `run.json says a run is still going or crashed` | `rachetari run --resume --go`, or **Resume the run**.                     |
+| `review-budget: …`                              | Read and merge the open pull requests, then start a new run.              |
+| `failing: 3 cards in a row failed`              | Read the last held card on Now, fix the cause, then resume.               |
 | `usage limit`                                   | Wait for the limit to reset, then resume. The work is kept.               |
 | `no role file for the …`                        | Run `/setup` again.                                                       |

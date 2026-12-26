@@ -1,3 +1,4 @@
+import type { Gate } from "../pipeline/types.js";
 import type { GitRunner } from "../preflight/types.js";
 
 /**
@@ -50,6 +51,19 @@ export const mayRepush = (
   integration: string = REPUSH_BRANCH,
 ): boolean =>
   branch !== "" && branch === integration && !RELEASE_BRANCHES.has(branch);
+
+/**
+ * Whether a card ends as a pull request the owner reads: it needs them, every card does
+ * (`deliver: "pr"`), or the runner may not merge into this base.
+ */
+export const opensPr = (
+  config: { deliver?: "merge" | "pr"; integration?: string },
+  base: string,
+  gate: Gate,
+): boolean =>
+  gate === "needs-you" ||
+  config.deliver === "pr" ||
+  !mayRepush(base, config.integration);
 
 export async function repushDevelop(
   git: GitRunner,

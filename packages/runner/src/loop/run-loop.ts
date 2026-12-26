@@ -30,6 +30,8 @@ import {
   cardRunInput,
   delivered,
   freshState,
+  isFailure,
+  keptBack,
   limitStop,
   loopPaths,
   preflightInput,
@@ -69,6 +71,8 @@ const lanePause = (ms: number) =>
   new Promise<void>((r) => void setTimeout(r, ms).unref());
 /** A card that found no room looks again this often: the CPU may only have been busy. */
 const ROOM_AGAIN_MS = 60_000;
+/** This many failed cards one after another end the run: the fault is likely not theirs. */
+const MAX_IN_A_ROW = 3;
 
 /**
  * Runs approved cards in up to three lanes, each after the cards it depends on and never
@@ -76,8 +80,9 @@ const ROOM_AGAIN_MS = 60_000;
  * the main checkout or refs takes turns; building, checks and reviews go side by side. A
  * held card never stops the run: infrastructure trouble is cleaned up and retried once,
  * then holds only that card; a question or a scope hold also holds the cards that depend
- * on it. The run stops only on a budget (cards, time, review budget, usage limit) or when
- * no card is left to run. State goes to disk before and after each step, so `resume` can
+ * on it. The review budget is the owner's reading: when it is full only the cards that end
+ * in a pull request are left for the next run. The run stops on a budget (cards, time,
+ * usage limit), on cards failing in a row, or when no card is left to run. State goes to disk before and after each step, so `resume` can
  * pick up after a crash. At the end it writes the report and one batched question list.
  */
 export async function runLoop(
@@ -256,17 +261,19 @@ export async function runLoop(
   };
 
   const checkBefore = (cs: CardState, going: readonly CardState[]) =>
-    turns.git(() => preflight(preflightInput(input, state, cs, going.length)));
+    turns.git(() =>
+      preflight(preflightInput(input, base, state, cs, going.length)),
+    );
 
   const preflightCard: CardSteps["gate"] = async (cs, going) => {
     for (let attempt = 0; ; attempt++) {
       const pf = await checkBefore(cs, going);
       if (pf.ok) return undefined;
       const failed = pf.results.filter((r) => r.status === "fail");
-      // The cards going take the slot or the budget: when they end there may be some left.
-      if (going.length > 0 && failed.some((r) => r.spent || r.id === "slots"))
+      if (failed.some((r) => r.spent)) return "later";
+      // The cards going take the slot: when they end there may be one.
+      if (going.length > 0 && failed.some((r) => r.id === "slots"))
         return "wait";
-      if (failed.some((r) => r.spent)) return { stop: "review-budget" };
       const detail = failed.map((r) => `${r.id}: ${r.reason}`).join("; ");
       const card = failed.find((r) => r.id === "card");
       if (card) {
@@ -351,6 +358,7 @@ export async function runLoop(
     return { stop: "usage-limit" };
   };
 
+  let inARow = 0;
   const settle = async (
     cs: CardState,
     { result, spent }: { result: CardRunResult; spent: number },
@@ -371,6 +379,11 @@ export async function runLoop(
     cs.lines = await cardLines(deps.pipeline.git, input.repoPath, base, cs);
     if (delivered(cs.outcome)) countDelivered(cs);
     await finishCard(cs);
+    if (!isFailure(cs.outcome)) inARow = 0;
+    else if (++inARow >= MAX_IN_A_ROW) {
+      state.stopDetail = `${inARow} cards in a row failed; the last was ${cardId}`;
+      return { stop: "failing" };
+    }
     return {};
   };
 
@@ -505,12 +518,13 @@ export async function runLoop(
   if (state.cards.some((c) => c.answers))
     await writeQuestions(deps.store, questionsPath, state);
   const stop: StopReason | undefined =
-    (input.config.review ?? "end") === "end"
+    input.config.review === "end"
       ? await judgeAtEnd(steps)
       : await perCard(steps);
 
   state.status = stop ? "stopped" : "complete";
   if (stop) state.stopReason = stop;
+  if (stop === "review-budget") state.stopDetail = keptBack(state);
   await save();
   await writeReport();
   await writeQuestions(deps.store, questionsPath, state);

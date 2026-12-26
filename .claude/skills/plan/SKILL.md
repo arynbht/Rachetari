@@ -26,7 +26,7 @@ Day doc: $ARGUMENTS
 
 1. Read the day doc (if the argument is empty, the newest file in `days/`), then
    `DESIGN.md`, `CONSTRAINTS.md`, `CHECKLIST.md` and `BACKLOG.md`, and `rachetari.json`
-   for `riskPaths` and `reviewBudget`. Read code only to name files, after the map. If
+   for `riskPaths`, `reviewBudget` and `deliver`. Read code only to name files, after the map. If
    the doc has no "Must" item or its sections are still placeholders, stop and say so.
    Then write, for the top of your reply in step 6, two or three sentences on what I want
    the day to achieve, in your own words. If you can't, the doc is unclear: say what is
@@ -47,11 +47,10 @@ Day doc: $ARGUMENTS
    or folder. So name files, not folders, and give a file that many cards need to one
    early card.
 
-   A document too big for one run: split it into runs in order, and say in step 6 what
-   each run holds. Keep the later runs' cards in the plan file, cut ones included, so
-   nothing is lost. When the argument is that `-plan.json`, or its first run has
-   finished, plan the next run from those cards: check each against the code as it is
-   now, and ask only what is new. Don't read the whole document again.
+   Plan the whole document in one go, however long it is: the run carries on through
+   every approved card. The budget is my reading, so only cards that end in a pull request
+   count (a risk path, or every card with `deliver: "pr"`). A must over it stays in the
+   plan, approved with the rest, and the next run starts it.
 3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
    (must, should, could) and an estimate of lines changed. List the questions that would
    change a card, each with a recommended answer, and put them all in one batch, not one
@@ -75,15 +74,15 @@ Day doc: $ARGUMENTS
 4. Write the cards to `days/<date>-plan.json` (never `floorplan/plan.json`, which is
    floorplan's) and run the helper. It does the arithmetic, so don't
    do it by hand:
-   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards to the
-     budget. It cuts could, then should, and any card that depends on a cut one, and
-     lists what it cut. It flags a card over the limits (split it) and a must that does
-     not fit (tell me, don't drop it).
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" size <plan.json>`: fits the cards I read to
+     the budget. It cuts could, then should, and any card that depends on a cut one, and
+     lists what it cut. A must that does not fit is under `later`. It flags a card over
+     the limits (split it).
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" tier <plan.json>`: sets each card's risk tier
      from `riskPaths`: `needs-you` if any file matches, else `low`.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`: writes the plan page.
    Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
-5. Write the page to `days/<date>-plan.md`. Write each kept card in format v2 (the
+5. Write the page to `days/<date>-plan.md`. Write each kept and later card in format v2 (the
    helper's `renderCard`), and check it with `rachetari check-card <path>`; fix a card
    that has errors.
    Do not create branches: the runner does.

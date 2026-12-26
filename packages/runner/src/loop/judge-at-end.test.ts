@@ -104,7 +104,7 @@ describe("the judge at the end (refit 4.18)", () => {
   ): LoopInput => ({
     ...input([]),
     cards,
-    config: { riskPaths: {}, ...config },
+    config: { riskPaths: {}, review: "end", ...config },
   });
 
   it("builds every runnable card before the first review", async () => {

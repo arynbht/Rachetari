@@ -158,7 +158,7 @@ describe("runLoop", () => {
       {},
       {
         pf: (n) =>
-          n === 2
+          n === 2 || n > 3
             ? {
                 ok: false,
                 results: [
@@ -175,7 +175,9 @@ describe("runLoop", () => {
     );
     const sum = await runLoop(s.deps, input(["a", "b", "c"]));
     expect(sum.stopReason).toBe("review-budget");
-    expect(s.ran).toEqual(["a"]);
+    // Only the card the budget kept back waits for the next run.
+    expect(s.ran).toEqual(["a", "c"]);
+    expect(sum.state.cards[1]?.status).toBe("pending");
   });
 
   it("holds the card, not a clean budget stop, when rachetari.json can't be read", async () => {
