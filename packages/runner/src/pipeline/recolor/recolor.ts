@@ -185,15 +185,17 @@ const list = (names: string[]): string =>
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
 
+/** Nothing but colours changed, or nothing at all. */
+const isPaintOnly = (c: DesignChange): boolean =>
+  KINDS.every((k) => c.kinds[k].added.length + c.kinds[k].removed.length === 0);
+
 /** Why a change is no redesign, for the builder's fix round and the person after it. */
 export function recolorReason(c: DesignChange): string {
   const done = (k: DesignKind) =>
     k === "layout" || k === "markup" ? c.kinds[k].replaced : c.kinds[k].changed;
   const same = KINDS.filter((k) => !done(k));
   const moved = KINDS.filter(done);
-  const none = KINDS.every(
-    (k) => c.kinds[k].added.length + c.kinds[k].removed.length === 0,
-  );
+  const none = isPaintOnly(c);
   const head = none
     ? c.colours > 0
       ? "Only colours changed."
@@ -223,7 +225,9 @@ export function recolorReason(c: DesignChange): string {
 }
 
 export type RedesignVerdict =
-  { judged: false; why: string } | { judged: true; ok: boolean; why: string };
+  | { judged: false; why: string }
+  | { judged: true; ok: true; why: "" }
+  | { judged: true; ok: false; why: string; paintOnly: boolean };
 
 /** Judges a full-context patch. A patch in a language it can't read is left to the reviewer. */
 export function redesignVerdict(patch: string): RedesignVerdict {
@@ -234,9 +238,11 @@ export function redesignVerdict(patch: string): RedesignVerdict {
       why: "the change has interface files in a language this check can't read",
     };
   const change = judgeRedesign(files);
+  if (change.redesigned) return { judged: true, ok: true, why: "" };
   return {
     judged: true,
-    ok: change.redesigned,
-    why: change.redesigned ? "" : recolorReason(change),
+    ok: false,
+    why: recolorReason(change),
+    paintOnly: isPaintOnly(change),
   };
 }

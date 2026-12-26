@@ -39,7 +39,7 @@ export function createCardChecks(
 
   const withRedesign = async (report: ChecksReport): Promise<ChecksReport> => {
     if (!(await isRedesign())) return report;
-    const v = await checkRedesign(deps.git, cwd, base);
+    const v = await checkRedesign(deps.git, cwd, base, input.cardPath);
     if (!v.judged) {
       emitSafely(deps.emit, {
         type: "note",
