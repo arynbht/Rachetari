@@ -52,7 +52,8 @@ Merge that branch into `develop`, and push `develop`.
    - **a question**: answer it on Now, then **Resume the run**. In a terminal, write after
      `Answer:` in `.rachetari/questions.md`, then `rachetari run --resume --go`;
    - **a pull request**: read it and merge it yourself, with any of GitHub's merge
-     buttons. Until then a new run leaves that card alone;
+     buttons. If it says to merge another one first, do that. Until then a new run
+     leaves that card alone;
    - **a held card**: Now says why. If only the push or the pull request failed, fix that
      and resume: nothing is built twice.
 6. `rachetari clean` lists the branches and folders that finished work left behind;

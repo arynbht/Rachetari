@@ -153,6 +153,9 @@ get a review packet per card and a digest.
   (owner, 2026-12-26). Only a card that ends in a pull request counts. When the open pull
   requests reach my budget, the cards that would add one wait for the next run and the
   rest go on.
+- **A card doesn't wait for me to merge the one it needs** (4.17; owner, 2026-12-26). It is
+  built on that card's branch and ends as a pull request too, which says what to merge
+  first. A card on a held one still waits.
 - **A run ends when three cards in a row fail** for a reason of their own, since the next
   would likely fail too. Questions for me don't count.
 - **Width.** Lanes by default: as many as the machine's slots allow, at most 3, for cards

@@ -2,6 +2,7 @@ import type {
   CardRunInput,
   CardRunResult,
   FixRoundKind,
+  StackedOn,
   Gate,
   Outcome,
   OwnerAnswer,
@@ -64,6 +65,8 @@ export interface CardState {
   /** Non-blocking review findings. */
   notes?: string[];
   lines?: number;
+  /** The unmerged card it is built on. */
+  stackedOn?: StackedOn;
   /** Builder's questions the owner answered; the card carries on in its own branch. */
   answers?: OwnerAnswer[];
   /** Pipeline retries after infrastructure trouble (at most one; preflight recovers once on its own). */

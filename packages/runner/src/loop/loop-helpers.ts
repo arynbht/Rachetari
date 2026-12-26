@@ -77,7 +77,8 @@ function toRead(
   state: RunState,
   cs: CardState,
 ): { cards: number; reviewableLines: number } {
-  const byPr = (c: CardState) => opensPr(input.config, base, c.card.gate);
+  const byPr = (c: CardState) =>
+    c.stackedOn !== undefined || opensPr(input.config, base, c.card.gate);
   if (!byPr(cs)) return { cards: 0, reviewableLines: 0 };
   const opened = state.cards.filter((c) => c.outcome?.kind === "pr-opened");
   const landing = state.cards.filter(
@@ -142,6 +143,7 @@ export function cardRunInput(
     ...(cs.answers ? { answers: cs.answers } : {}),
     config: input.config,
     base,
+    ...(cs.stackedOn ? { stackedOn: cs.stackedOn } : {}),
     ...(input.config.deliver ? { deliver: input.config.deliver } : {}),
     ...(input.platform ? { platform: input.platform } : {}),
   };
@@ -205,7 +207,7 @@ export async function cardLines(
   const range =
     cs.outcome?.kind === "merged"
       ? [`${cs.outcome.sha}^1`, cs.outcome.sha]
-      : [`${base}...card/${cs.card.cardId}`];
+      : [`${cs.stackedOn?.branch ?? base}...card/${cs.card.cardId}`];
   const numstat = await git.run(["diff", "--numstat", ...range], repoPath);
   if (numstat.code !== 0) return 0;
   const rows = numstat.stdout

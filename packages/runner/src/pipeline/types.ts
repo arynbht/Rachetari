@@ -219,6 +219,12 @@ export interface OwnerAnswer {
   answer: string;
 }
 
+/** The unmerged card a card is built on, and its pull request. */
+export interface StackedOn {
+  branch: string;
+  url: string;
+}
+
 export interface CardRunInput {
   repoPath: string;
   cardId: string;
@@ -257,6 +263,11 @@ export interface CardRunInput {
    * never merged into: every card on it is delivered as a PR.
    */
   base?: string;
+  /**
+   * Set when a card this one needs is still a pull request: this one is cut from that
+   * branch and measured against it, and always ends as a pull request into `base`.
+   */
+  stackedOn?: StackedOn;
   /** `pr`: a reviewed low card opens a PR instead of merging. Default `merge`. */
   deliver?: "merge" | "pr";
   maxTurns?: { builder: number; reviewer: number };

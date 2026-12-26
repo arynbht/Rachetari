@@ -1,4 +1,9 @@
 import type { GitRunner } from "../preflight/types.js";
+import type { CardRunInput } from "./types.js";
+
+/** The branch a card is cut from and measured against. */
+export const cutFrom = (input: Pick<CardRunInput, "base" | "stackedOn">) =>
+  input.stackedOn?.branch ?? input.base ?? "develop";
 
 /**
  * What a card's own changes are measured against: `base`, or `origin/<base>` when the

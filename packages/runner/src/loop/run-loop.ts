@@ -24,7 +24,7 @@ import {
   inspectCardBranch,
   keepLeftBranchOf,
 } from "./cleanup.js";
-import { dependencyProblem } from "./dependencies.js";
+import { dependencyProblem, stackOn } from "./dependencies.js";
 import {
   announceOutcome,
   cardRunInput,
@@ -437,11 +437,11 @@ export async function runLoop(
 
   const gate: CardSteps["gate"] = async (cs, going) => {
     await care.sweepEarlier();
-    const blocked = await dependencyProblem(
-      deps.pipeline.git,
-      { repoPath: input.repoPath, base, cards: state.cards },
-      cs,
-    );
+    const { git } = deps.pipeline;
+    const at = { repoPath: input.repoPath, base, cards: state.cards };
+    const { on, problem } = await stackOn(git, at, cs);
+    const blocked = (await dependencyProblem(git, at, cs)) ?? problem;
+    if (on) cs.stackedOn = on;
     if (blocked) {
       await holdWithoutRun(cs, {
         kind: "held",
