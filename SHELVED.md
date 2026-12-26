@@ -99,6 +99,7 @@ Each entry: what, why, the options, what I'd recommend, the placeholder, and the
 - **Recommend:** Owner's call; if (a), push a tag on the fork so the pin can't be orphaned.
 - **Placeholder:** A row in `skills/INDEX.md` marked shelved; no folder.
 - **Issue:** [#14](https://github.com/arynbht/Rachetari/issues/14)
+- **Done:** 2026-12-26. Taken from the fork as text only (D-20): `SKILL.md` and nineteen plain references in `skills/ui/impeccable/`, with no launcher, script or hook.
 
 ## S-11 · T-0005 · Skill taste-skill (scan blocked)
 
@@ -108,6 +109,7 @@ Each entry: what, why, the options, what I'd recommend, the placeholder, and the
 - **Recommend:** (a).
 - **Placeholder:** A row in `skills/INDEX.md` marked shelved; no folder.
 - **Issue:** [#15](https://github.com/arynbht/Rachetari/issues/15)
+- **Done:** 2026-12-26. Taken as text only (D-20) from @bada7b70 into `skills/ui/taste/`, with the Stop hook, the scripts and the assets left out.
 
 ## S-12 · T-0005 · Skill hallmark (ships a hook installer)
 
@@ -117,6 +119,7 @@ Each entry: what, why, the options, what I'd recommend, the placeholder, and the
 - **Recommend:** (a).
 - **Placeholder:** A row in `skills/INDEX.md` marked shelved; no folder.
 - **Issue:** [#16](https://github.com/arynbht/Rachetari/issues/16)
+- **Done:** 2026-12-26. Taken as text only (D-20) from @04977e15 into `skills/ui/hallmark/`, with the scripts and the hook installer left out.
 
 ## S-13 · T-0005 · Skill skill-creator (loads a remote script)
 
@@ -135,6 +138,7 @@ Each entry: what, why, the options, what I'd recommend, the placeholder, and the
 - **Recommend:** (c) until a UI repo needs it, then (b) after a full read.
 - **Placeholder:** Two rows in `skills/INDEX.md` marked shelved; no folders.
 - **Issue:** [#18](https://github.com/arynbht/Rachetari/issues/18)
+- **Note:** 2026-12-26. `skills/accessibility/accessibility-engineering` (addyosmani/agent-skills, MIT) covers this need, so (c) stands.
 
 ## S-15 · T-0005 · Skill webapp-testing (says to run scripts before reading them)
 
