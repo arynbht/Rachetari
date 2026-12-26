@@ -18,6 +18,7 @@ const describe = (o: Outcome | undefined): string => {
 
 function section(c: CardState): string {
   const lines = [`## ${c.card.cardId}`, `- Outcome: ${describe(c.outcome)}`];
+  if (c.skills) lines.push(`- Skills: ${c.skills.join(", ") || "none named"}`);
   if (c.fixRounds !== undefined)
     lines.push(
       `- Fix rounds: ${c.fixRounds}${c.fixRoundKinds?.length ? ` (${c.fixRoundKinds.join(", ")})` : ""}`,

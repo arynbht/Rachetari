@@ -33,7 +33,14 @@ import { describeFinding, prBody } from "./pr-body.js";
 import { diffHold, stoppedLine } from "./diff-hold.js";
 import { takeScreenshots } from "./screenshots.js";
 import { answersBrief, openWorktree } from "./answered.js";
+import { commitLeftovers } from "./leftovers.js";
 import { ALONE } from "./turns.js";
+import {
+  cardHelp,
+  skillsBrief,
+  skillsForFix,
+  type SkillsAs,
+} from "./skills.js";
 import { attachedWorktree } from "./worktree.js";
 
 const DEFAULT_TURNS = { builder: 60, reviewer: 30 };
@@ -196,6 +203,8 @@ function openSession(
   const { path: cwd, branch } = wt;
   const turns = deps.turns ?? ALONE;
 
+  const help = cardHelp(deps.fs, cwd, input.cardPath);
+
   const finish = (outcome: Outcome): CardRunResult => ({
     cardId: input.cardId,
     outcome,
@@ -203,6 +212,7 @@ function openSession(
     fixRounds: fixRoundKinds.length,
     ...(fixRoundKinds.length > 0 ? { fixRoundKinds } : {}),
     ...(notes.length > 0 ? { notes } : {}),
+    ...help.record(),
     startedAt,
     endedAt: deps.now(),
   });
@@ -219,7 +229,13 @@ function openSession(
   ): Promise<AgentResult> => {
     const roleModel =
       input.config.models?.roles?.[role] ?? sized ?? DEFAULT_ROLE_MODELS[role];
-    emit(deps, { type: "agent-started", cardId: input.cardId, role });
+    const { skills } = await help.read();
+    emit(deps, {
+      type: "agent-started",
+      cardId: input.cardId,
+      role,
+      ...(skills.length > 0 ? help.record() : {}),
+    });
     const r = await invokeAgent({
       role,
       cwd,
@@ -252,45 +268,32 @@ function openSession(
   };
   const agentStop = (r: AgentResult): Outcome | undefined =>
     outcomeOfAgent(input, r, spentUsd());
-  const { checks, checksOnce } = createCardChecks(deps, input, {
-    cwd,
-    base,
-    platform,
-  });
-  const commitLeftovers = async (msg: string): Promise<Outcome | undefined> => {
-    const s = await deps.git.run(["status", "--porcelain"], cwd);
-    if (s.stdout.trim() === "") return undefined;
-    for (const args of [
-      ["add", "-A"],
-      ["commit", "-m", msg],
-    ]) {
-      const r = await deps.git.run(args, cwd);
-      if (r.code !== 0)
-        return held(
-          "builder-failed",
-          `git ${args[0]} of the builder's leftovers failed${r.timedOut ? " (timed out)" : ""}: ${r.stderr.trim().slice(0, 300)}`,
-        );
-    }
-    return undefined;
-  };
+  const { checks, checksOnce } = createCardChecks(
+    deps,
+    input,
+    { cwd, base, platform },
+    async () => (await help.read()).redesign,
+  );
+  const leftovers = (msg: string) => commitLeftovers(deps.git, cwd, msg);
   const head = async (): Promise<string> =>
     (await deps.git.run(["rev-parse", "HEAD"], cwd)).stdout.trim();
   const checkLines = describeChecks(platform, input.config.commands, base);
-  const brief = (role: Role, extra = "", against = base) =>
-    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${against}\n${CHECKS_FOR[role]}\n${checkLines}${answersBrief(input.answers)}${extra}`;
+  const brief = async (role: Role, as: SkillsAs, extra = "", against = base) =>
+    `Card: ${input.cardPath}\nCard id: ${input.cardId}\nWorktree: ${cwd}\nBranch: ${branch}\nBase: ${against}\n${CHECKS_FOR[role]}\n${checkLines}${answersBrief(input.answers)}${skillsBrief(role, await help.read(), as)}${extra}`;
 
   const fixRound = async (
     kind: FixRoundKind,
     why: string,
+    as: SkillsAs = "paths",
   ): Promise<Outcome | undefined> => {
     fixRoundKinds.push(kind);
     const fb = await agent(
       "builder",
-      brief("builder", `\nFix round (${kind}): ${why}`),
+      await brief("builder", as, `\nFix round (${kind}): ${why}`),
     );
     const s = agentStop(fb);
     if (s) return s;
-    const uncommitted = await commitLeftovers(
+    const uncommitted = await leftovers(
       `card ${input.cardId}: ${kind} fix round`,
     );
     if (uncommitted) return uncommitted;
@@ -311,10 +314,10 @@ function openSession(
       stage: "done",
       result: await pictured(finish(o)),
     });
-    const b = await agent("builder", brief("builder"));
+    const b = await agent("builder", await brief("builder", "whole"));
     const stop = agentStop(b);
     if (stop) return done(stop);
-    const uncommitted = await commitLeftovers(
+    const uncommitted = await leftovers(
       `card ${input.cardId}: builder changes`,
     );
     if (uncommitted) return done(uncommitted);
@@ -325,6 +328,7 @@ function openSession(
       const o = await fixRound(
         "check",
         `the checks failed.\n${failureTail(report)}`,
+        skillsForFix(report),
       );
       if (o) return done(o);
     }
@@ -343,7 +347,12 @@ function openSession(
       const sha = await head();
       const r = await agent(
         "reviewer",
-        brief("reviewer", `\nCommit to review: ${sha}`, against),
+        await brief(
+          "reviewer",
+          sized ? "safety" : "whole",
+          `\nCommit to review: ${sha}`,
+          against,
+        ),
         sized,
       );
       const stop = agentStop(r);

@@ -198,7 +198,7 @@ export function eventLine(e: RunEvent): string {
     case "card-started":
       return `${e.cardId}: started`;
     case "agent-started":
-      return `${e.cardId}: ${e.role} started`;
+      return `${e.cardId}: ${e.role} started (skills: ${e.skills?.join(", ") ?? "none named"})`;
     case "agent-finished":
       return `${e.cardId}: ${e.role} ${e.kind} ($${e.costUsd.toFixed(2)})`;
     case "check-finished":

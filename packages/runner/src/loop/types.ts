@@ -64,6 +64,8 @@ export interface CardState {
   fixRoundKinds?: FixRoundKind[];
   /** Non-blocking review findings. */
   notes?: string[];
+  /** The skills its agents were given; empty when the card names none. */
+  skills?: string[];
   lines?: number;
   /** The unmerged card it is built on. */
   stackedOn?: StackedOn;
