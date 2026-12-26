@@ -64,7 +64,7 @@ Day doc: $ARGUMENTS
    place. Name at most three skills per card, and check each exists as
    `skills/<name>/SKILL.md` or `.claude/skills/<name>/SKILL.md`. For one that doesn't,
    add the question "Install <name> for <card>?" (recommended: yes, copied unchanged with
-   its license from Rachetari's `skills/` folder) or drop it from the card. The runner's
+   its license from `~/.claude/kit-skills/`) or drop it from the card. The runner's
    preflight refuses a card whose skills are missing.
    Mark a card that adds or redesigns a screen `"ui": true` and name the repo's design
    skill on it (such as `ui/frontend-design`). The helper adds `DESIGN.md` beside it, and
@@ -114,7 +114,8 @@ Day doc: $ARGUMENTS
 Screens built without a look I picked come out bland, so I choose from real pages first.
 
 - Read the repo's design skills as text (`skills/ui/`, else `~/.claude/kit-skills/ui/`).
-  Run no script or hook from them.
+  Open that second folder with the Read tool, starting at `~/.claude/kit-skills/INDEX.md`:
+  shell commands may be refused outside the repo. Run no script or hook from them.
 - Write three pages, `design/directions/1-<name>.html` to `3-<name>.html`. Each is one
   file that opens on its own, shows the day's main screen with this product's real words,
   and works on a phone. Make them differ in layout, type and density as well as colour. If

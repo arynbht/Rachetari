@@ -14,6 +14,7 @@ Each entry: what, why, the options, what I'd recommend, the placeholder, and the
 - **Recommend:** (a), on both machines, after reviewing the skills in this PR.
 - **Placeholder:** None needed: `/setup` already says the library isn't installed and carries on without it (kit/setup/SKILL.md step 2).
 - **Issue:** [#5](https://github.com/arynbht/Rachetari/issues/5)
+- **Done:** 2026-12-26. `node install.mjs` and `pnpm kit:install` now copy it, and leave a folder of your own alone.
 
 ## S-02 · T-0005 · Skill constraint-driven-development (scan needed an allowed line)
 
