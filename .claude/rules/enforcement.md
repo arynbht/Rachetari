@@ -13,7 +13,7 @@ once its mistake can't happen. (Taken from pstack's `correct` and
 | Never push to `main` or `staging` (CLAUDE.md 7) | `hooks/guard-commands.mjs` |
 | Never push to the integration branch from a card (CLAUDE.md 7) | no allow rule, so a session's push to `develop` asks the owner first; the runner merges low cards itself |
 | Edit only the card's "Files in scope" (CLAUDE.md 2) | the runner's scope check holds the card (`runner/src/pipeline/checks.ts`); `/done` lists files out of scope |
-| Stop and ask list (CLAUDE.md 4) | the runner's diff detectors (dependencies, deleted or skipped tests, lint and CI config, risk paths) hold the card; a migration in the card's Files in scope is delivered as a PR naming it (`pipeline/diff.ts`, `run-card.ts`); nothing in a manual session |
+| Stop and ask list (CLAUDE.md 4) | the runner's diff detectors (dependencies, deleted or skipped tests, lint and CI config, risk paths) hold the card; a risky file the card names is delivered as a PR naming it, except what steers the agents (`pipeline/diff.ts`, `preflight/steers.ts`); nothing in a manual session |
 | Done means shown (CLAUDE.md 5) | `/done` runs each criterion's check; the runner's reviewer needs `file:line` plus evidence for a blocking finding |
 | Leave a resume point (CLAUDE.md 6) | `/handoff`; nothing checks that it ran |
 | Agents never install packages | `runner/src/pipeline/permissions.ts` `INSTALL_COMMANDS`, always denied |

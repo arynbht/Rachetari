@@ -293,49 +293,48 @@ describe("checkCard", () => {
       (await checkCard(fakeDeps({ files }), RJ, template)).reason,
     ).toContain("not approved");
   });
-  it("fails a card whose scope touches a risk path", async () => {
-    const card = goodCard.replace(
-      "- `src/a.ts`\n",
-      "- `src/auth/login.ts`\n- `package.json`\n",
-    );
-    const r = await checkCard(fakeDeps({ files }), RJ, card);
-    expect(r.status).toBe("fail");
-    expect(r.reason).toContain("auth");
-  });
-  it("passes a migration the card names, unless another risk group has it too", async () => {
-    const card = goodCard.replace(
-      "- `src/a.ts`\n",
-      "- `db/migrations/2.sql`\n",
-    );
-    const check = (riskPaths: Record<string, string[]>) =>
+  it("passes a risky file the card names, and refuses one that steers the agents", async () => {
+    const check = (file: string) =>
       checkCard(
         fakeDeps({
           files: {
             ...files,
-            [RJ]: JSON.stringify({ ...rachetari, riskPaths }),
+            [RJ]: JSON.stringify({
+              ...rachetari,
+              riskPaths: {
+                auth: ["**/auth/**"],
+                ciAgentConfig: [".github/**", ".claude/**", "rachetari.json"],
+              },
+            }),
           },
         }),
         RJ,
-        card,
+        goodCard.replace("- `src/a.ts`\n", `- \`${file}\`\n`),
       );
-    const migrations = ["**/migrations/**"];
-    expect((await check({ migrations })).status).toBe("pass");
-    const both = await check({ migrations, billing: ["db/**"] });
-    expect(both.reason).toContain('risk path group "billing"');
+    for (const file of ["src/auth/login.ts", ".github/workflows/ci.yml"])
+      expect((await check(file)).status).toBe("pass");
+    for (const file of [".claude/agents/reviewer.md", "rachetari.json"]) {
+      const r = await check(file);
+      expect(r.status).toBe("fail");
+      expect(r.reason).toContain(`"${file}" steers the agents`);
+    }
   });
   it("uses an injected validator", async () => {
     const validator = {
       validate: () => ({
         valid: true,
         approved: true,
-        filesInScope: ["db/a.sql"],
+        filesInScope: [".claude/settings.json"],
         problems: [],
       }),
     };
     const deps = fakeDeps({
       files: {
         ...files,
-        [RJ]: JSON.stringify({ ...rachetari, riskPaths: { m: ["**/*.sql"] } }),
+        [RJ]: JSON.stringify({
+          ...rachetari,
+          riskPaths: { m: [".claude/**"] },
+        }),
       },
     });
     expect((await checkCard(deps, RJ, "", validator)).status).toBe("fail");

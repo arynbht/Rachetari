@@ -88,7 +88,7 @@ export interface DiffFinding {
   path: string;
   detail: string;
   /**
-   * A migration the card's Files in scope name: the owner approved it with the card, so
+   * A risky file the card's Files in scope name: the owner approved it with the card, so
    * it is no stop. The card is delivered as a PR that names it.
    */
   forOwner?: true;
@@ -108,7 +108,7 @@ export interface ChecksReport {
   runs: CheckRun[];
   /** Diff detectors that mean stop and ask (everything but out-of-scope and forOwner). */
   stopAndAsk: DiffFinding[];
-  /** Findings the card planned (a migration in scope): delivered as a PR naming them. */
+  /** Findings the card planned (risky files it names): delivered as a PR naming them. */
   forOwner: DiffFinding[];
   /** Changed files outside Files in scope (evidence folders never count). */
   outOfScope: DiffFinding[];

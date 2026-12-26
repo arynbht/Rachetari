@@ -52,8 +52,10 @@ commit, and end your report with one line `STOPPED: <the question in one line>`:
 
 Two things on that list are not stops when the card asks for them:
 
-- A migration the card's criteria name, with the schema change it makes: write it and
-  name it in your report. The runner delivers the card as a PR for the owner.
+- A file on a risk path that the card's Files in scope name (a migration with its schema
+  change, sign-in, personal data, a contract, CI): the owner approved it with the card.
+  Change only what the criteria ask, and name it in your report. The runner delivers the
+  card as a PR for the owner. Adding a package is still a stop.
 - A test the change has to change: change it, and name it with why in the commit
   message. Deleting or skipping a test is still a stop.
 

@@ -117,12 +117,25 @@ function overLimits(cards) {
 const riskGroups = (plan, card) =>
   riskTier(card.files ?? [], plan.riskPaths).hits.map((h) => h.group);
 
-/** Whether a run refuses the card: it touches a risk path other than migrations. */
-export const refusedByRun = (plan) => (card) =>
-  riskGroups(plan, card).some((g) => g !== "migrations");
+/** What steers the agents: a run never changes it (the runner's `preflight/steers.ts`). */
+const STEERS_AGENTS = [
+  "**/.claude/**",
+  "**/.claude",
+  "**/CLAUDE.md",
+  "**/CLAUDE.local.md",
+  "**/AGENTS.md",
+  "**/.mcp.json",
+  "**/rachetari.json",
+];
+
+/** Whether a run refuses the card: it touches a risk path that steers the agents. */
+export const refusedByRun = (plan) => (card) => {
+  const steering = riskTier(card.files ?? [], { steering: STEERS_AGENTS }).hits;
+  return riskTier(steering.map((h) => h.file), plan.riskPaths).hits.length > 0;
+};
 
 /**
- * Whether I read a card's pull request: it has a migration, or every card opens one
+ * Whether I read a card's pull request: it touches a risk path, or every card opens one
  * (rachetari.json `deliver: "pr"`). The others merge by themselves or are refused, and
  * cost no reading.
  */
@@ -368,6 +381,9 @@ export function renderPlan(plan) {
     n = refused.size;
     for (const c of kept) if ((c.dependsOn ?? []).some((d) => refused.has(d))) refused.add(c.id);
   }
+  const risky = kept.filter(
+    (c) => !refused.has(c.id) && tiers.get(c.id).tier === "needs-you",
+  );
   const alone = size.kept.filter((id) => !refused.has(id) && !readByMe(plan)(cardById.get(id)));
   return [
     `# Plan · ${plan.date}`,
@@ -376,9 +392,12 @@ export function renderPlan(plan) {
     "",
     `For you to read: ${size.lines} of ${lead(budget.lines)} lines · ${size.toRead} of ${lead(budget.cards)} cards${mins}.`,
     "",
+    ...(risky.length > 0
+      ? [`You merge these (risk path): ${risky.map((c) => c.id).join(", ")}.`, ""]
+      : []),
     ...(refused.size > 0
       ? [
-          `The run won't build these (a risk path, or they need a card that has one). Build them with me in a session: ${[...refused].join(", ")}.`,
+          `The run won't build these (they change what steers the agents, or need a card that does). Build them with me in a session: ${[...refused].join(", ")}.`,
           "",
         ]
       : []),

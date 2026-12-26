@@ -97,6 +97,23 @@ describe("detectDiffFindings", () => {
   });
 });
 
+describe("risky files the card names", () => {
+  const planned = (path: string, scope: string[]) =>
+    detectDiffFindings(
+      [{ status: "M", path }],
+      { auth: ["**/auth/**"], ciAgentConfig: [".github/**", ".claude/**"] },
+      scope,
+    ).map((f) => f.forOwner ?? false);
+  it.each([
+    ["the file itself", "src/auth/a.ts", "src/auth/a.ts", true],
+    ["a glob for it", ".github/workflows/ci.yml", ".github/**", true],
+    ["only a wide folder", "src/auth/a.ts", "src/", false],
+    ["the agents' settings", ".claude/settings.json", ".claude/**", false],
+  ])("%s", (_name, path, scope, forOwner) => {
+    expect(planned(path, [scope])).toEqual([forOwner]);
+  });
+});
+
 describe("detectSkippedTests", () => {
   it("finds added skips, once per file, and ignores removed ones", () => {
     const patch = [

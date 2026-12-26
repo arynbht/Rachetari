@@ -49,9 +49,9 @@ Day doc: $ARGUMENTS
 
    Plan the whole document in one go, however long it is: the run carries on through
    every approved card. The budget is my reading, so only cards that end in a pull request
-   count (a migration, or every card with `deliver: "pr"`). A run refuses a card on any
-   other risk path, and what needs it, so keep risky files in as few cards as you can and
-   tell me which cards those are. A must over it stays in the
+   count (a risk path, or every card with `deliver: "pr"`), so keep risky files in as few
+   cards as you can. A run refuses a card that changes `.claude/`, `CLAUDE.md`, `AGENTS.md`
+   or `rachetari.json`, and stops one that needs a new package: tell me which those are. A must over it stays in the
    plan, approved with the rest, and the next run starts it.
 3. Give each card an `Assumptions` list (or `none`), its dependencies, its priority
    (must, should, could) and an estimate of lines changed. List the questions that would

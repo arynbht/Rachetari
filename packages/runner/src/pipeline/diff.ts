@@ -1,6 +1,7 @@
 import picomatch from "picomatch";
 
 import type { RachetariJson } from "../preflight/types.js";
+import { steersAgents } from "../preflight/steers.js";
 import type { DiffFinding } from "./types.js";
 
 export interface ChangedFile {
@@ -87,7 +88,11 @@ const GROUP_KIND: Record<string, DiffFinding["kind"]> = {
 
 type Matchers = ReadonlyArray<readonly [string, (p: string) => boolean]>;
 
-/** One finding per risk group the path matches; a migration in scope is `forOwner`. */
+/**
+ * One finding per risk group the path matches. It is `forOwner` when the card names the
+ * file, since the owner approved it with the card; a wide folder in scope names no risky
+ * file, except for migrations. What steers the agents always stops.
+ */
 function riskFindings(
   path: string,
   matchers: Matchers,
@@ -95,14 +100,20 @@ function riskFindings(
 ): DiffFinding[] {
   return matchers
     .filter(([, match]) => match(norm(path)))
-    .map(([group]) => {
+    .map(([group, match]) => {
       const kind = GROUP_KIND[group] ?? "risk-path";
-      const planned = kind === "migration" && inScope(path, filesInScope);
+      const planned =
+        !steersAgents(path) &&
+        filesInScope.some(
+          (s) =>
+            inScope(path, [s]) &&
+            (kind === "migration" || match(norm(s).replace(/^\.\//, ""))),
+        );
       return {
         kind,
         path,
         detail: planned
-          ? `a migration the card names (risk group "${group}")`
+          ? `the card names it (risk group "${group}")`
           : `matches risk group "${group}"`,
         ...(planned ? { forOwner: true as const } : {}),
       };
@@ -123,7 +134,7 @@ export const forOwnerLines = (found: DiffFinding[]): string[] =>
  * Detectors for the stop-and-ask diffs (CLAUDE.md rule 4) plus the scope check.
  * A path is reported once per matching risk group, so a file in two groups shows twice.
  * A changed test is no finding (rule 4: the commit names it); a deleted one is, and
- * `detectSkippedTests` finds a skipped one. A migration in Files in scope is `forOwner`.
+ * `detectSkippedTests` finds a skipped one. A risky file the card names is `forOwner`.
  */
 export function detectDiffFindings(
   files: ChangedFile[],

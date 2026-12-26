@@ -3,6 +3,7 @@ import { dirname, join, parse } from "node:path";
 import picomatch from "picomatch";
 
 import { defaultCardValidator } from "./card.js";
+import { steersAgents } from "./steers.js";
 import type {
   CardValidator,
   CheckResult,
@@ -221,7 +222,7 @@ async function missingSkills(
 }
 
 /**
- * The card is valid, approved, touches no risk path but migrations, and every skill it names exists
+ * The card is valid, approved, doesn't touch what steers the agents, and every skill it names exists
  * (trial F25: builders told to read skills that weren't there said nothing). The repo
  * is the folder that holds rachetari.json.
  */
@@ -239,12 +240,15 @@ export async function checkCard(
   if (!cfg || !cfg.riskPaths)
     return fail(id, `cannot read risk paths from ${rachetariJsonPath}`);
   for (const [group, globs] of Object.entries(cfg.riskPaths)) {
-    // A named migration is approved with the card (CLAUDE.md rule 4) and ends as a PR.
-    if (group === "migrations" || globs.length === 0) continue;
+    if (globs.length === 0) continue;
     const isRisk = picomatch(globs, { dot: true });
-    const hit = v.filesInScope.find((f) => isRisk(f));
+    // Any other risky file it names is approved with the card and ends as a PR.
+    const hit = v.filesInScope.find((f) => isRisk(f) && steersAgents(f));
     if (hit)
-      return fail(id, `"${hit}" is in risk path group "${group}"; needs you`);
+      return fail(
+        id,
+        `"${hit}" steers the agents (risk path group "${group}"); a run never changes it, so build this card in a session`,
+      );
   }
   const names = skillNames(v.skills ?? []);
   const missing = await missingSkills(deps, dirname(rachetariJsonPath), names);
@@ -253,5 +257,5 @@ export async function checkCard(
       id,
       `the card names skills the repo doesn't have: ${missing.join(", ")} (looked in ${SKILL_DIRS.map((d) => `${d}/<name>/SKILL.md`).join(" and ")})`,
     );
-  return pass(id, "card is valid, approved and outside the risk paths");
+  return pass(id, "card is valid and approved");
 }

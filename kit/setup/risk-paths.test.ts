@@ -6,7 +6,8 @@ import {
 } from "../../packages/runner/src/pipeline/diff.js";
 
 import { currentDefaults } from "./rachetari-defaults.mjs";
-import { riskTier } from "./templates/skills/plan/plan.mjs";
+import { steersAgents } from "../../packages/runner/src/preflight/steers.js";
+import { refusedByRun, riskTier } from "./templates/skills/plan/plan.mjs";
 
 const auth = { auth: currentDefaults().riskPaths.auth as string[] };
 
@@ -42,5 +43,20 @@ describe("the default auth risk path", () => {
   it.each(NOT_AUTH)("leaves other words alone: %s", (path) => {
     expect(runnerHits(path)).toBe(false);
     expect(planHits(path)).toBe(false);
+  });
+});
+
+describe("what steers the agents", () => {
+  const plan = { riskPaths: { all: ["**"] } };
+  it.each([".claude/settings.json", "app/.claude/agents/a.md", "CLAUDE.md", "AGENTS.md", ".mcp.json", "rachetari.json"])(
+    "is refused by the runner and named by /plan: %s",
+    (path) => {
+      expect(steersAgents(path)).toBe(true);
+      expect(refusedByRun(plan)({ files: [path] })).toBe(true);
+    },
+  );
+  it.each([".github/workflows/ci.yml", "package.json", "src/auth/a.ts"])("leaves %s to a run", (path) => {
+    expect(steersAgents(path)).toBe(false);
+    expect(refusedByRun(plan)({ files: [path] })).toBe(false);
   });
 });
