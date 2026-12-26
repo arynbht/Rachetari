@@ -34,7 +34,8 @@ with 403 "Resource not accessible by integration" on private repos without it.
 
 Every workflow has a cancel-in-progress concurrency group for PRs, `timeout-minutes` on
 the job (10) and on install (8), and a dependency cache (setup-node, setup-python,
-setup-go or `actions/cache` for cargo).
+setup-go or `actions/cache` for cargo). A Node repo with no lockfile gets a plain install and no
+cache, which both need one: run `/setup` again after committing a lockfile.
 
 ## The three scans
 

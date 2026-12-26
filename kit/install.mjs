@@ -33,6 +33,8 @@ import { detectEol, withEol } from "./setup/eol.mjs";
 
 export const STAMP = ".kit-version";
 export const SOURCE = fileURLToPath(new URL("./setup", import.meta.url));
+/** The skills library `/setup` copies areas from, and `/plan` reads to draw looks. */
+export const LIBRARY = fileURLToPath(new URL("../skills", import.meta.url));
 // Templates that are whole files in a repo (the others are sections of a file), as
 // [template name, path in the repo, opt-in marker]. The card template lives at
 // cards/TEMPLATE.md, as /setup (SKILL.md) and smoke.mjs place it. A template with a
@@ -47,6 +49,8 @@ export const FILE_TEMPLATES = [
   ["days/DAY.md", "days/DAY.md", "days"],
   ["skills/plan/SKILL.md", ".claude/skills/plan/SKILL.md"],
   ["skills/plan/plan.mjs", ".claude/skills/plan/plan.mjs"],
+  ["skills/plan/skills.mjs", ".claude/skills/plan/skills.mjs"],
+  ["skills/plan/looks.mjs", ".claude/skills/plan/looks.mjs"],
   // The runner's role files (trial F6, F28): project-neutral, the commands come from the
   // brief, which the runner fills from rachetari.json.
   // Prefixed, so a repo's own builder.md or reviewer.md is left alone.
@@ -95,9 +99,7 @@ export function readStamp(dest) {
   }
 }
 
-/** Install or replace the copy at <target>/skills/setup and stamp it. */
-export function install({ target = defaultTarget(), source = SOURCE } = {}) {
-  const dest = installDir(target);
+function replaceWith(source, dest) {
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(dest, { recursive: true });
   for (const rel of listFiles(source)) {
@@ -107,6 +109,28 @@ export function install({ target = defaultTarget(), source = SOURCE } = {}) {
   const stamp = { hash: hashDir(source), installed: new Date().toISOString() };
   writeFileSync(join(dest, STAMP), JSON.stringify(stamp, null, 2) + "\n");
   return { dest, ...stamp };
+}
+
+/** Install or replace the copy at <target>/skills/setup and stamp it. */
+export const install = ({ target = defaultTarget(), source = SOURCE } = {}) =>
+  replaceWith(source, installDir(target));
+
+export const libraryDir = (target) => join(resolve(target), "kit-skills");
+
+/** "current", "missing", "stale" or "foreign" (a folder with other files the kit did not stamp). */
+export function checkLibrary({ target = defaultTarget(), library = LIBRARY } = {}) {
+  const dest = libraryDir(target);
+  if (!existsSync(dest)) return { dest, state: "missing" };
+  const same = hashDir(dest) === hashDir(library);
+  if (!readStamp(dest)) return { dest, state: same ? "stale" : "foreign" };
+  return { dest, state: same ? "current" : "stale" };
+}
+
+/** Install or replace the skills library, unless a folder of someone else's is there. */
+export function installLibrary({ target = defaultTarget(), library = LIBRARY } = {}) {
+  const { dest, state } = checkLibrary({ target, library });
+  if (state !== "foreign") replaceWith(library, dest);
+  return { dest, installed: state !== "foreign" };
 }
 
 /** "current", "missing" or "stale". Compares the stamp and the installed files to the source. */
@@ -137,14 +161,7 @@ export function installCommands({ target = defaultTarget(), source = SOURCE } = 
       out.foreign.push(name);
       continue;
     }
-    rmSync(dest, { recursive: true, force: true });
-    mkdirSync(dest, { recursive: true });
-    for (const rel of listFiles(from)) {
-      mkdirSync(dirname(join(dest, rel)), { recursive: true });
-      cpSync(join(from, rel), join(dest, rel));
-    }
-    const stamp = { hash: hashDir(from), installed: new Date().toISOString() };
-    writeFileSync(join(dest, STAMP), JSON.stringify(stamp, null, 2) + "\n");
+    replaceWith(from, dest);
     out.installed.push(name);
   }
   return out;
@@ -248,7 +265,9 @@ function main(argv) {
     console.log(`${r.dest}: ${r.state}${r.why ? ` (${r.why})` : ""}`);
     const cmds = checkCommands({ target });
     for (const c of cmds) console.log(`${c.dest}: ${c.state}`);
-    const behind = r.state !== "current" || cmds.some((c) => c.state === "missing" || c.state === "stale");
+    const lib = checkLibrary({ target });
+    console.log(`${lib.dest}: ${lib.state}`);
+    const behind = [r, ...cmds, lib].some((c) => c.state === "missing" || c.state === "stale");
     if (behind) console.log("run: pnpm kit:install");
     return behind ? 1 : 0;
   }
@@ -256,7 +275,10 @@ function main(argv) {
   console.log(`installed ${r.dest} (${r.hash.slice(0, 12)})`);
   const c = installCommands({ target });
   console.log(`commands installed to ${join(resolve(target), "skills")}: ${c.installed.join(", ") || "none"}`);
-  if (c.foreign.length) console.log(`left alone (not installed by the kit): ${c.foreign.join(", ")}`);
+  const lib = installLibrary({ target });
+  if (lib.installed) console.log(`skills library installed to ${lib.dest}`);
+  const foreign = [...c.foreign, ...(lib.installed ? [] : [lib.dest])];
+  if (foreign.length) console.log(`left alone (not installed by the kit): ${foreign.join(", ")}`);
   return 0;
 }
 

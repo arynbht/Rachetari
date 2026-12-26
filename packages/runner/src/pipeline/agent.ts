@@ -28,7 +28,7 @@ export interface InvokeOptions {
   cwd: string;
   /** Role file text (instructions), frontmatter allowed. */
   roleText: string;
-  /** Ids and paths only, never file contents. */
+  /** Ids and paths, never code or diffs; the only file text is the card's skills. */
   brief: string;
   roleModel: RoleModel;
   maxTurns: number;
@@ -46,7 +46,7 @@ export interface InvokeOptions {
   bin?: string;
 }
 
-const stripFrontmatter = (t: string) =>
+export const stripFrontmatter = (t: string) =>
   t.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
 
 /** Argument list for one `claude -p` run. The brief goes on stdin. */

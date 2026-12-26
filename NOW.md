@@ -3,7 +3,7 @@
 The present state of Rachetari, for whoever picks up next on any machine. Rewrite it;
 don't append. History lives in git and `DECISIONS.md`. See `docs/pstack-lessons.md` §1.
 
-Last written: 2026-12-26, cloud session, branch `claude/all-together`.
+Last written: 2026-12-26, cloud session, branch `claude/skills-used`.
 
 ## Capsule
 
@@ -28,18 +28,37 @@ Last written: 2026-12-26, cloud session, branch `claude/all-together`.
   minutes for $2.32, with a stand-in for GitHub.
 - Checks: vitest 1236 passed, 3 skipped; the shell's 92 tests in the real app on Linux; types, lint, format
   and boundaries clean.
+- Three draft PRs on top of it, which merge with each other in any order (combined: 1280
+  tests pass): `claude/monorepo-links` (#149, a card in a workspace is checked against its
+  own packages), `claude/stranger-wider` (#150, Firebase, and limits on codes, sign-up and
+  messages) and `claude/looks-tried` (what the trial below turned up).
+- The looks and website steps, tried with a real agent on a small made-up site: `/setup`
+  added its 14 website lines; `/plan` drew three different looks, refused a bare "go", and
+  wrote the picked one into `DESIGN.md`; three cards were built to it and merged in 188
+  seconds for $1.47. Found and fixed: the installer left out the design skills, the CI file
+  failed with no lockfile, and `/plan` wrote screenshot checks no builder can run.
+- `claude/skills-used`, on top of `claude/looks-tried`: every card gets the skills of its
+  discipline, and a redesign that is a recolor is refused (D-28). On the 25 cards of the
+  earlier trial it names a fitting skill on all of them; before, 2 had one.
+  - Tried on the same small site: "full design overhaul" and a booking form. Three looks
+    that share 9 to 14% with the old page once colours are out; the home page, both teacher
+    pages and the 404 rebuilt to the picked one; the form kept out all bad input tried, and
+    was filled in and sent by keyboard. axe finds nothing on any page.
+  - The run first refused the second redesign card wrongly: the first had already replaced
+    the shared stylesheet. A redesign is now measured from the look its card was approved
+    against, and that card then merged on a second run.
+  - Checks: vitest 1331 passed, 3 skipped; types, lint, format and boundaries clean.
 - UNTESTED: Windows for all of it; the scans on real GitHub; the stranger test on a real
-  public site; the looks and website steps with a real agent; a risky or stacked card on
-  GitHub itself.
+  public site or a real Firebase project; a risky or stacked card on GitHub itself.
 
 ## Threads
 
-- [open PRs] The one above. #145 to #147 stay open for reading.
+- [open PRs] The five above. #145 to #147 stay open for reading.
 - [waiting on owner] Packaging: Electron and Playwright out of the root install, a
   published `rachetari` command, one card store, the judge on `claude -p`.
 - [waiting on owner] 34 merged branches on origin to delete: this session may not (HTTP
   403). `rachetari clean` finds the 17 that aren't `refit/*`, which it protects.
-- [queued] Four items in `BACKLOG.md`, "Next up".
+- [queued] Two items (once #149 and #150 are in) in `BACKLOG.md`, "Next up".
 
 ## Owner's open calls
 
@@ -75,7 +94,13 @@ Last written: 2026-12-26, cloud session, branch `claude/all-together`.
   cards, building on unmerged work, design directions, website checks, easier install,
   cleanup)
 
+- "Do it, I'd like the skills to be included as a helper for the card building, because a
+  main gripe was on "full design overhauls", instead of using impeccable, taste and emil
+  kowalski, i'd just get a recolor and that irritates me greatly"
+- "I need it applied to every discipline, like the security cards call security skills,
+  accessibility call those skills, etc"
+
 ## Next move
 
-Merge `claude/all-together`, then run `node install.mjs` in the checkout. Then give `/plan`
+Merge `claude/all-together`, then the four on top of it, then run `node install.mjs` in the checkout. Then give `/plan`
 one real document and start the run.

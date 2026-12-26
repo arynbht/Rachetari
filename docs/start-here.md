@@ -41,6 +41,11 @@ Merge that branch into `develop`, and push `develop`.
 2. In `claude`: `/plan days/<date>.md`. It answers with a page of cards and its questions.
    Reply `go`, or `go except T-3; T-2: <your answer>`. It commits the cards.
    When it shows looks for new screens, pick one in the same reply: `go except look: 2`.
+   Each card on that page says which skills it gets: security ones for sign-in, accessibility
+   ones for the keyboard, and so on. They are picked from what the card touches and copied
+   into the project when you approve. To change one, say so: `T-3: use security/x`.
+   For a whole new design, say "redesign" and which screens. It draws three, and a card that
+   comes back with only new colours is sent back to be rebuilt.
 3. Start the run, either way:
    - the shell, on Now: **Start a run**, read the plan, **Start the run**;
    - a terminal in the project: `rachetari run` shows the plan, `rachetari run --go`

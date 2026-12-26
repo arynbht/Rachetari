@@ -2,6 +2,7 @@ import type { GitRunner } from "../preflight/types.js";
 import { runChecks, skippedChecks } from "./checks.js";
 import { diffBase } from "./diff-base.js";
 import { emitSafely } from "./emit.js";
+import { checkRedesign, REDESIGN_CHECK } from "./recolor/check.js";
 import type {
   CardRunInput,
   ChecksReport,
@@ -23,17 +24,39 @@ export const CHECKS_FOR: Record<Role, string> = {
 
 const MINUTE = 60_000;
 
-/** The runner's checks on one card's worktree, and what they last passed on. */
+/**
+ * The runner's checks on one card's worktree, and what they last passed on. A card that
+ * is a redesign is also refused when its diff is the old design in new colours.
+ */
 export function createCardChecks(
   deps: PipelineDeps,
   input: CardRunInput,
   at: { cwd: string; base: string; platform: string },
+  isRedesign: () => Promise<boolean> = () => Promise.resolve(false),
 ) {
   const { cwd, base } = at;
   let passed: { tree: string | undefined; report: ChecksReport } | undefined;
 
+  const withRedesign = async (report: ChecksReport): Promise<ChecksReport> => {
+    if (!(await isRedesign())) return report;
+    const v = await checkRedesign(deps.git, cwd, base, input.cardPath);
+    if (!v.judged) {
+      emitSafely(deps.emit, {
+        type: "note",
+        cardId: input.cardId,
+        detail: `the redesign check could not judge this card (${v.why}); its reviewer does`,
+      });
+      return report;
+    }
+    return {
+      ...report,
+      ok: report.ok && v.ok,
+      runs: [...report.runs, { id: REDESIGN_CHECK, ok: v.ok, tail: v.why }],
+    };
+  };
+
   const checks = async (): Promise<ChecksReport> => {
-    const report = await runChecks(deps, {
+    const own = await runChecks(deps, {
       ...at,
       filesInScope: input.filesInScope,
       riskPaths: input.config.riskPaths,
@@ -42,6 +65,7 @@ export function createCardChecks(
       cardPath: input.cardPath,
       timeoutMs: input.checkTimeoutMs ?? 20 * MINUTE,
     });
+    const report = await withRedesign(own);
     const skipped = skippedChecks(report);
     emitSafely(deps.emit, {
       type: "check-finished",

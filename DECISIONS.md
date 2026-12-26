@@ -358,3 +358,25 @@ Each entry: the question, the options, what I chose and why, and how to reverse 
   the judge at the end as the default (2026-12-21).
 - **Reverse:** `"review": "end"` in `rachetari.json` for the order; `--max-cards` for a
   run that stops after a number of cards.
+
+## D-28 · owner, 2026-12-26 · Every card gets the skills of its discipline
+
+- **Question:** Cards hardly named the library's skills (2 of 25 in the trial), and nothing
+  checked. Whether to pick them automatically, copy them in with the plan, check that they
+  are used, and add the four design skills D-20 allowed.
+- **Chose:** all of it. The owner: "Do it, I'd like the skills to be included as a helper
+  for the card building, because a main gripe was on "full design overhauls", instead of
+  using impeccable, taste and emil kowalski, i'd just get a recolor and that irritates me
+  greatly", then "I need it applied to every discipline, like the security cards call
+  security skills, accessibility call those skills, etc".
+- **How:** `skills/map.json` says when a skill fits. `/plan` picks at most three per card
+  from it, and all four design skills for a redesign. The run puts their text in the
+  builder's and the reviewer's brief, so neither has to choose to open them.
+- **A recolor is refused, not advised against:** `/plan` compares the looks it draws, and
+  the page they replace, with the colours taken out. The run does the same to a redesign
+  card's diff and sends it back when only colours changed. It measures from the look the
+  card was approved against, so the second page of an overhaul isn't refused because the
+  first already replaced the stylesheet.
+- **Kept from D-20:** text only. No script, hook or installer of theirs is in the library.
+- **Reverse:** drop the `skills.mjs pick` line from `/plan`; a card that names no skill is
+  built as before.

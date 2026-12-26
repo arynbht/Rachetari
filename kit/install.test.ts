@@ -12,10 +12,12 @@ import {
   applyTemplates,
   check,
   checkCommands,
+  checkLibrary,
   defaultTarget,
   install,
   installCommands,
   installDir,
+  installLibrary,
 } from "./install.mjs";
 
 const script = fileURLToPath(new URL("./install.mjs", import.meta.url));
@@ -176,6 +178,27 @@ describe("command skills at user level", () => {
     rmSync(join(target, "skills", "done", STAMP));
     expect(checkCommands({ target, source })[1].state).toBe("foreign");
     expect(installCommands({ target, source }).foreign).toEqual(["done"]);
+  });
+
+  it("copies the skills library, and leaves a folder of the person's own", () => {
+    const target = join(tmp, "claude");
+    const library = join(tmp, "library");
+    mkdirSync(join(library, "ui"), { recursive: true });
+    writeFileSync(join(library, "ui", "SKILL.md"), "ui v1");
+    const state = () => checkLibrary({ target, library }).state;
+    expect(state()).toBe("missing");
+    expect(installLibrary({ target, library }).installed).toBe(true);
+    expect(state()).toBe("current");
+    writeFileSync(join(library, "ui", "SKILL.md"), "ui v2");
+    expect(state()).toBe("stale");
+    installLibrary({ target, library });
+    const copy = join(target, "kit-skills", "ui", "SKILL.md");
+    expect(readFileSync(copy, "utf8")).toBe("ui v2");
+    rmSync(join(target, "kit-skills", STAMP));
+    writeFileSync(copy, "mine");
+    expect(state()).toBe("foreign");
+    expect(installLibrary({ target, library }).installed).toBe(false);
+    expect(readFileSync(copy, "utf8")).toBe("mine");
   });
 
   it("CLI: install writes the commands and --check exits 1 once one is stale", () => {

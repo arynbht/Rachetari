@@ -23,8 +23,12 @@ Request: $ARGUMENTS
    touches a risk path, else `low`), and list what the card takes as given under
    "Assumptions" (`- none` when nothing). Fill
    "Out of scope" with the two or three adjacent things most likely to tempt a session.
-   Under "Skills", propose at most three from `skills/INDEX.md` that match the files and
-   the criteria, each with a reason. Propose none if nothing clearly fits.
+   For "Skills", run `node <plan skill>/skills.mjs pick CARD.md` (`<plan skill>` is
+   `.claude/skills/plan`, or `~/.claude/skills/plan`). It prints up to three that fit the
+   card's files and words. Put in those that do, then run it with `add` in place of `pick`:
+   it copies them into the repo's `skills/`. Commit that with the card.
+   When the request is a redesign or an overhaul of a screen, stop and say to use `/plan`,
+   which shows me three designs to pick from first.
 6. A card may be a vertical slice (a migration, schema, route, component and their
    tests). If the work needs more than about ten files, five criteria or 300 lines,
    propose splitting it and put the remainder in "Next up".

@@ -152,6 +152,27 @@ describe("sizeCheck", () => {
     expect(r.tooBig).toEqual([{ id: "T-1", why: "11 files, 6 criteria, 301 lines" }]);
     expect(r.ok).toBe(false);
   });
+  it("flags a redesign that isn't marked as one", () => {
+    const cards = [
+      card("T-1", { title: "feat(home): overhaul the home page", ui: true }),
+      card("T-2", { title: "feat(home): overhaul the home page", redesign: true }),
+      card("T-3", { title: "feat(home): bigger buttons", ui: true }),
+    ];
+    const r = sizeCheck(cards);
+    expect(r.unmarked).toEqual(["T-1"]);
+    expect(r.ok).toBe(false);
+  });
+  it("flags a check that takes an eye, which no run has", () => {
+    const criteria = [
+      { text: "/book links home", check: "`npm test`: test/book.test.js follows it" },
+      { text: "it saves its pictures", check: "`npm run shots` writes 3 screenshots" },
+      { text: "fits a phone", check: "`npm run dev`, then full-page screenshots of /book" },
+      { text: "follows DESIGN.md", check: "compared by eye with /" },
+    ];
+    const r = sizeCheck([card("T-1", { criteria })]);
+    expect(r.byEye.map((c) => c.text)).toEqual(["fits a phone", "follows DESIGN.md"]);
+    expect(r.ok).toBe(false);
+  });
 });
 
 describe("parseApproval", () => {
@@ -324,6 +345,10 @@ describe("a look before UI cards", () => {
     expect(approve(ready, "go").ok).toBe(false);
     writeFileSync(join(ready, "plan.json"), JSON.stringify(unasked));
     expect(approve(ready, "go").ok).toBe(true);
+    // A redesign replaces the look that is there, so it always needs a pick.
+    const redesign = { ...unasked, cards: [card("T-0001", { redesign: true })] };
+    writeFileSync(join(ready, "plan.json"), JSON.stringify(redesign));
+    expect(approve(ready, "go").error).toContain("go except look:");
   });
 
   it("asks on the plan page how to answer", () => {
