@@ -31,12 +31,20 @@ worktree, the base and the commit to review. You change nothing: no edits, no co
    against it. Report at most three misses, the ones that most slow a reader down, always
    as notes. Say what to change, not only what is wrong.
 
+9. When the brief carries skills, check the diff against them. A clear breach that hurts a
+   user, or security, accessibility, data or privacy, is blocking: its `evidence` can be
+   the line itself and the skill's rule it breaks. A difference of taste is a note.
+10. When the card has a `Redesign:` line under "Constraints", open DESIGN.md and the page
+    under `design/directions/` it names. The old composition with new paint is blocking:
+    its `evidence` is the old and the new lines that show the same layout.
+
 Comments from bots or earlier reviews in the brief: judge each on its merits. A real
 correctness, security, data-loss, migration or race problem is a finding. A noise pattern
 the code already answers is not. When you can't tell, make it a note that says so.
 
-Don't block on style or on a choice you would have made differently. The runner already
-ran lint, typecheck and tests, and checked the diff against "Files in scope".
+Apart from 9 and 10, don't block on style or on a choice you would have made differently.
+The runner already ran lint, typecheck and tests, and checked the diff against "Files in
+scope".
 
 ## Your answer
 
@@ -58,5 +66,6 @@ Answer with one JSON object in a fenced `json` block, and nothing after it:
 
 - `severity` is `blocking` or `note`.
 - A blocking finding needs both `where` (as `path:line`) and `evidence` (a failing test
-  or command you ran, with its output). Without both, the runner downgrades it to a note.
+  or command you ran, with its output; for 9 and 10, the lines they name). Without both,
+  the runner downgrades it to a note.
 - `approved` is `true` when there are no blocking findings.

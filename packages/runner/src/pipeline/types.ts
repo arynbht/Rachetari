@@ -98,7 +98,7 @@ export interface DiffFinding {
 }
 
 export interface CheckRun {
-  id: "setup" | "lint" | "typecheck" | "tests" | "e2e" | "scope";
+  id: "setup" | "lint" | "typecheck" | "tests" | "e2e" | "scope" | "redesign";
   ok: boolean;
   /** Failures plus the tail only. */
   tail: string;
@@ -181,6 +181,8 @@ export interface CardRunResult {
   fixRoundKinds?: FixRoundKind[];
   /** Non-blocking review findings: they go in the PR body, never hold the card. */
   notes?: string[];
+  /** The skills the card's agents were given; empty when the card names none. */
+  skills?: string[];
   /** The commit a reviewer approved, so a failed delivery is retried without a new review. */
   reviewedSha?: string;
   startedAt: number;
@@ -280,7 +282,13 @@ export interface CardRunInput {
 
 export type RunEvent =
   | { type: "card-started"; cardId: string }
-  | { type: "agent-started"; cardId: string; role: Role }
+  | {
+      type: "agent-started";
+      cardId: string;
+      role: Role;
+      /** The skills the card names, which came with the brief; absent when none. */
+      skills?: string[];
+    }
   | {
       type: "agent-finished";
       cardId: string;

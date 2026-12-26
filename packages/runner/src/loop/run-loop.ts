@@ -370,6 +370,7 @@ export async function runLoop(
     cs.fixRounds = result.fixRounds;
     if (result.fixRoundKinds) cs.fixRoundKinds = result.fixRoundKinds;
     if (result.notes) cs.notes = result.notes;
+    if (result.skills) cs.skills = result.skills;
     announce(cardId, result.outcome);
     if (
       result.outcome.kind === "stopped" &&
