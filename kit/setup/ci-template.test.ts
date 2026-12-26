@@ -101,6 +101,25 @@ describe("renderWorkflow", () => {
   });
 });
 
+describe("a Node repo with no lockfile", () => {
+  const ci = (files: Record<string, string>) => renderWorkflow(detectStack(repo(files)));
+
+  it("installs without one, and caches nothing", () => {
+    const npm = ci({ "package.json": pkg({ test: "x" }) });
+    expect(npm).toContain("run: npm install");
+    expect(npm).not.toContain("cache: npm");
+    const pnpm = ci({ "package.json": pkg({ test: "x" }), "pnpm-workspace.yaml": "" });
+    expect(pnpm).toContain("run: pnpm install --no-frozen-lockfile");
+    expect(pnpm).not.toContain("cache: pnpm");
+  });
+
+  it("goes by the lockfile once there is one", () => {
+    const text = ci({ "package.json": pkg({ test: "x" }), "package-lock.json": "{}" });
+    expect(text).toContain("run: npm ci");
+    expect(text).toContain("cache: npm");
+  });
+});
+
 describe("the scans of the safety floor", () => {
   const audit = (files: Record<string, string>) =>
     /name: Package scan[^]*?run: \|\n\s+(.*)/.exec(renderWorkflow(detectStack(repo(files))))?.[1];

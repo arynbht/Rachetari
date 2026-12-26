@@ -57,6 +57,8 @@ export function detectStack(dir) {
       kind: "node",
       manager,
       workspace: has("pnpm-workspace.yaml"),
+      // `npm ci` and setup-node's cache both fail without a lockfile.
+      unlocked: !["pnpm-lock.yaml", "yarn.lock", "package-lock.json", "npm-shrinkwrap.json"].some(has),
       // Only scripts the repo has: never invent one.
       scripts: ["lint", "typecheck", "test", "format", "boundaries"].filter((s) => s in scripts),
       // The build command runs after the checks; it is not in `scripts` so that list stays the checks.
@@ -91,7 +93,9 @@ function nodeAudit(s) {
 function stackSteps(s) {
   if (s.kind === "node") {
     const run = (script) => (s.manager === "npm" ? `npm run ${script}` : `${s.manager} run ${script}`);
-    const install = { pnpm: "pnpm install --frozen-lockfile", yarn: "yarn install --frozen-lockfile", npm: "npm ci" };
+    const install = s.unlocked
+      ? { pnpm: "pnpm install --no-frozen-lockfile", npm: "npm install" }
+      : { pnpm: "pnpm install --frozen-lockfile", yarn: "yarn install --frozen-lockfile", npm: "npm ci" };
     // A PR tests only the packages it touches, where pnpm can tell; a push tests all.
     const test =
       s.manager === "pnpm" && s.workspace
@@ -106,7 +110,7 @@ function stackSteps(s) {
       setup: [
         ...(s.manager === "pnpm" ? [step(`name: Set up pnpm\n  uses: ${PNPM}`)] : []),
         step(
-          `name: Set up Node\n  uses: ${NODE}\n  with:\n    ${s.nvmrc ? "node-version-file: .nvmrc" : "node-version: 22"}\n    cache: ${s.manager}`,
+          `name: Set up Node\n  uses: ${NODE}\n  with:\n    ${s.nvmrc ? "node-version-file: .nvmrc" : "node-version: 22"}${s.unlocked ? "" : `\n    cache: ${s.manager}`}`,
         ),
         step(`name: Install\n  timeout-minutes: 8\n  run: ${install[s.manager]}`),
       ],
