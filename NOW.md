@@ -3,35 +3,46 @@
 The present state of Rachetari, for whoever picks up next on any machine. Rewrite it;
 don't append. History lives in git and `DECISIONS.md`. See `docs/pstack-lessons.md` §1.
 
-Last written: 2026-12-26, cloud session, branch `claude/three-cards-at-once`.
+Last written: 2026-12-26, cloud session, branch `claude/all-together`.
 
 ## Capsule
 
-- `develop` holds everything up to #144. Three draft pull requests sit on it, one topic
-  each: a quiet shell with faster lint and types (#145), the safety floor with
-  `rachetari stranger`, and up to three cards at once.
-- All three merged together: vitest 1161 passed, 3 skipped; lint, types, format and
-  boundaries clean.
-- Timed on six real cards: 989 s one at a time, 509 s with three lanes, 480 s with
-  `review: "per-card"` too, one run of each. Most of the rest is the agents thinking.
-- A 53-item document became 24 cards in two runs, in 8 minutes.
-- UNTESTED: Windows for all three; the scans on real GitHub; the stranger test on a real
-  public site; starting the second run of a big plan from its plan file.
+- One draft pull request, `claude/all-together` into `develop`, holds everything since
+  #144. It contains #145, #146 and #147, so merging it with a merge commit closes them too.
+- New in it, on top of those three:
+  - A run carries on through the whole approved plan. It stops after three failures in a
+    row. Finished cards are reviewed one by one (`review: "per-card"` is the default).
+  - Approved cards on a risk path are built and left as pull requests (D-27). A card that
+    changes what steers the agents (`.claude/`, `CLAUDE.md`, `rachetari.json`) is refused.
+  - A card that needs an unmerged card is built on it, and its PR says which to merge first.
+  - `/plan` offers looks before screens are built, and refuses a bare "go" until one is
+    picked. `/setup` adds 14 website lines when it finds a site.
+  - `node install.mjs` installs or updates a machine.
+  - A card's parked notes reach `BACKLOG.md`. The backlog is sorted, from 260 lines to 5.
+- Tried on a private copy of a real project: a 53-item document became 25 cards in 9
+  minutes; one run built them in 29 minutes for $16.78. 16 merged, and together they pass
+  that project's 385 tests. Two stopped with a question, two waited behind one of them, and
+  five were risky cards, which that version still refused.
+- Then the new version on three cards of the same project: two risky ones and one that
+  needs one of them. All three were built, reviewed and left as pull requests, in 6.5
+  minutes for $2.32, with a stand-in for GitHub.
+- Checks: vitest 1236 passed, 3 skipped; the shell's 92 tests in the real app on Linux; types, lint, format
+  and boundaries clean.
+- UNTESTED: Windows for all of it; the scans on real GitHub; the stranger test on a real
+  public site; the looks and website steps with a real agent; a risky or stacked card on
+  GitHub itself.
 
 ## Threads
 
-- [open PRs] The three above, all drafts into `develop`. They merge in any order.
+- [open PRs] The one above. #145 to #147 stay open for reading.
 - [waiting on owner] Packaging: Electron and Playwright out of the root install, a
   published `rachetari` command, one card store, the judge on `claude -p`.
-- [parked] The `runLoop` split, after the first real run on an owner's project.
-- [planned, not started] Refit 4.17 stacked cards, 4.21 to 4.23.
-- [planned, not started] Remote cleanup: old branches on origin.
+- [waiting on owner] 34 merged branches on origin to delete: this session may not (HTTP
+  403). `rachetari clean` finds the 17 that aren't `refit/*`, which it protects.
+- [queued] Four items in `BACKLOG.md`, "Next up".
 
 ## Owner's open calls
 
-- Make `review: "per-card"` the default? A card that depends on another starts minutes
-  sooner. The ruling of 2026-12-21 made `"end"` the default.
-- Let a run carry on by itself into the next part of a big plan, once it is approved?
 - Add `staging` to the ruleset that blocks deleting and force-pushing.
 - In GitHub settings, allow only merge commits for PRs into `staging` and `main`, so
   promotions stop conflicting. PRs into `develop` can use any merge button.
@@ -57,12 +68,14 @@ Last written: 2026-12-26, cloud session, branch `claude/three-cards-at-once`.
   happening"
 - "Work on testing, improving, and finalizing the rachetari system so I can start,
   finally, after 2 months, use it on actual projects"
-
 - "The goal, ultimately, is that I can give a giant doc of everything I want to do, and the
   Rachetari system just takes it, makes the cards, breaks it down into sections, and then
   gets it done as efficiently and quickly as possible."
+- "Just go through and work on everything you've listed as unbuilt" (the list: risky
+  cards, building on unmerged work, design directions, website checks, easier install,
+  cleanup)
 
 ## Next move
 
-Merge the three pull requests and run `pnpm install` once in each checkout. Then give
-`/plan` one real document and run its first part.
+Merge `claude/all-together`, then run `node install.mjs` in the checkout. Then give `/plan`
+one real document and start the run.

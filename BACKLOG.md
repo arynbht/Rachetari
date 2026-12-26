@@ -15,3 +15,5 @@ Ordered. The top line becomes the next `CARD.md`.
 
 Anything noticed while working on something else. One line, no fixing.
 Format: `- YYYY-MM-DD [product|tool|checklist] <what> · seen on T-NNNN · <file or command>`
+
+- 2026-12-26 [tool] The one-test-run guard refuses a command that only mentions vitest (a commit message) while another session's command line does too · seen on the installer work · `.claude/hooks/guard-commands.mjs`

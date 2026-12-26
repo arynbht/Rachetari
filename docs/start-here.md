@@ -40,6 +40,7 @@ Merge that branch into `develop`, and push `develop`.
    Should, Could, and what done means.
 2. In `claude`: `/plan days/<date>.md`. It answers with a page of cards and its questions.
    Reply `go`, or `go except T-3; T-2: <your answer>`. It commits the cards.
+   When it shows looks for new screens, pick one in the same reply: `go except look: 2`.
 3. Start the run, either way:
    - the shell, on Now: **Start a run**, read the plan, **Start the run**;
    - a terminal in the project: `rachetari run` shows the plan, `rachetari run --go`
@@ -48,7 +49,8 @@ Merge that branch into `develop`, and push `develop`.
    on a risk path (sign-in, personal data, CI, packages, migrations) is built and reviewed
    too, then opens a pull request for you. A card that adds a package, or changes how the
    agents work (`.claude/`, `CLAUDE.md`, `rachetari.json`), is held: do it with Claude in a
-   session. The run carries on through every approved card, so one long document is one run. It leaves
+   session. A card you approve that changes CI is pushed as a branch, and GitHub may run
+   its new steps before you have read them. The run carries on through every approved card, so one long document is one run. It leaves
    cards for the next run only when the open pull requests reach your `reviewBudget`, and
    it stops when three cards in a row fail.
 5. Come back to what needs you, on Now or with `rachetari status`:
