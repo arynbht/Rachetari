@@ -23,7 +23,7 @@ One Ubuntu job named `ci`, the only required check:
 | Event                       | Result                                                      |
 | --------------------------- | ----------------------------------------------------------- |
 | Push to a draft PR          | Nothing (the job is skipped)                                |
-| Ready PR, or push to one    | Secret scan, then install, lint, typecheck, tests, build          |
+| Ready PR, or push to one    | Secret scan, code scan, install, package scan, lint, typecheck, tests, build |
 | Docs-only PR                | Secret scan only                                            |
 | Push to develop/staging/main | The same job; docs-only pushes run nothing (`paths-ignore`) |
 | Label `e2e` on a PR         | An `e2e` job, only when `package.json` has `test:e2e`       |
@@ -35,6 +35,19 @@ with 403 "Resource not accessible by integration" on private repos without it.
 Every workflow has a cancel-in-progress concurrency group for PRs, `timeout-minutes` on
 the job (10) and on install (8), and a dependency cache (setup-node, setup-python,
 setup-go or `actions/cache` for cargo).
+
+## The three scans
+
+They are part of the safety floor, so each one fails the job:
+
+- **Secrets:** gitleaks reads every commit of the PR.
+- **Code:** semgrep with `.github/semgrep.yml`, which this script writes from
+  `templates/semgrep.yml` when the repo has none. Its rules are named after the attacks in
+  `attacks.md`. A finding that is safe gets `nosemgrep: <rule>` and the reason.
+- **Packages:** the stack's own audit (`npm audit`, `pnpm audit`, `yarn audit`, `pip-audit`,
+  `govulncheck`, `cargo audit`). Node fails on high and critical holes in packages that
+  ship; the others fail on any known hole. A hole published today can fail a PR that didn't
+  cause it: update the package, or say in the workflow why it can wait.
 
 ## What it leaves out, on purpose
 
@@ -62,6 +75,4 @@ runners are free.
 
 ## Wiring into `/setup`
 
-`SKILL.md` does not call this yet (3.2, 3.3 and 3.8 are editing it). The wiring is one
-step: run the command above, show its output and add "CI template written / minutes
-estimate printed" to the checklist.
+`SKILL.md` runs it in every setup, as part of "The safety floor".

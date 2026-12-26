@@ -112,9 +112,8 @@ export function writeKit(repo) {
   if (!have.split(/\r?\n/).includes(line)) writeFileSync(ga, `${have}${have && !have.endsWith("\n") ? "\n" : ""}${line}\n`);
 }
 
-/** The files of the scripted file opt-ins: the checklist, and the day and night folders. */
+/** The files of the scripted file opt-ins: the day and night folders. */
 export function writeOptIns(repo) {
-  place(join(TEMPLATES, "CHECKLIST.md"), join(repo, "CHECKLIST.md"));
   place(join(TEMPLATES, "days", "DAY.md"), join(repo, "days", "DAY.md"));
   write(repo, "nights/.gitkeep", "");
 }
@@ -134,10 +133,14 @@ export const STEPS = [
   ["worktrees.mjs", [], [0, 1]],
 ];
 
+/** The scripted part of the safety floor, which every install gets after its opt-ins. */
+const FLOOR_STEPS = [
+  ["ci-template.mjs", [], [0, 1]], // 1 = no known stack (an empty repo)
+];
+
 /** The scripted opt-ins, in the order of SKILL.md's "Opt-ins". */
 export const OPT_IN_STEPS = [
   ["branches.mjs", [], [0, 1]], // 1 = ruleset gap: a local remote isn't GitHub
-  ["ci-template.mjs", [], [0, 1]], // 1 = no known stack (an empty repo)
   ["cd-template.mjs", [], [0]],
   ["baseline.mjs", ["--if-missing", "--idle-ms", "300"], [0]],
 ];
@@ -171,7 +174,7 @@ function setupRepo(kind, root, home) {
   lines.push(`${kind} repo (${Object.keys(before).length} files before)`);
 
   const { trunk, optIns } = PICKS[kind];
-  const steps = optIns ? [...STEPS, ...OPT_IN_STEPS] : STEPS;
+  const steps = [...STEPS, ...(optIns ? OPT_IN_STEPS : []), ...FLOOR_STEPS];
   lines.push(`  picks: ${trunk ? "trunk" : "develop flow"}, ${optIns ? "every scripted opt-in" : "no opt-ins"}`);
   const install = (report) => {
     writeKit(repo);
@@ -184,6 +187,7 @@ function setupRepo(kind, root, home) {
       for (const l of r.out.split(/\r?\n/).slice(0, 3)) lines.push(`       ${l.slice(0, 150)}`);
     }
     if (optIns) writeOptIns(repo);
+    place(join(TEMPLATES, "CHECKLIST.md"), join(repo, "CHECKLIST.md"));
   };
 
   sh("git", ["switch", "-q", "-c", "chore/kit-setup"], repo);
@@ -201,8 +205,10 @@ function setupRepo(kind, root, home) {
     const j = JSON.parse(readFileSync(join(repo, "rachetari.json"), "utf8"));
     check(j.integration === "main" && j.branches?.staging === false, "trunk: rachetari.json has integration main, staging false");
   } else check(/refs\/heads\/develop$/m.test(heads), "develop exists on the local remote");
+  check(existsSync(join(repo, "CHECKLIST.md")), "the safety floor's checklist is there");
+  if (kind !== "empty") check(existsSync(join(repo, ".github/semgrep.yml")), "the code scan's rules are there");
   if (!optIns) {
-    const extra = ["CHECKLIST.md", "days", "nights", ".github/workflows", "skills"].filter((f) => existsSync(join(repo, f)));
+    const extra = ["days", "nights", "skills"].filter((f) => existsSync(join(repo, f)));
     check(extra.length === 0, `default install writes no opt-in files (found: ${extra.join(", ") || "none"})`);
     check(!existsSync(join(home, "machine.json")), "default install writes no machine baseline");
   }

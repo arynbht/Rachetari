@@ -1,3 +1,4 @@
+import { isFloorRule } from "./floor.js";
 import type { Finding, FindingSeverity, Verdict } from "./types.js";
 
 const WHERE = /^[^\s:]+:\d+(?:-\d+)?$/;
@@ -26,7 +27,9 @@ function extractJson(text: string): unknown {
 
 /**
  * A blocking finding needs `file:line` (or `file:12-20`) and a failing test or command; without both it
- * is downgraded to a note. Returns the finding and whether it was downgraded.
+ * is downgraded to a note. A finding on the safety floor (`rule`, see floor.ts) blocks with
+ * `file:line` alone, even one the reviewer called a note. Returns the finding and whether
+ * it was downgraded.
  */
 export function normalizeFinding(
   raw: unknown,
@@ -38,14 +41,16 @@ export function normalizeFinding(
     r.severity === "blocking" ? "blocking" : "note";
   const where = str(r.where);
   const evidence = str(r.evidence);
-  const proven =
-    where !== undefined && WHERE.test(where) && evidence !== undefined;
+  const rule = isFloorRule(r.rule) ? r.rule : undefined;
+  const placed = where !== undefined && WHERE.test(where);
+  const proven = wanted === "blocking" && placed && evidence !== undefined;
   const severity: FindingSeverity =
-    wanted === "blocking" && proven ? "blocking" : "note";
+    proven || (rule !== undefined && placed) ? "blocking" : "note";
   return {
     severity,
     where,
     evidence,
+    ...(rule ? { rule } : {}),
     text: str(r.text) ?? "(no text)",
     downgraded: wanted === "blocking" && severity === "note",
   };

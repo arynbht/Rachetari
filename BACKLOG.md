@@ -277,3 +277,8 @@ The checklist is in [CHECKLIST.md](CHECKLIST.md).
 - 2026-12-25 [product] A wait for a busy CPU is reported as "waited 60s for free RAM" · seen on the ready-to-use trial · `packages/runner/src/loop/recovery.ts`
 - 2026-12-25 [product] Merged cards stay in `cards/` with `status: done`; nothing moves them to `cards/done/`, so the folder only grows · seen on the ready-to-use trial · `packages/runner/src/pipeline/mark-done.ts`
 - 2026-12-25 [product] CI checks Windows only after a push to `develop`, so a Windows fault is found after the merge · seen on the ready-to-use trial · `.github/workflows/ci.yml`
+- 2026-12-25 [product] `pnpm audit` reports `dompurify` below 3.5.0 in the shell (1 high, 1 moderate). Both need `SAFE_FOR_TEMPLATES`, which the shell doesn't use, so it can't be reached here; a lockfile bump clears it · seen on the safety floor · `apps/desktop/package.json`
+- 2026-12-25 [product] The desktop app's own test files are not type-checked · seen on the speed fixes · `apps/desktop/tsconfig.json`
+- 2026-12-25 [product] Finished cards still marked `ready` are offered again by a plain `rachetari run` · seen on the timed runs · `packages/cli/src/commands/run.ts`
+- 2026-12-25 [product] A merge can fast-forward to another machine's commits after the re-check and not check again · seen on the three-lane review · `packages/runner/src/pipeline/merge-low.ts`
+- 2026-12-25 [product] The stranger test reads Supabase only (not Firebase) and tries limits on sign-in and the AI address only, not on codes, sign-up or email · seen on the stranger test · `packages/cli/src/commands/stranger/checks`

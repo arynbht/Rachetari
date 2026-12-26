@@ -1,11 +1,12 @@
 ---
 name: setup
-description: Install the direction kit into this repo. By default a minimal kit (the CLAUDE.md section, the card template, the commands, the runner's role files, rachetari.json, the ignore lines); the checklist, branches, CI, CD and the rest are opt-ins offered in one question. Use when the user types /setup, in a new or existing repo. Safe to re-run.
+description: Install the direction kit into this repo. By default a minimal kit (the CLAUDE.md section, the card template, the commands, the runner's role files, rachetari.json, the ignore lines) and the safety floor (the checklist and the CI scans); branches, CD and the rest are opt-ins offered in one question. Use when the user types /setup, in a new or existing repo. Safe to re-run.
 disable-model-invocation: true
 ---
 
 Set this repo up, or refresh it. You never edit product code in this step. Steps 1 to 5
-are the default install; an opt-in below runs only when I pick it in step 3.
+are the default install, "The safety floor" included; an opt-in below runs only when I pick
+it in step 3.
 
 Notes from me: $ARGUMENTS
 
@@ -68,13 +69,14 @@ Notes from me: $ARGUMENTS
 Ask me once, listing each with what it writes; I pick any, all or none. With nobody to
 answer, pick none. On a re-run, refresh the ones whose files are there without asking.
 
-Checklist and stage · Branches and rulesets (develop flow) · CI template · CD template ·
-Machine baseline · Fit files (`DESIGN.md`, `CONSTRAINTS.md`) · Floorplan map · Skills
+Branches and rulesets (develop flow) · CD template · Machine baseline · Fit files (`DESIGN.md`, `CONSTRAINTS.md`) · Floorplan map · Skills
 library (with `quality/deslop`, which `/done --sweep` runs) · Day and night folders ·
 Screenshots of each finished card (only when the repo has UI; say that it adds a minute or
 more to every card).
 
-Run the picked ones in the order of the "Opt-ins" section.
+Run the picked ones in the order of the "Opt-ins" section. Then run "The safety floor",
+which every repo gets: don't ask about it. If my notes say to leave it out, do, and say in
+the report that nothing scans this repo.
 
 For the checklist, first run `node ${CLAUDE_SKILL_DIR}/website.mjs --dry-run`. When it finds
 a website, or step 1 found one it can't see (such as a Rails or Django site), ask in the
@@ -98,6 +100,102 @@ the kit's (`rachetari run` reads those); what each script printed; whether
 picked and not picked; the first three items in "Next up". Then stop. I decide what
 becomes a card.
 
+## The safety floor
+
+Always, after the opt-ins, because the checklist reads what they printed: "CI template",
+then "Checklist and stage". Its third part needs nothing here: `rachetari run` gives its
+reviewer a fixed list of problems that always block a merge.
+
+Tell the owner about the last part, for the day the project goes live: run
+`rachetari stranger --init`, fill in `stranger.json` (it holds names of variables, never
+secrets), then `rachetari stranger`. It tries what a stranger would: another person's data,
+a fake payment, the site by keyboard only. Nothing in its report may say "broke in".
+
+### CI template
+
+Run `node ${CLAUDE_SKILL_DIR}/ci-template.mjs --dry-run` from the repo root, then without
+`--dry-run`. It writes `.github/workflows/ci.yml`, or `ci.kit.yml` beside a workflow that
+exists, and never over one (`${CLAUDE_SKILL_DIR}/ci-template.md`). With it
+comes `.github/semgrep.yml`, the code scan's rules. Report the expected monthly minutes it
+prints. Exit code 1 means no known stack, so no template: say so. When
+it wrote `ci.kit.yml`, add this line under `cicd`:
+``- [ ] merge ci.kit.yml into the repo's own CI, so one `ci` job is the required check (cicd) · check: .github/workflows has no ci.kit.yml``.
+
+Then run the package scan's command from the workflow once, here. If it finds holes, list
+them at the top of your report and add each as a line to "Next up": the first PR will fail
+on them. Change no package yourself.
+
+### Checklist and stage
+
+Run this one last: it reads the lines the other scripts printed.
+
+The checklist is `CHECKLIST.md`, one line per thing that must stay true, in fifteen
+sections that are always there. If it's missing, write it from `templates/CHECKLIST.md`,
+which also shows the line format. Then fill it:
+
+- **Lines.** Read `templates/sections.md`. From each section, keep the controls that
+  apply to this repo's stack and type, judged from their titles and what step 1 found: a
+  control about UI, a database, a deployed service or a public site applies only when the
+  repo has one. Write each as a line that leads with its id in backticks, then its title.
+  Add the starter lines under their sections, without an id: it builds (development);
+  tests exist and pass (testing); lint and typecheck are clean (quality); CI runs them on
+  PRs (cicd); no secrets in the repo (security); dependencies are locked (hygiene); the
+  README says how to run it (documentation). Five more starter lines keep slop out, each
+  with the check it names:
+  - lint fails on unused code (quality): the linter's resolved config, such as
+    `eslint --print-config` on a source file, has its unused-vars rule at `error`.
+  - complexity and file-length limits are set (quality): the resolved config has
+    `complexity` and `max-lines` at `error`, or the stack's equivalent.
+  - typecheck is strict (development): for TypeScript this is the catalog's
+    `dev.typecheck.strict` line, so keep that one and don't write a second.
+  - a dead-code check runs (quality): for JS and TS, knip is in a `package.json` script
+    and in CI, and you run it.
+  - `/done` runs the comment report (quality): `.claude/skills/done/SKILL.md` calls
+    `comment-report.mjs`, and the script is beside it.
+- **Script lines.** Add the worktrees script's `checklist (hygiene):` line from step 2
+  under `hygiene` as it printed it. Under `hygiene`, the `repo.branch-protection` line is
+  the branches script's `checklist (hygiene):` line, as it printed it, in place of the
+  catalog's title and check; with trunk, or when branches weren't picked, it is
+  `[ ] unchecked:` saying so. On a re-run, replace those lines' text with the new one,
+  keeping my stage tag.
+- **Website lines.** From the repo root run `node ${CLAUDE_SKILL_DIR}/website.mjs`. It adds
+  the search-engine and AI-search lines to a repo with a website and nothing to any other.
+  When I said the pages aren't public, run it with `--private` instead; when it's a site the
+  script can't see, with `--public`. With nobody to answer, run it plain, and say in the
+  report that `--private` takes the lines out again. Its lines start unchecked: run the
+  checks you can, and drop one that can't apply with `- n/a:` and its id.
+- **Stages.** Tag each catalog line `· stage:` from the phase-to-stage table at the top of
+  `sections.md`, and each starter line `foundation`. The tag is mine to change after that.
+- **Checks.** Every line names its check after `· check:`. The rule, with no middle:
+  - **Checked by a command:** the check is a command you can run now, and what it
+    verifies is wired into CI or the repo's own scripts. Run it and mark the line pass
+    `[x]` or fail `[ ]`.
+  - **Unchecked:** no command can decide it (most `manual` and `reviewed` controls). Mark it
+    `[ ] unchecked:` with what a person should look at as its check. Never mark it passed.
+  - **A tool that exists but is not wired into CI is a fail, not a pass and not
+    unchecked.** Example: knip is installed and passes when you run it, but no CI step or
+    script runs it: the line is `[ ]` (fail), and its text says "not run in CI".
+- **n/a.** A section where nothing applies keeps its heading and gets one `- n/a:` line
+  saying why.
+- **Re-runs.** Keep my lines and my edits, stage tags included, and only update results.
+  Add new lines at the bottom of their section, marked `new`. Never add a catalog id
+  that's already in the file, on any line, `n/a` ones included.
+- **An old checklist.** If `BACKLOG.md` still has a "Repo checklist" section, move its
+  lines into `CHECKLIST.md` as they are, each under the closest section, adding
+  `· stage:` before its check, from the group it sat in. Then replace that section, heading
+  included, with the one line `The checklist is in [CHECKLIST.md](CHECKLIST.md).`
+- **Proposals.** A `[checklist]` line parked in a card arrives in `BACKLOG.md` via the
+  merger, from the card's "Parked", and stays there as a proposal for me. Don't move it
+  into `CHECKLIST.md`.
+
+Print a table of the pass, fail, unchecked and n/a counts for each section.
+
+Then state the stage: the lowest stage with a failing line, read from the lines' stage
+tags. Write it on the `Stage:` line at the top of `CHECKLIST.md`, as
+`Stage: <name> — decided by <the lines that decide it>`, and fill in the line below it,
+``Last `/setup`:``, with today's date and the branch. Report the stage and why, and the
+count of passing, failing and unchecked lines.
+
 ## Opt-ins
 
 ### Branches and rulesets
@@ -112,15 +210,6 @@ changes one that's there (`${CLAUDE_SKILL_DIR}/branches.md`). The `PR and green 
 ruleset needs a check named `ci`, which the CI template adds. Keep its
 `checklist (hygiene):` line for the checklist. Exit code 1 means a gap that line names; 2
 means it stopped: say why.
-
-### CI template
-
-Run `node ${CLAUDE_SKILL_DIR}/ci-template.mjs --dry-run` from the repo root, then without
-`--dry-run`. It writes `.github/workflows/ci.yml`, or `ci.kit.yml` beside a workflow that
-exists, and never over one (`${CLAUDE_SKILL_DIR}/ci-template.md`). Report the expected
-monthly minutes it prints. Exit code 1 means no known stack, so no template: say so. When
-it wrote `ci.kit.yml` and the checklist was picked, add this line under `cicd`:
-``- [ ] merge ci.kit.yml into the repo's own CI, so one `ci` job is the required check (cicd) · check: .github/workflows has no ci.kit.yml``.
 
 ### CD template
 
@@ -203,77 +292,6 @@ shell shows them. They stay on this machine, in `.rachetari/shots/<card>/`.
 
 Write `days/DAY.md` (from `templates/days/DAY.md`, the template for `days/<date>.md`, the
 day doc `/plan` reads) and `nights/` (with a `.gitkeep`), where run reports go.
-
-### Checklist and stage
-
-Run this one last: it reads the lines the other scripts printed.
-
-The checklist is `CHECKLIST.md`, one line per thing that must stay true, in fifteen
-sections that are always there. If it's missing, write it from `templates/CHECKLIST.md`,
-which also shows the line format. Then fill it:
-
-- **Lines.** Read `templates/sections.md`. From each section, keep the controls that
-  apply to this repo's stack and type, judged from their titles and what step 1 found: a
-  control about UI, a database, a deployed service or a public site applies only when the
-  repo has one. Write each as a line that leads with its id in backticks, then its title.
-  Add the starter lines under their sections, without an id: it builds (development);
-  tests exist and pass (testing); lint and typecheck are clean (quality); CI runs them on
-  PRs (cicd); no secrets in the repo (security); dependencies are locked (hygiene); the
-  README says how to run it (documentation). Five more starter lines keep slop out, each
-  with the check it names:
-  - lint fails on unused code (quality): the linter's resolved config, such as
-    `eslint --print-config` on a source file, has its unused-vars rule at `error`.
-  - complexity and file-length limits are set (quality): the resolved config has
-    `complexity` and `max-lines` at `error`, or the stack's equivalent.
-  - typecheck is strict (development): for TypeScript this is the catalog's
-    `dev.typecheck.strict` line, so keep that one and don't write a second.
-  - a dead-code check runs (quality): for JS and TS, knip is in a `package.json` script
-    and in CI, and you run it.
-  - `/done` runs the comment report (quality): `.claude/skills/done/SKILL.md` calls
-    `comment-report.mjs`, and the script is beside it.
-- **Script lines.** Add the worktrees script's `checklist (hygiene):` line from step 2
-  under `hygiene` as it printed it. Under `hygiene`, the `repo.branch-protection` line is
-  the branches script's `checklist (hygiene):` line, as it printed it, in place of the
-  catalog's title and check; with trunk, or when branches weren't picked, it is
-  `[ ] unchecked:` saying so. On a re-run, replace those lines' text with the new one,
-  keeping my stage tag.
-- **Website lines.** From the repo root run `node ${CLAUDE_SKILL_DIR}/website.mjs`. It adds
-  the search-engine and AI-search lines to a repo with a website and nothing to any other.
-  When I said the pages aren't public, run it with `--private` instead; when it's a site the
-  script can't see, with `--public`. With nobody to answer, run it plain, and say in the
-  report that `--private` takes the lines out again. Its lines start unchecked: run the
-  checks you can, and drop one that can't apply with `- n/a:` and its id.
-- **Stages.** Tag each catalog line `· stage:` from the phase-to-stage table at the top of
-  `sections.md`, and each starter line `foundation`. The tag is mine to change after that.
-- **Checks.** Every line names its check after `· check:`. The rule, with no middle:
-  - **Checked by a command:** the check is a command you can run now, and what it
-    verifies is wired into CI or the repo's own scripts. Run it and mark the line pass
-    `[x]` or fail `[ ]`.
-  - **Unchecked:** no command can decide it (most `manual` and `reviewed` controls). Mark it
-    `[ ] unchecked:` with what a person should look at as its check. Never mark it passed.
-  - **A tool that exists but is not wired into CI is a fail, not a pass and not
-    unchecked.** Example: knip is installed and passes when you run it, but no CI step or
-    script runs it: the line is `[ ]` (fail), and its text says "not run in CI".
-- **n/a.** A section where nothing applies keeps its heading and gets one `- n/a:` line
-  saying why.
-- **Re-runs.** Keep my lines and my edits, stage tags included, and only update results.
-  Add new lines at the bottom of their section, marked `new`. Never add a catalog id
-  that's already in the file, on any line, `n/a` ones included.
-- **An old checklist.** If `BACKLOG.md` still has a "Repo checklist" section, move its
-  lines into `CHECKLIST.md` as they are, each under the closest section, adding
-  `· stage:` before its check, from the group it sat in. Then replace that section, heading
-  included, with the one line `The checklist is in [CHECKLIST.md](CHECKLIST.md).`
-- **Proposals.** A `[checklist]` line parked in a card arrives in `BACKLOG.md` via the
-  merger, from the card's "Parked", and stays there as a proposal for me. Don't move it
-  into `CHECKLIST.md`.
-
-Print a table of the pass, fail, unchecked and n/a counts for each section.
-
-Then state the stage: the lowest stage with a failing line, read from the lines' stage
-tags. Write it on the `Stage:` line at the top of `CHECKLIST.md`, as
-`Stage: <name> — decided by <the lines that decide it>`, and fill in the line below it,
-``Last `/setup`:``, with today's date and the branch. Report the stage and why, and the
-count of passing, failing and unchecked lines.
 
 ## Re-runs and `--update`
 

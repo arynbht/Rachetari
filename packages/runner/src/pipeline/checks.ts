@@ -1,6 +1,7 @@
 import { buildAgentEnv } from "../preflight/agent-env.js";
 import {
   detectDiffFindings,
+  detectSecrets,
   detectSkippedTests,
   isTestFile,
   parseNameStatus,
@@ -174,6 +175,7 @@ export async function runChecks(
     findings = [
       ...detectDiffFindings(files, o.riskPaths, o.filesInScope, o.cardPath),
       ...(await skippedTests(deps, { ...o, base }, files)),
+      ...(await committedSecrets(deps, { ...o, base })),
     ];
     const outside = findings.filter((f) => f.kind === "out-of-scope");
     runs.push({
@@ -192,6 +194,28 @@ export async function runChecks(
     forOwner: findings.filter((f) => f.forOwner),
     outOfScope: findings.filter((f) => f.kind === "out-of-scope"),
   };
+}
+
+/**
+ * Secrets any commit of the card adds, also one a later commit takes out again: the
+ * branch's history is pushed with it. History that can't be read counts as one.
+ */
+async function committedSecrets(
+  deps: Pick<PipelineDeps, "git">,
+  o: RunChecksOptions,
+): Promise<DiffFinding[]> {
+  const p = await deps.git.run(
+    ["log", "-p", "-U0", "--no-color", `${o.base}..HEAD`],
+    o.cwd,
+  );
+  if (p.code === 0 && !p.timedOut) return detectSecrets(p.stdout);
+  return [
+    {
+      kind: "secret",
+      path: ".",
+      detail: "could not read the card's commits to check them for secrets",
+    },
+  ];
 }
 
 /** Skipped tests in the changed test files; a diff that can't be read counts as one. */

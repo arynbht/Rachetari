@@ -28,6 +28,7 @@ import {
   LEFT_FAST_LANE,
   sizedReviewer,
 } from "./fast-lane.js";
+import { withFloor } from "./floor.js";
 import { excludeLinkedDeps, linkDependencies, linkNote } from "./link-deps.js";
 import { cutFrom, diffBase } from "./diff-base.js";
 import { mergeBaseIn } from "./integrate.js";
@@ -233,7 +234,7 @@ function openSession(
     const r = await invokeAgent({
       role,
       cwd,
-      roleText: await readRole(role),
+      roleText: withFloor(role, await readRole(role)),
       brief,
       roleModel,
       maxTurns: (input.maxTurns ?? DEFAULT_TURNS)[role],

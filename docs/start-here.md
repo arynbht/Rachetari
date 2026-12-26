@@ -69,6 +69,43 @@ For one small change without a plan: `rachetari fast "fix the typo in the footer
   opens a pull request. Take it out when you trust it.
 - `"budget": { "cardUsd": 3 }` in `rachetari.json` stops a card that costs more than that.
 
+## Before you launch
+
+`rachetari stranger` acts like someone who found your app and wants in. It only ever runs
+on an app of yours, on this machine or on your own staging address.
+
+1. Make two ordinary test accounts, A and B, neither an admin. Have A save something.
+2. In the project: `rachetari stranger --init`. It writes `stranger.json` from what it finds
+   in the project. Replace every `<...>`: which address holds A's thing, which order to
+   try to pay for, which pages to walk. Delete the parts your app doesn't have.
+3. Put the passwords in the environment, or in `.env.local`, under the names the file uses,
+   such as `STRANGER_A_PASSWORD`. The file itself never holds one, so it can be committed.
+4. `rachetari stranger`. It starts the app if it isn't running, prints what happened and
+   writes the whole list to `.rachetari/stranger-report.md`, with each request to try again.
+
+`rachetari stranger --url http://localhost:3000` works without any file, and says what it
+could not try.
+
+| It says     | It means                                                                           |
+| ----------- | ---------------------------------------------------------------------------------- |
+| `broke in`  | It got through. Fix it before launch. The exit code is 1.                          |
+| `held`      | It tried, and your app stopped it.                                                 |
+| `unproven`  | The app answered, and what that means can't be told. It says what would settle it. |
+| `not tried` | Nobody has looked, and why. Fill in more of `stranger.json`.                       |
+
+- **On staging**, name the address yourself: `--url https://staging.example.com --i-own-this
+staging.example.com`. Changes, fake payments and many tries in a row stay off there until
+  you add `--allow-writes`, nor on localhost when the app's settings point at a
+  database elsewhere. A Supabase database needs its own `--i-own-this`.
+- **What it leaves behind**: A's record really is changed (use a test one), a test order may
+  end up paid (make a new unpaid one each time), and A's sign-in may be locked for a few
+  minutes after thirty wrong passwords. It never deletes anything.
+- **What it costs**: with an `ai` address and no limit on it, up to thirty answers.
+- **The keyboard part** uses the Chrome, Edge or Playwright browser already on the machine,
+  and your project's own `axe-core` when it has one.
+- It is a first look, not a full security test. The ids it prints are explained in
+  `kit/setup/attacks.md`, which also lists what only a person can check.
+
 ## When something is in the way
 
 | It says                                         | Do this                                                                   |

@@ -2,6 +2,7 @@ import picomatch from "picomatch";
 
 import type { RachetariJson } from "../preflight/types.js";
 import { steersAgents } from "../preflight/steers.js";
+import { secretIn } from "./floor.js";
 import type { DiffFinding } from "./types.js";
 
 export interface ChangedFile {
@@ -55,6 +56,25 @@ export function detectSkippedTests(patch: string): DiffFinding[] {
         path: file,
         detail: "a test is skipped",
       });
+  }
+  return found;
+}
+
+/** Files whose added lines hold a secret, read from a `-p` patch. Never quotes the secret. */
+export function detectSecrets(patch: string): DiffFinding[] {
+  const found: DiffFinding[] = [];
+  let file = ".";
+  for (const line of patch.split(/\r?\n/)) {
+    if (line.startsWith("+++ ")) file = line.slice(4).replace(/^b\//, "");
+    else if (line.startsWith("+")) {
+      const what = secretIn(line.slice(1));
+      if (what && !found.some((f) => f.path === file))
+        found.push({
+          kind: "secret",
+          path: file,
+          detail: `${what} was committed: replace it where it was made, then start the card again, since the branch's history keeps it`,
+        });
+    }
   }
   return found;
 }

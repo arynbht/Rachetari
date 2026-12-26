@@ -64,6 +64,8 @@ export interface Finding {
   where?: string | undefined;
   /** A failing test or command that shows the problem. */
   evidence?: string | undefined;
+  /** The safety-floor rule it breaks (floor.ts); such a finding always blocks. */
+  rule?: string | undefined;
   text: string;
 }
 
@@ -80,6 +82,7 @@ export type DiffFindingKind =
   | "risk-path"
   | "test-deleted"
   | "test-skipped"
+  | "secret"
   | "ci-agent-config"
   | "out-of-scope";
 
