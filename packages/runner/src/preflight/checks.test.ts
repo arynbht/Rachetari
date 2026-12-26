@@ -421,4 +421,25 @@ describe("checkCard, named skills (trial F25)", () => {
     });
     expect((await checkCard(deps, RJ, card)).status).toBe("pass");
   });
+
+  it("fails a card that names DESIGN.md while the repo has no look in it", async () => {
+    const card = withSkills("- `DESIGN.md`: the look to build to");
+    const check = (design: Record<string, string>) =>
+      checkCard(fakeDeps({ files: { ...files, ...design } }), RJ, card);
+    const missing = await check({});
+    expect(missing.status).toBe("fail");
+    expect(missing.reason).toContain("DESIGN.md, but the repo has none");
+    const unfilled = await check({
+      [`${REPO}/DESIGN.md`]: "# Design\n\n## Colour\n\n- <colour>\n",
+    });
+    expect(unfilled.status).toBe("fail");
+    expect(unfilled.reason).toContain("it isn't filled in");
+    const real = await check({
+      [`${REPO}/DESIGN.md`]: "# Design\n\n- Accent: #d9480f\n",
+    });
+    expect(real.status).toBe("pass");
+    expect((await checkCard(fakeDeps({ files }), RJ, goodCard)).status).toBe(
+      "pass",
+    );
+  });
 });

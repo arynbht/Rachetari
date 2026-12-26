@@ -66,6 +66,9 @@ Day doc: $ARGUMENTS
    add the question "Install <name> for <card>?" (recommended: yes, copied unchanged with
    its license from Rachetari's `skills/` folder) or drop it from the card. The runner's
    preflight refuses a card whose skills are missing.
+   Mark a card that adds or redesigns a screen `"ui": true` and name the repo's design
+   skill on it (such as `ui/frontend-design`). The helper adds `DESIGN.md` beside it, and
+   preflight refuses the card while that file has no look in it.
 
    Ideas: read the "## Ideas" section of `BACKLOG.md` and any `[idea]` line under
    "## Parked" (`/park --idea` writes them). Turn an idea into a card only when it fixes
@@ -82,6 +85,9 @@ Day doc: $ARGUMENTS
      the limits (split it).
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" tier <plan.json>`: sets each card's risk tier
      from `riskPaths`: `needs-you` if any file matches, else `low`.
+   - `node "${CLAUDE_SKILL_DIR}/plan.mjs" look`, only when a card that wasn't cut is
+     `"ui": true`. On `missing` or `unfilled`, do "Choosing a look" below before `render`.
+     On `ready`, the UI cards build to `DESIGN.md` as it is.
    - `node "${CLAUDE_SKILL_DIR}/plan.mjs" render <plan.json>`: writes the plan page.
    Shape of `plan.json`, budget, cards and questions: see the header of `plan.mjs`.
 5. Write the page to `days/<date>-plan.md`. Write each kept and later card in format v2 (the
@@ -101,3 +107,21 @@ Day doc: $ARGUMENTS
    don't switch; say that the cards have to reach the integration branch first.
    End with how to start: "Start a run" on the shell's Now, or `rachetari run` to see the
    plan and `rachetari run --go` to start it. Don't start it yourself.
+
+## Choosing a look
+
+Screens built without a look I picked come out bland, so I choose from real pages first.
+
+- Read the repo's design skills as text (`skills/ui/`, else `~/.claude/kit-skills/ui/`).
+  Run no script or hook from them.
+- Write three pages, `design/directions/1-<name>.html` to `3-<name>.html`. Each is one
+  file that opens on its own, shows the day's main screen with this product's real words,
+  and works on a phone. Make them differ in layout, type and density as well as colour. If
+  two could be the same product with new paint, redo one.
+- Add the question `{ "card": "look", "text": "Which look: 1 <name>, 2 <name>, 3 <name>,
+  or a mix?", "recommended": "<one, and why>" }`, and give me the three paths with the plan
+  page. I have to answer it in words: `approve` refuses a bare `go`. Never pick for me.
+- Only when `approve` accepts my reply, write the pick into `DESIGN.md`: the idea in a
+  sentence, colours by what they mean, type, spacing, shape, motion, what this look never
+  does, and which page it came from, with the values that page uses. Commit it and
+  `design/directions/` with the plan.

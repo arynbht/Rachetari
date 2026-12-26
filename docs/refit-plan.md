@@ -589,6 +589,9 @@ only because it answers a failing the postmortem measured. Order: 4.19 and 4.20 
     refuses a card whose named skill or design file is missing (postmortem rec 2, F25).
   - Check: the owner keeps the direction, and the UI cards built on it pass review
     without a "generic" note.
+  - State: built in `/plan` (`plan.mjs look`, `"ui": true` cards, a pick in words) and in
+    preflight. The check above, with a real agent, is UNTESTED, and so is the Open Design
+    trial.
 - **4.23 Checklist lines per kind of repo** (from Claude SEO and Coolify; postmortem
   failing 8).
   - `/setup` adds SEO and AI-search lines to `CHECKLIST.md` for repos that serve a

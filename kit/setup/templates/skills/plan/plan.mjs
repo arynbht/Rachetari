@@ -7,6 +7,7 @@
 // Usage: node plan.mjs size|tier|render <plan.json>
 //        node plan.mjs approve <plan.json> "<reply>"
 //        node plan.mjs map [<repo dir>]   whether floorplan/ has a map, and how stale
+//        node plan.mjs look [<repo dir>]  whether DESIGN.md says what screens look like
 //
 // plan.json:
 //   { "date": "2026-12-09",
@@ -17,8 +18,10 @@
 //                 "priority": "must|should|could", "dependsOn": ["T-0100"],
 //                 "files": ["src/a.ts"], "criteria": [{ "text": "...", "check": "pnpm test" }],
 //                 "assumptions": [], "outOfScope": [], "constraints": [],
-//                 "skills": [], "stopAndAsk": [], "lines": 120 }],
+//                 "skills": [], "stopAndAsk": [], "lines": 120,
+//                 "ui": true }],                                 // it adds or redesigns a screen
 //     "questions": [{ "card": "T-0101", "text": "...", "recommended": "..." }] }
+// The question that picks a look has "card": "look".
 // Exit: 0 ok; 1 the plan needs attention (a card over its limits) or the
 // reply is not understood; 2 bad arguments.
 import { execFileSync } from "node:child_process";
@@ -191,13 +194,17 @@ const numOf = (id) => {
   return m ? Number(m[1]) : null;
 };
 
+const LOOK = "look";
+const PICK_A_LOOK = 'say which look in words: "go except look: <1, 2, 3 or a mix>"';
+
 /**
  * Reads the one-approval reply: `go`, or `go except T-3; T-5: <answer>`. Each item
  * after `except` is a card to hold back, or `<id>: <answer>` to answer that card's
- * question and approve it. Ids match by number (T-3 is T-0003). Returns
+ * question and approve it. Ids match by number (T-3 is T-0003). `look: <answer>` picks
+ * the look, and approving any card in `needLook` without it is refused. Returns
  * `{ ok, approved, excluded, answers }` or `{ ok: false, error }`.
  */
-export function parseApproval(text, cardIds) {
+export function parseApproval(text, cardIds, needLook = []) {
   const bad = (error) => ({ ok: false, error });
   const m = /^\s*go\b\s*(?:except\b(.*))?$/is.exec(text ?? "");
   if (!m) return bad('say "go", or "go except T-3; T-5: <answer>"');
@@ -212,8 +219,9 @@ export function parseApproval(text, cardIds) {
     if (item === "") continue;
     const colon = item.indexOf(":");
     const idText = (colon === -1 ? item : item.slice(0, colon)).trim();
-    const id = byNum.get(numOf(idText));
+    const id = /^look$/i.test(idText) ? LOOK : byNum.get(numOf(idText));
     if (!id) return bad(`"${idText}" is not a card in this plan`);
+    if (id === LOOK && colon === -1) return bad(PICK_A_LOOK);
     if (colon === -1) excluded.push(id);
     else {
       const answer = item.slice(colon + 1).trim();
@@ -224,11 +232,19 @@ export function parseApproval(text, cardIds) {
   const dup = excluded.find((id) => id in answers);
   if (dup) return bad(`${dup} is both held back and answered`);
   const held = new Set(excluded);
+  if (!answers[LOOK] && needLook.some((id) => !held.has(id))) return bad(PICK_A_LOOK);
   return { ok: true, approved: cardIds.filter((id) => !held.has(id)), excluded, answers };
 }
 
 const bullets = (items, empty = "none") =>
   items && items.length > 0 ? items.map((i) => `- ${i}`).join("\n") : `- ${empty}`;
+
+/** The card's skills, with DESIGN.md first on a UI card: preflight refuses it while that has no look. */
+function skillsOf(card) {
+  const skills = card.skills ?? [];
+  if (!card.ui || skills.some((s) => s.includes("DESIGN.md"))) return skills;
+  return ["`DESIGN.md`: the look to build to", ...skills];
+}
 
 /** One card in format v2 (packages/card), status `draft` until it is approved. */
 export function renderCard(card, { date, tier, status = "draft", source = "plan" } = {}) {
@@ -280,7 +296,7 @@ ${bullets(card.constraints, "No new dependencies.")}
 
 ## Skills
 
-${bullets(card.skills)}
+${bullets(skillsOf(card))}
 
 ## Stop and ask
 
@@ -395,7 +411,9 @@ export function renderPlan(plan) {
     "## Cards",
     "",
     ...cardLines(kept, tiers),
-    "Approve with `go`, or `go except T-3; T-5: <answer>`.",
+    (plan.questions ?? []).some((q) => q.card === LOOK)
+      ? "Approve with `go except look: <1, 2, 3 or a mix>`. Add `; T-3` to hold a card back, or `; T-5: <answer>`."
+      : "Approve with `go`, or `go except T-3; T-5: <answer>`.",
     "",
   ].join("\n");
 }
@@ -436,14 +454,46 @@ export function mapStatus(repo) {
   };
 }
 
+/**
+ * Whether a DESIGN.md says anything: a line that isn't a heading, the `Status:` line, a
+ * comment, a `<placeholder>` or a label with nothing after it. The runner's preflight has
+ * the same rule (packages/runner/src/preflight/checks.ts, `designFilled`).
+ */
+export function designFilled(text) {
+  return text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/`[^`\n]*`/g, "code")
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*#|^Status:|<[^<>]+>/.test(l))
+    .some((l) => /[a-z0-9]/i.test(l.replace(/^[^:]*:\W*$/, "")));
+}
+
+/** Whether the repo's DESIGN.md gives a look to build to: `ready`, `unfilled` or `missing`. */
+export function lookState(repo) {
+  const file = join(repo, "DESIGN.md");
+  if (!existsSync(file)) return "missing";
+  return designFilled(readFileSync(file, "utf8")) ? "ready" : "unfilled";
+}
+
+/** The plan's UI cards when there is no look yet. The ones cut to fit need none. */
+function cardsNeedingLook(plan) {
+  if (lookState(".") === "ready") return [];
+  const cut = new Set(sizeCheck(plan.cards, plan.budget, readByMe(plan)).cut.map((c) => c.id));
+  return plan.cards.filter((c) => c.ui && !cut.has(c.id)).map((c) => c.id);
+}
+
 function main(argv) {
   const [cmd, file, reply] = argv;
   if (cmd === "map") {
     console.log(JSON.stringify(mapStatus(resolve(file ?? ".")), null, 2));
     return 0;
   }
+  if (cmd === "look") {
+    console.log(lookState(resolve(file ?? ".")));
+    return 0;
+  }
   if (!["size", "tier", "render", "approve"].includes(cmd) || !file) {
-    console.error('usage: node plan.mjs size|tier|render <plan.json> | approve <plan.json> "<reply>" | map [<repo dir>]');
+    console.error('usage: node plan.mjs size|tier|render <plan.json> | approve <plan.json> "<reply>" | map|look [<repo dir>]');
     return 2;
   }
   const plan = JSON.parse(readFileSync(resolve(file), "utf8"));
@@ -463,7 +513,7 @@ function main(argv) {
     console.log(renderPlan(plan));
     return 0;
   }
-  const r = parseApproval(reply, plan.cards.map((c) => c.id));
+  const r = parseApproval(reply, plan.cards.map((c) => c.id), cardsNeedingLook(plan));
   console.log(JSON.stringify(r, null, 2));
   return r.ok ? 0 : 1;
 }
